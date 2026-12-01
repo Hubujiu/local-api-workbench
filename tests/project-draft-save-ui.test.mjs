@@ -361,10 +361,10 @@ test("old GET cannot unlock failed PUT; fresh safe GET can", async () => {
   h.calls[3].resolve(saved(h.calls[3].data));
   await s;
 });
-test("all twelve optimistic catch rollback sites use the common owner receipt", () => {
+test("optimistic catch rollback sites use the common owner receipt", () => {
   assert.equal(
     (source.match(/rollbackProjectSave\(error, \(\) =>/g) || []).length,
-    13,
+    14,
   );
   assert.doesNotMatch(
     source,

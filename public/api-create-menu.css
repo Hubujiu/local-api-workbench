@@ -3,23 +3,39 @@
   inset: var(--api-create-y, 12px) auto auto
     clamp(12px, var(--api-create-x, 12px), max(12px, calc(100vw - 458px)));
   width: min(446px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--api-create-y, 12px) - 12px);
   margin: 0;
-  padding: 12px;
-  overflow: auto;
+  padding: 0;
+  overflow: visible;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 6px;
+  background: var(--surface-elevated);
   color: var(--text);
-  box-shadow: 0 7px 24px #29201324;
+  box-shadow: var(--shadow-md);
 }
-#api-create-menu > h2 {
+#api-create-menu[data-anchor="plus"]::before {
+  position: absolute;
+  inset: -5px auto auto calc(var(--api-create-pointer, 50%) - 4px);
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  background: var(--surface-elevated);
+  content: "";
+}
+#api-create-menu .api-create-scroll {
+  max-height: calc(100dvh - var(--api-create-y, 12px) - 14px);
+  overflow: auto;
+  padding: 12px;
+}
+#api-create-menu h2 {
   margin: 0 0 8px;
-  font-size: calc(13 * var(--app-type-unit));
+  font-size: calc(12 * var(--app-type-unit));
+  font-weight: 600;
   line-height: 20px;
-  color: var(--text);
+  color: var(--muted);
 }
-#api-create-menu > .api-create-grid + h2 {
+#api-create-menu .api-create-grid + h2 {
   margin-top: 12px;
 }
 #api-create-menu .api-create-grid {
@@ -33,7 +49,8 @@
   min-height: 40px;
   min-width: 0;
   gap: 9px;
-  padding: 4px 8px;
+  padding: 4px 9px;
+  border-radius: 5px;
   background: var(--bg);
   color: var(--text);
   text-align: start;
@@ -42,6 +59,7 @@
 }
 #api-create-menu .api-create-tile:is(:hover, :focus-visible) {
   background: var(--hover);
+  border-color: var(--line-strong);
 }
 #api-create-menu :is(#new-folder, [data-tree-import="file"]) {
   grid-column: 1 / -1;
@@ -50,53 +68,54 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: var(--hover);
-  color: var(--text);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 #api-create-menu .api-create-tile svg {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
 }
 
 #api-create-menu [data-tree-protocol="tcp"] {
   grid-column-start: 1;
 }
 #api-create-menu [data-tree-import]:not(:hover, :focus-visible) {
-  background: var(--panel);
+  background: var(--surface-subtle);
 }
 #api-create-menu #new-request > span {
-  background: #f6d1cd;
-  color: #802c25;
+  background: var(--blue-soft);
+  color: var(--blue);
 }
 #api-create-menu [data-tree-protocol="sse"] > span {
-  background: #cef2f9;
-  color: #206270;
+  background: rgba(6, 182, 212, 0.14);
+  color: #0891b2;
 }
 #api-create-menu [data-tree-protocol="websocket"] > span {
-  background: #f8e9aa;
-  color: #6b560a;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
-#api-create-menu [data-page="socketio"] > span,
+#api-create-menu [data-tree-protocol="socketio"] > span,
 #api-create-menu [data-tree-protocol="tcp"] > span {
-  background: #cff2e4;
-  color: #185c4a;
+  background: var(--green-soft);
+  color: var(--green);
 }
-#api-create-menu [data-page="grpc"] > span {
-  background: #f9e0bf;
-  color: #70410f;
+#api-create-menu #new-grpc-request > span,
+#api-create-menu #new-graphql-request > span {
+  background: var(--purple-soft);
+  color: var(--purple);
 }
 #api-create-menu #new-tree-document > span {
-  background: #dce7fb;
-  color: #315193;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 #api-create-menu #new-folder > span {
-  background: #ebddf9;
-  color: #614298;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
-body.dark #api-create-menu .api-create-tile > span {
-  background: var(--hover);
-  color: var(--text);
+body.dark #api-create-menu [data-tree-protocol="sse"] > span {
+  background: rgba(34, 211, 238, 0.15);
+  color: #22d3ee;
 }

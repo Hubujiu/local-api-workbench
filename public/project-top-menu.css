@@ -4,12 +4,12 @@
     clamp(8px, var(--project-menu-start, 8px), calc(100vw - 137px));
   width: 129px;
   margin: 0;
-  padding: 8px;
+  padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
+  border-radius: 10px;
+  background: var(--surface-elevated);
   color: var(--text);
-  box-shadow: 0 5px 18px #30261821;
+  box-shadow: var(--shadow-md);
 }
 #project-top-menu:popover-open {
   display: grid;
@@ -21,21 +21,22 @@
   min-height: 32px;
   padding: 4px 11px;
   border: 0;
+  border-radius: 6px;
   text-align: start;
 }
 #project-top-menu > button:focus-visible {
   outline-offset: -2px;
 }
 #project-top-menu > button svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 header.top #new-project[aria-expanded="true"] {
-  color: #fff;
-  background: #8a6b3c;
+  color: var(--accent-contrast);
+  background: var(--accent);
 }
 body.dark header.top #new-project[aria-expanded="true"] {
-  color: #201a10;
+  color: var(--accent-contrast);
   background: var(--accent);
 }

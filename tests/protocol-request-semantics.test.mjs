@@ -43,6 +43,7 @@ async function fixture(t) {
       method: req.method,
       body: Buffer.concat(chunks).toString(),
       url: req.url,
+      contentType: req.headers["content-type"],
     });
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.end(
@@ -109,9 +110,10 @@ test("saved POST SSE and first-data TCP execute, preserve evidence, restore and 
     const result = await r.json();
     assert.equal(r.status, 200, JSON.stringify(result));
   }
-  assert.deepEqual(f.requests, [
-    { method: "POST", body: f.sse.body, url: "/events?fixture=independent" },
-  ]);
+  assert.deepEqual(
+    f.requests.map(({ method, body, url }) => ({ method, body, url })),
+    [{ method: "POST", body: f.sse.body, url: "/events?fixture=independent" }],
+  );
   const saved = await new Store(root).get(p.id);
   assert.equal(saved.protocolRuns.length, 2);
   for (const record of saved.protocolRuns) validateWireRecord(record);
@@ -182,11 +184,60 @@ test("SSE session sends identical POST input and existing GET remains GET", asyn
   );
   assert.equal(f.requests[0].body, f.sse.body);
 });
+test("SSE transports structured bodies with the selected HTTP method", async (t) => {
+  const f = await fixture(t);
+  const typed = [
+    { bodyType: "json", body: '{"value":1}' },
+    { bodyType: "form-data", body: '[["item","雪"]]' },
+    { bodyType: "binary", body: "Zml4dHVyZQ==" },
+    { bodyType: "msgpack", body: "1" },
+  ];
+  for (const input of typed) {
+    const result = await captureSSE({
+      url: f.sse.url,
+      method: "PATCH",
+      ...input,
+    });
+    assert.equal(result.events.length, 2);
+  }
+  assert.deepEqual(
+    f.requests.map(({ method }) => method),
+    Array(4).fill("PATCH"),
+  );
+  assert.equal(f.requests[0].contentType, "application/json");
+  assert.equal(f.requests[0].body, typed[0].body);
+  assert.match(f.requests[1].contentType, /^multipart\/form-data; boundary=/);
+  assert.match(f.requests[1].body, /name="item"\r\n\r\n雪/);
+  assert.equal(f.requests[2].body, "fixture");
+  assert.equal(f.requests[3].contentType, "application/msgpack");
+  assert.equal(f.requests[3].body, "\x01");
+});
+test("interactive SSE executes hooks around the streamed response", async (t) => {
+  const f = await fixture(t);
+  const sessions = new ProtocolSessions();
+  t.after(() => sessions.close());
+  const started = sessions.start({
+    ...f.sse,
+    protocolScripts: {
+      version: 1,
+      before: "console.log('before', wire.request.method)",
+      after: "console.log('after', wire.result.result.events.length)",
+    },
+  });
+  await until(() => sessions.snapshot(started.id).state === "closed");
+  const result = sessions.snapshot(started.id, {
+    includeResponseHeaders: true,
+  });
+  assert.deepEqual(result.scriptLogs, ["before POST", "after 2"]);
+  assert.equal(result.status, 200);
+  assert.equal(result.events.length, 2);
+});
 test("invalid options fail before transport; TCP first-data retains timeout and cancellation guards", async (t) => {
   const f = await fixture(t);
   for (const extra of [
-    { method: "PUT" },
+    { method: "CONNECT" },
     { method: "GET", body: "" },
+    { method: "HEAD", body: "" },
     { method: "POST", body: "x".repeat(65537) },
     { method: "POST", body: "\ud800" },
   ]) {

@@ -16,7 +16,7 @@
 }
 .send-settings-row p {
   margin: 5px 0 0;
-  color: var(--send-settings-secondary, #6d6252);
+  color: var(--send-settings-secondary, var(--muted));
   font-size: calc(12 * var(--app-type-unit));
   line-height: 19px;
 }
@@ -35,7 +35,7 @@ body.dark .send-settings {
 .send-timeout-control > span {
   position: absolute;
   inset: 7px 10px auto auto;
-  color: var(--send-settings-secondary, #6d6252);
+  color: var(--send-settings-secondary, var(--muted));
   pointer-events: none;
 }
 .send-settings-row #send-timeout-error:empty {

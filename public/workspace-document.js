@@ -1,5 +1,6 @@
 import { markdownTools } from "./design-markdown.js";
 import { workspaceMarkdownIcon } from "./workspace-markdown-icons.js";
+import { icon } from "./icons.js";
 import { renderMarkdown } from "./vendor/markdown-renderer.js";
 
 const esc = (value) =>
@@ -17,13 +18,13 @@ export function workspaceDocumentById(project, id) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-export function documentWorkspaceTabs(project, openedIds, activeId) {
+export function documentWorkspaceTabs(project, openedIds, activeId, drafts) {
   return openedIds
     .map((id) => workspaceDocumentById(project, id))
     .filter(Boolean)
     .map((doc) => {
       const title = doc.title || "未命名文档";
-      return `<div class="tab${doc.id === activeId ? " selected" : ""}"><button type="button" class="ghost tab-switch" data-open-document-tab="${esc(doc.id)}" ${doc.id === activeId ? 'aria-current="page"' : ""}><span class="method MD">MD</span> <span data-workspace-document-tab-name>${esc(title)}</span></button><button type="button" class="ghost tab-close" data-close-document-tab="${esc(doc.id)}" aria-label="关闭 ${esc(title)}">×</button></div>`;
+      return `<div class="tab${doc.id === activeId ? " selected" : ""}"${drafts?.has(doc) ? " data-draft-tab" : ""}><button type="button" class="ghost tab-switch" data-open-document-tab="${esc(doc.id)}" ${doc.id === activeId ? 'aria-current="page"' : ""}><span class="method MD">MD</span> <span data-workspace-document-tab-name>${esc(title)}</span></button><button type="button" class="ghost tab-close" data-close-document-tab="${esc(doc.id)}" aria-label="关闭 ${esc(title)}">${icon("close")}</button></div>`;
     })
     .join("");
 }
@@ -45,7 +46,7 @@ function workspaceDocumentToolbar() {
 
 export function workspaceDocumentHTML(
   doc,
-  { editing, saving, status, synchronized = true },
+  { editing, saving, status, shareable, synchronized = true },
 ) {
   const title = doc.title || "未命名文档";
   const content = String(doc.content ?? "");
@@ -58,7 +59,7 @@ export function workspaceDocumentHTML(
           : `<h1>${esc(title)}</h1>`
       }
       ${status ? `<span class="subtle workspace-document-status">${esc(status)}</span>` : ""}
-      <div class="workspace-document-actions"><button type="button" id="workspace-document-settings">文档设置</button><button type="button" id="workspace-document-toggle">${editing ? "预览" : "编辑"}</button><button type="button" id="save" class="primary" title="保存此项目的所有待保存修改" ${saving ? "disabled" : ""}>保存项目</button></div>
+      <div class="workspace-document-actions">${shareable ? '<button type="button" id="workspace-document-share">分享</button>' : ""}<button type="button" id="workspace-document-settings">文档设置</button><button type="button" id="workspace-document-toggle">${editing ? "预览" : "编辑"}</button><button type="button" id="save" class="primary" title="保存此项目的所有待保存修改" ${saving ? "disabled" : ""}>保存项目</button></div>
     </header>
     ${
       editing

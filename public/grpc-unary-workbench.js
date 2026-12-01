@@ -319,7 +319,7 @@ export function createGrpcUnaryController(options) {
     if (!state.schemaReady || !methodOf(state))
       throw Error("请先解析并选择方法");
     const definition = definitionOf(state);
-    definition.id ||= uid();
+    definition.id ||= options.draftId || uid();
     return operation("save", async (current) => {
       const saved = await saveDefinition(definition);
       current();
@@ -336,33 +336,43 @@ export function createGrpcUnaryController(options) {
     if (
       !state.schemaReady ||
       !method ||
-      method.requestStream ||
-      method.responseStream
+      (!options.allowDraft && (method.requestStream || method.responseStream))
     )
       throw Error("此面板仅支持unary；流式方法尚未开放");
     if (state.uncertain)
       throw Error(
         "前次结果未知，请核对远端及本机记录，重新加载项目后才可明确发起新调用；不会自动重发",
       );
-    if (
-      !state.saved ||
-      JSON.stringify(definitionOf(state)) !== JSON.stringify(state.saved)
-    )
-      throw Error("请先保存当前定义，再调用");
+    const definition = definitionOf(state);
+    const saved =
+      state.saved && JSON.stringify(definition) === JSON.stringify(state.saved);
+    if (!saved && !options.allowDraft) throw Error("请先保存当前定义，再调用");
     const message = JSON.parse(state.message);
-    if (!plain(message)) throw Error("unary请求须为JSON对象");
+    const messages =
+      method.requestStream && Array.isArray(message) ? message : [message];
+    if (!messages.length || messages.some((item) => !plain(item)))
+      throw Error(
+        method.requestStream
+          ? "请求须为 JSON 对象或对象数组"
+          : "请求须为 JSON 对象",
+      );
     const body = {
-      definitionId: state.saved.id,
+      ...(saved
+        ? { definitionId: state.saved.id }
+        : { draft: { ...definition, id: options.draftId } }),
       service: state.definition.service,
       method: state.definition.method,
       timeoutMs: Number(state.definition.timeoutMs),
-      messages: [message],
+      messages,
       ...runtime(state),
     };
     return operation(
       "run",
       async (current, runId) => {
-        const result = await post("grpc-run", { ...body, runId });
+        const result = await post(saved ? "grpc-run" : "grpc-draft-run", {
+          ...body,
+          runId,
+        });
         try {
           current();
         } catch (error) {
@@ -450,7 +460,65 @@ export function createGrpcUnaryController(options) {
     loadFiles,
   };
 }
-export function renderGrpcUnary(state, definitions = []) {
+function grpcRequestTab(state, tab) {
+  const d = state.definition;
+  const pending = Boolean(state.pending);
+  const disabled = pending ? "disabled" : "";
+  const method = methodOf(state);
+  const methods =
+    state.services.find((item) => item.name === d.service)?.methods || [];
+  const sendable = state.schemaReady && method;
+  const input = (id, label, value, placeholder = "") =>
+    `<label>${label}<input id="grpc-${id}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${disabled}></label>`;
+  const text = (id, label, value) =>
+    `<label class="wire-code">${label}<textarea id="grpc-${id}" spellcheck="false" ${disabled}>\n${esc(value)}</textarea></label>`;
+  const tabs = [
+    ["message", "请求消息"],
+    ["metadata", "Metadata"],
+    ["settings", "设置"],
+  ];
+  const result =
+    state.result &&
+    (tab.response === "metadata"
+      ? { headers: state.result.metadata, trailers: state.result.trailers }
+      : state.result.status?.code === 0
+        ? state.result.messages
+        : state.result.status);
+  return `<section id="grpc-unary-workbench" class="api-wire-tab" aria-label="gRPC 请求">
+    <header class="wire-title">${input("name", "gRPC 名称", d.name)}<button id="grpc-save" type="button" ${!method || pending ? "disabled" : ""}>保存</button></header>
+    <div class="wire-grpc-layout">
+    <nav aria-label="gRPC 服务与方法">${state.services.map((service) => `<details open><summary>${esc(service.name)}</summary>${service.methods.map((entry) => `<button type="button" class="ghost" data-grpc-service-name="${esc(service.name)}" data-grpc-method-name="${esc(entry.name)}" aria-pressed="${service.name === d.service && entry.name === d.method}" ${disabled}>${esc(entry.name)}</button>`).join("")}</details>`).join("") || '<p class="muted">暂无服务方法</p>'}</nav>
+    <div class="wire-grpc-request">
+    <div class="wire-address">${input("target", "服务器地址", d.target, "grpc://127.0.0.1:50051")}<label>服务<select id="grpc-service" ${disabled}><option value="">请选择</option>${state.services.map((service) => `<option ${service.name === d.service ? "selected" : ""}>${esc(service.name)}</option>`).join("")}</select></label>
+    <label>方法<select id="grpc-method" ${disabled}><option value="">请选择</option>${methods.map((entry) => `<option value="${esc(entry.name)}" ${entry.name === d.method ? "selected" : ""}>${esc(entry.name)}${entry.requestStream || entry.responseStream ? "（流式）" : ""}</option>`).join("")}</select></label>
+    ${pending && state.pending.runId ? `<button type="button" id="grpc-cancel" ${state.pending.cancelRequested ? "disabled" : ""}>取消</button>` : `<button id="grpc-run" class="primary" type="button" ${pending || !sendable || state.uncertain ? "disabled" : ""}>调用</button>`}</div>
+    <div class="wire-request"><div class="wire-panel-tabs" role="group" aria-label="请求参数">${tabs.map(([key, label]) => `<button class="ghost ${tab.param === key ? "active" : ""}" type="button" aria-pressed="${tab.param === key}" data-tabbed-protocol-panel="${key}">${label}</button>`).join("")}</div>
+    ${tab.param === "metadata" ? text("metadata", "Metadata（JSON 数组）", state.metadata) : tab.param === "settings" ? `${input("timeoutMs", "超时（毫秒）", d.timeoutMs)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>` : `${text("message", "请求 JSON", state.message)}<button id="grpc-example" type="button" ${!method || pending ? "disabled" : ""}>生成请求示例</button>`}
+    </div>
+    <section class="wire-response"><div class="wire-panel-tabs" role="group" aria-label="响应视图">${[
+      ["result", "Response"],
+      ["metadata", "Metadata"],
+    ]
+      .map(
+        ([key, label]) =>
+          `<button type="button" class="ghost ${tab.response === key ? "active" : ""}" aria-pressed="${tab.response === key}" data-tabbed-protocol-response="${key}">${label}</button>`,
+      )
+      .join("")}</div>
+    <p id="grpc-notice" role="status">${esc(state.notice)}</p>
+    ${result ? `<pre id="grpc-result">${esc(JSON.stringify(Array.isArray(result) && result.length === 1 ? result[0] : result, null, 2))}</pre>` : '<div class="wire-empty">发送请求后查看响应</div>'}
+    </section>
+    </div></div>
+    <details id="grpc-proto-source" ${tab.protoOpen ? "open" : ""}><summary>服务端反射与 Proto 文件</summary>
+      <div class="wire-fields"><button id="grpc-reflect-list" type="button" ${disabled}>刷新服务列表</button><label>反射服务<select id="grpc-reflectionService" ${disabled}>${state.reflectedServices.map((entry) => `<option ${entry.name === state.reflectionService ? "selected" : ""}>${esc(entry.name)}</option>`).join("")}</select></label><button id="grpc-reflect-schema" type="button" ${disabled || (!state.reflectionService ? "disabled" : "")}>加载所选服务</button></div>
+      <div class="wire-fields"><label>入口 Proto<input id="grpc-proto-file" type="file" accept=".proto" ${disabled}></label><label>依赖文件<input id="grpc-dependency-files" type="file" accept=".proto" multiple ${disabled}></label><button type="button" id="grpc-load-files" ${disabled}>载入所选 Proto</button></div>
+      ${text("proto", "Proto 正文", d.proto || "")}<button id="grpc-inspect" type="button" ${disabled}>解析 Proto</button>
+    </details>
+    ${state.lateResult ? `<details><summary>迟到回执</summary><pre>${esc(JSON.stringify(state.lateResult, null, 2))}</pre></details>` : ""}
+  </section>`;
+}
+
+export function renderGrpcUnary(state, definitions = [], { tab } = {}) {
+  if (tab) return grpcRequestTab(state, tab);
   const d = state.definition,
     pending = !!state.pending;
   const methods =
@@ -507,6 +575,17 @@ export function bindGrpcUnary(root, options) {
         }
       };
   }
+  for (const button of root.querySelectorAll("[data-grpc-method-name]"))
+    button.onclick = () => {
+      try {
+        if (options.state.definition.service !== button.dataset.grpcServiceName)
+          controller.edit("service", button.dataset.grpcServiceName);
+        controller.edit("method", button.dataset.grpcMethodName);
+        options.onChange?.();
+      } catch (error) {
+        showError(error);
+      }
+    };
   if (q("definition"))
     q("definition").onchange = () => {
       try {

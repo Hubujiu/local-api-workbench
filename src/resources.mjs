@@ -26,9 +26,12 @@ export function validateResources(settings = {}) {
   for (const status of statuses)
     if (
       typeof status.name !== "string" ||
-      !/^#[0-9a-f]{6}$/i.test(status.color)
+      !/^#[0-9a-f]{6}$/i.test(status.color) ||
+      (status.isDefault !== undefined && typeof status.isDefault !== "boolean")
     )
       throw Error("状态名称或颜色无效");
+  if (statuses.filter(({ isDefault }) => isDefault).length > 1)
+    throw Error("接口只能配置一个默认状态");
   validateAttributeDefinitions(settings.attributes || []);
   validateErrorCodes(settings.statusCodes || []);
   validateParameterDescriptions(settings.parameterDescriptions || []);

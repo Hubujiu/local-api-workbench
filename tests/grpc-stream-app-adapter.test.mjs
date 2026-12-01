@@ -13,7 +13,7 @@ const source = (
 ).replaceAll("\r\n", "\n");
 const block = source.slice(
   source.indexOf("let grpcStreamState = null,"),
-  source.indexOf("const methodOptions = ["),
+  source.indexOf("const methodOptions ="),
 );
 const snap = (extra = {}) => ({
   id: "session",

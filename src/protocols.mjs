@@ -1,6 +1,9 @@
 import { sseHeaders } from "./protocol-handshake.mjs";
 import { createTCPDelimiterMatcher } from "./tcp-delimiter.mjs";
-import { protocolRequestOptions } from "./protocol-request-options.mjs";
+import {
+  protocolRequestOptions,
+  sseTransportOptions,
+} from "./protocol-request-options.mjs";
 import { protocolPayload } from "./protocol-payload.mjs";
 import { openWebSocket } from "./websocket-client.mjs";
 import { boundedSSEParser, validSSEHandshake } from "./sse-parser.mjs";
@@ -14,17 +17,16 @@ export async function captureSSE(
     maxEvents = 20,
     method,
     body,
+    bodyType,
     sendEmptyMessage,
   },
   signal,
 ) {
   signal?.throwIfAborted();
-  const options = protocolRequestOptions({
-    type: "sse",
-    method,
-    body,
-    sendEmptyMessage,
-  });
+  const options = sseTransportOptions(
+    { method, body, bodyType, sendEmptyMessage },
+    sseHeaders(headers),
+  );
   const target = new URL(url);
   if (!["http:", "https:"].includes(target.protocol))
     throw Error("SSE 仅支持 HTTP/HTTPS");
@@ -41,7 +43,6 @@ export async function captureSSE(
   try {
     const response = await fetch(target, {
       ...options,
-      headers: sseHeaders(headers),
       signal: controller.signal,
       redirect: "manual",
     });

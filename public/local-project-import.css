@@ -30,7 +30,7 @@
   grid-template-columns: repeat(3, minmax(0, 178px));
   gap: 10px 16px;
 }
-#dialog-content .local-import-mode-card {
+.local-project-import .local-import-mode-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -42,14 +42,14 @@
   border-radius: 4px;
   cursor: pointer;
 }
-#dialog-content .local-import-mode-card:has(input:checked) {
+.local-project-import .local-import-mode-card:has(input:checked) {
   border-color: var(--accent);
 }
-#dialog-content .local-import-mode-card:has(input:focus-visible) {
+.local-project-import .local-import-mode-card:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-#dialog-content .local-import-mode-card input {
+.local-project-import .local-import-mode-card input {
   width: 14px;
   height: 14px;
   margin: 0;
@@ -89,7 +89,8 @@
   margin: 12px 0;
   line-height: 1.5;
 }
-#dialog-content .local-import-chooser {
+.local-project-import .local-import-chooser {
+  position: relative;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -112,7 +113,8 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-#dialog-content .local-project-import :is(#import-mode, input[type="file"]) {
+.local-project-import :is(#import-mode, input[type="file"]),
+#dialog-content .local-project-import input[type="file"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -131,7 +133,7 @@
   margin-top: 14px;
 }
 @media (min-width: 900px) {
-  #dialog-content .local-import-mode-card {
+  .local-project-import .local-import-mode-card {
     block-size: 52px;
     grid-template-columns: 20px minmax(0, 1fr) 14px;
     gap: 6px;
@@ -156,7 +158,7 @@
   }
 }
 @media (min-width: 1000px) and (min-height: 820px) {
-  #dialog-content .local-import-chooser {
+  .local-project-import .local-import-chooser {
     min-height: 219px;
   }
 }
@@ -168,10 +170,108 @@
     grid-template-columns: 1fr;
     gap: 6px;
   }
-  #dialog-content .local-import-mode-card {
+  .local-project-import .local-import-mode-card {
     min-height: 44px;
   }
-  #dialog-content .local-import-chooser {
+  .local-project-import .local-import-chooser {
     min-height: 132px;
+  }
+}
+.settings-import-page > h1 {
+  margin-bottom: 20px;
+  font-size: calc(20 * var(--app-type-unit));
+}
+.settings-import-page .local-import-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 192px));
+}
+.manual-import-file-heading {
+  margin: 16px 0 12px;
+}
+.settings-import-page .local-import-chooser {
+  min-height: 220px;
+}
+.manual-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 17px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#dialog:has(.curl-import-editor) {
+  width: min(800px, calc(100vw - 24px));
+  height: min(770px, calc(100dvh - 30px));
+  max-height: none;
+}
+#dialog:has(.curl-import-editor) > form {
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) 64px;
+  height: 100%;
+  padding-inline: 23px;
+}
+#dialog:has(.curl-import-editor) > form > :is(header, footer) {
+  padding-inline: 0;
+  background: var(--bg);
+}
+#dialog:has(.curl-import-editor) > form > header {
+  border-bottom: 0;
+  font-size: calc(17 * var(--app-type-unit));
+}
+#dialog-content:has(.curl-import-editor) {
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+}
+.curl-import-editor {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  height: 100%;
+}
+#curl-import-lines,
+#dialog-content #curl-import-text {
+  margin: 0;
+  padding: 8px 10px;
+  font: 13px/20px var(--mono, monospace);
+}
+#curl-import-lines {
+  overflow: hidden;
+  text-align: end;
+  color: var(--muted);
+  background: var(--panel);
+  user-select: none;
+}
+#dialog-content #curl-import-text {
+  min-height: 0;
+  height: 100%;
+  border-radius: 0;
+  resize: none;
+}
+#import-feedback {
+  position: fixed;
+  inset: 16px 0 auto;
+  width: fit-content;
+  max-width: calc(100vw - 28px);
+  margin: 0 auto;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--red);
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .settings-import-page .local-import-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-import-page .local-import-chooser {
+    min-height: 145px;
+  }
+  #dialog:has(.curl-import-editor) > form {
+    padding-inline: 12px;
+  }
+  .curl-import-editor {
+    grid-template-columns: 34px minmax(0, 1fr);
   }
 }

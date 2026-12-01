@@ -18,13 +18,14 @@ export function createProtocolSessionController({
   api,
   storage,
   instanceId,
+  storageKey = "local-api-protocol-intent-v1",
   onChange = () => {},
   schedule = setTimeout,
   cancel = clearTimeout,
   generateId = () => crypto.randomUUID(),
   generateOperationId = () => crypto.randomUUID(),
 }) {
-  const key = "local-api-protocol-intent-v1";
+  const key = storageKey;
   let intentId = null,
     sessionId = null,
     type = null,

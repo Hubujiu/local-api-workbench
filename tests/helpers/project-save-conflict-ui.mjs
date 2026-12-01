@@ -41,6 +41,7 @@ async function exerciseConflict(page, target) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Initial conflict fixture");
   await page.locator("#url").fill(target);
   const id = await page.locator("#project-select").inputValue();

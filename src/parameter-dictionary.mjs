@@ -1,5 +1,9 @@
 import { parseMySQLColumns } from "./mysql-ddl.mjs";
 import { randomUUID } from "node:crypto";
+import {
+  dictionaryParameterTypes,
+  normalizeDictionaryHints,
+} from "../public/dictionary-schema.js";
 const unsafe = new Set(["__proto__", "prototype", "constructor"]);
 export function normalizeParameterEntry(input) {
   if (
@@ -11,14 +15,10 @@ export function normalizeParameterEntry(input) {
   )
     throw Error("字典参数名无效");
   const type = input.type || "string";
-  if (
-    !["string", "number", "integer", "boolean", "object", "array"].includes(
-      type,
-    )
-  )
-    throw Error("字典参数类型无效");
+  if (!dictionaryParameterTypes.includes(type)) throw Error("字典参数类型无效");
   if (input.enum !== undefined && !Array.isArray(input.enum))
     throw Error("枚举值必须是数组");
+  const hints = normalizeDictionaryHints(input.hints);
   return {
     id: input.id || randomUUID(),
     key: input.key.trim(),
@@ -28,6 +28,7 @@ export function normalizeParameterEntry(input) {
     ...(input.default !== undefined ? { default: input.default } : {}),
     ...(input.example !== undefined ? { example: input.example } : {}),
     ...(input.enum !== undefined ? { enum: input.enum } : {}),
+    ...(hints ? { hints } : {}),
     ...(input.required !== undefined
       ? { required: input.required === true }
       : {}),

@@ -328,7 +328,11 @@ try {
     deleteDialog.then(dismissDelete),
     page.locator('[data-delete-example="0"]').click(),
   ]);
-  await page.locator('[data-edit-folder="Fixture folder"]').click();
+  await page.locator('[data-folder-menu="Fixture folder"]').click();
+  await page
+    .locator("#api-folder-row-menu")
+    .getByRole("menuitem", { name: "编辑", exact: true })
+    .click();
   await page.locator("#folder-name").fill("Unapplied rename");
   await page.locator("#dialog-save").click();
   await page
@@ -340,7 +344,7 @@ try {
   await page.locator("#folder-name").press("Escape");
   await page.locator("#dialog").waitFor({ state: "hidden" });
   assert.equal(
-    await page.locator('[data-edit-folder="Fixture folder"]').isVisible(),
+    await page.locator('[data-tree-folder="Fixture folder"]').isVisible(),
     true,
   );
   assert.deepEqual(writes, []);

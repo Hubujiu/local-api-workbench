@@ -4,6 +4,7 @@ import {
   isModelTypeProperty,
   modelFieldTypeMenuHTML,
 } from "./model-workspace-type.js";
+import { icon } from "./icons.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -101,7 +102,7 @@ export class ModelWorkspaceTree {
 }
 
 const plus = (attributes, label) =>
-  `<button class="model-field-plus ghost" type="button" aria-label="${label}" title="${label}" ${attributes}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="7"/><path d="M4.5 8h7M8 4.5v7"/></svg></button>`;
+  `<button class="model-field-plus ghost" type="button" aria-label="${label}" title="${label}" ${attributes}>${icon("model-add")}</button>`;
 
 function fieldRow(row, index) {
   const depth = Math.min(row.depth, 8);

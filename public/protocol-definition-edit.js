@@ -1,7 +1,14 @@
 // The small metadata form cannot edit normalized SSE request options. Preserve
 // only the SSE fields admitted by normalizeProtocol, and let the ordinary
 // project save validate them again. Never carry them onto another target.
-const sseFields = ["method", "body", "handshake", "templateMode", "duration"];
+const sseFields = [
+  "method",
+  "body",
+  "bodyType",
+  "handshake",
+  "templateMode",
+  "duration",
+];
 
 export function protocolDefinitionEdit(
   previous,

@@ -2,12 +2,13 @@ import { exerciseVisualPlanStructure } from "./visual-plan-structure-ui.mjs";
 import { exerciseVisualPlanControls } from "./plan-control-ui.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
+import { preparePlanDraft } from "./plan-create-ui.mjs";
 export async function exercisePlanStructureEditor(page) {
   await createImportOwnershipFixture(page);
   await page.locator('[data-page="plans"]').click();
-  await page.locator("#new-plan").click();
-  await page.locator("#dialog-save").click();
-  await page.locator("#dialog").waitFor({ state: "hidden" });
+  await preparePlanDraft(page, "Nested plan editor initial", { addStep: false });
+  await page.locator("#save-plan-details").click();
+  await page.locator("#run-plan").waitFor();
   await page.locator("#edit-plan").click();
   const plan = JSON.parse(await page.locator("#modal-json").inputValue());
   plan.name = "Nested plan editor proof";

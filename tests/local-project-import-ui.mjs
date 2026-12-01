@@ -86,7 +86,7 @@ try {
       animations: "disabled",
     });
   const dialog = page.getByRole("dialog", { name: "导入项目（手动）" });
-  const entry = page.locator(".settings-nav #import");
+  const entry = page.locator(".sidebar #import");
   const mode = dialog.locator("#import-mode");
   const current = dialog.getByRole("radio", { name: /本地定义文件/ });
   const restore = dialog.getByRole("radio", { name: /Workbench 备份/ });
@@ -139,7 +139,6 @@ try {
   };
 
   await page.goto(app.launchUrl);
-  await page.locator('.rail [data-page="settings"]').click();
   await entry.press("Enter");
   assert(await active(current));
   assert(await current.isChecked());

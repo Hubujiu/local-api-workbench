@@ -10,7 +10,7 @@ export function visualizerDocument(html, document) {
   source.innerHTML = html;
   const output = document.createElement("div");
   const allowed = new Set(
-    "div span p br hr pre code strong em b i u s small h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption colgroup col thead tbody tfoot tr th td blockquote".split(
+    "main article section header footer figure figcaption div span p br hr pre code strong em b i u s small h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table caption colgroup col thead tbody tfoot tr th td blockquote".split(
       " ",
     ),
   );

@@ -4,6 +4,7 @@ import { openProjectCreateUI } from "./open-project-create-ui.mjs";
 import assert from "node:assert/strict";
 import { assertRestartedProject } from "./restart-project-receipt.mjs";
 import { readFile } from "node:fs/promises";
+import { preparePlanDraft } from "./plan-create-ui.mjs";
 // Shared UI actions/assertions for Chromium-service and packaged Electron hosts.
 export async function exerciseRestartJourney({
   initialPage,
@@ -232,10 +233,9 @@ export async function exerciseRestartJourney({
   assert.equal(hits[1].database, "journey-db");
   mark("plan");
   await page.locator('header button[data-page="plans"]').click();
-  await page.locator("#new-plan").click();
-  await page.locator("#plan-name").fill("Journey frozen plan");
-  await page.locator("#dialog-save").click();
-  await closedDialog();
+  await preparePlanDraft(page, "Journey frozen plan");
+  await page.locator("#save-plan-details").click();
+  await page.locator("#run-plan").waitFor();
   const pendingRun = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/run"),
   );

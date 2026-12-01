@@ -70,7 +70,7 @@ try {
   });
   await page.goto(app.launchUrl);
   const direct = page.locator("#project-select");
-  const trigger = page.getByRole("button", { name: "搜索项目", exact: true });
+  const trigger = page.getByRole("button", { name: /^搜索项目 · / });
   const popup = page.getByRole("dialog", { name: "搜索项目", exact: true });
   const input = popup.getByRole("searchbox", { name: "项目名称", exact: true });
   const current = popup.getByRole("button", { name: "默认项目", exact: true });

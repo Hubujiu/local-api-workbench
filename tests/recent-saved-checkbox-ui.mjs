@@ -65,9 +65,9 @@ try {
     );
     await page.locator('.rail [data-page="history"]').press("Enter");
     await page
-      .getByRole("tab", { name: "已保存版本", exact: true })
+      .getByRole("tab", { name: "最近保存", exact: true })
       .press("Enter");
-    const panel = page.getByRole("tabpanel", { name: "已保存版本" });
+    const panel = page.getByRole("tabpanel", { name: "最近保存" });
     const check = panel.getByRole("checkbox", {
       name: "选择 Trash Visual Fixture",
       exact: true,

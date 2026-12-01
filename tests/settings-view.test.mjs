@@ -10,7 +10,7 @@ test("settings navigation renders only the selected configuration pane with esca
     settings: {},
   };
   const basic = settingsPanel(project, "settings-basic");
-  assert(basic.includes('id="project-name"'));
+  assert(basic.includes('data-edit-project-field="name"'));
   assert(!basic.includes('id="mcp-config"'));
   assert(!basic.includes("<unsafe>"));
   const mcp = settingsPanel(project, "settings-mcp");
@@ -25,14 +25,23 @@ test("settings navigation renders only the selected configuration pane with esca
   );
 });
 
-test("basic settings retain editable name and explicit actions in the scoped visual page", () => {
-  const html = settingsPanel({ id: "p", name: 'A" <B>', settings: {} });
+test("basic settings expose separate name, description and location controls", () => {
+  const html = settingsPanel(
+    { id: "p", name: 'A" <B>', description: "<p>plain", settings: {} },
+    "settings-basic",
+    "",
+    {},
+    [],
+    "C:/test/<local>",
+  );
   assert(html.includes("settings-basic-page"));
-  assert(html.includes('for="project-name"'));
-  assert(html.includes('value="A&quot; &lt;B&gt;"'));
-  for (const id of ["project-name", "save", "archive-project"])
-    assert.equal((html.match(new RegExp(`id="${id}"`, "g")) || []).length, 1);
-  assert(html.includes("导出或 Git 提交前请移除秘密"));
+  assert(html.includes('data-edit-project-field="name"'));
+  assert(html.includes('data-edit-project-field="description"'));
+  assert(html.includes("data-open-project-location"));
+  assert(html.includes('id="archive-project"'));
+  assert(html.includes("A&quot; &lt;B&gt;"));
+  assert(html.includes("&lt;p&gt;plain"));
+  assert(html.includes("C:/test/&lt;local&gt;"));
   assert(!html.includes("Apipost"));
 });
 
@@ -55,7 +64,7 @@ test("MCP visual scope leaves other settings unchanged and retains closed access
 
 test("compact settings navigation retains every destination and separate connection and transfer groups", () => {
   const html = settingsSidebar("settings-mcp");
-  assert.equal((html.match(/data-settings-anchor=/g) || []).length, 11);
+  assert.equal((html.match(/data-settings-anchor=/g) || []).length, 12);
   for (const label of [
     "环境与服务",
     "全局请求参数",
@@ -65,6 +74,19 @@ test("compact settings navigation retains every destination and separate connect
     "导出项目",
   ])
     assert(html.includes(label));
-  assert(html.includes("<strong>连接</strong>"));
-  assert(html.includes("<strong>导入 / 导出</strong>"));
+  assert(html.includes('data-settings-group="mock" open'));
+  assert(html.includes('data-settings-group="transfer" open'));
+  assert(
+    !settingsSidebar("settings-basic", new Set(["mock"])).includes(
+      'data-settings-group="mock" open',
+    ),
+  );
+  assert.match(
+    settingsSidebar("settings-import"),
+    /data-settings-anchor="settings-import" class="active" aria-current="page"/,
+  );
+  const form = settingsPanel({ id: "p" }, "settings-import");
+  assert.match(form, /id="manual-import-title"/);
+  assert.match(form, /id="manual-import-submit"/);
+  assert.match(form, /class="local-import-paste" hidden/);
 });

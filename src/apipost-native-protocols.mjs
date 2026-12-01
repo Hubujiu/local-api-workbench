@@ -440,6 +440,8 @@ export function prepareNativeProtocols(source, resource) {
       const handshake = nativeProtocolHandshake(request, sourceCopy, "sse");
       if (!["", "http/1.1", undefined].includes(node.protocol))
         fail("SSE协议版本");
+      if (node.method !== undefined && !["GET", "POST"].includes(node.method))
+        fail("SSE方法");
       const body = rawBody(request.body, "SSE正文", true);
       add(node.target_id, {
         type: "sse",

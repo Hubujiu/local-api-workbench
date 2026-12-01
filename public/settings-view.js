@@ -6,7 +6,9 @@ import { attributePanel } from "./attribute-view.js";
 import { errorCodePanel } from "./error-code-view.js";
 import { mockFieldPanel } from "./mock-field-view.js";
 import { environmentExtras } from "./environment-view.js";
-import { resourcePanels, resources } from "./resource-view.js";
+import { interfaceStatusPanel, resourcePanels, resources } from "./resource-view.js";
+import { icon } from "./icons.js";
+import { localProjectImportMarkup } from "./local-project-import.js";
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -21,8 +23,25 @@ export function settingsPanel(
   parameterFolder = "",
   mcp = {},
   projects = [],
+  location = "",
 ) {
-  let title = "基本设置",
+  if (active === "resource-statuses") return interfaceStatusPanel(project);
+  if (active === "settings-basic") {
+    return `<section class="page settings-content settings-basic-page" aria-labelledby="project-basic-heading">
+      <div class="page-head"><h1 id="project-basic-heading">基本设置</h1><details class="project-basic-actions"><summary class="ghost" aria-label="更多项目操作" title="更多项目操作">${icon("more")}</summary><button id="archive-project" type="button" class="danger">归档项目</button></details></div>
+      <div class="project-identity"><span class="project-folder-mark" aria-hidden="true">${icon("folder-badge")}</span><strong>${esc(project.name)}</strong><button type="button" class="ghost project-edit-name" data-edit-project-field="name" aria-label="编辑项目名称" title="编辑项目名称">${icon("protocol-markdown")}</button></div>
+      <section class="project-basic-row" aria-labelledby="project-description-heading"><div><h2 id="project-description-heading">项目描述</h2>${project.description ? `<p>${esc(project.description)}</p>` : ""}</div><button type="button" data-edit-project-field="description" aria-label="编辑项目描述">编辑</button></section>
+      <section class="project-basic-row" aria-labelledby="project-storage-heading"><div><h2 id="project-storage-heading">存储位置</h2><p id="project-storage-path" class="muted">${esc(location || "正在读取位置…")}</p></div><button type="button" data-open-project-location>${icon("folder")}打开位置</button></section>
+    </section>`;
+  }
+  if (active === "settings-import") {
+    return `<section class="page settings-content settings-import-page" aria-labelledby="manual-import-title">
+      <h1 id="manual-import-title" tabindex="-1">导入项目（手动）</h1>
+      ${localProjectImportMarkup({ filesOnly: true })}
+      <div class="manual-import-actions"><button id="manual-import-submit" type="button" class="primary">导入</button></div>
+    </section>`;
+  }
+  let title = "",
     content = "";
   if (active === "settings-global-parameters") {
     title = "全局请求参数";
@@ -78,19 +97,10 @@ export function settingsPanel(
   } else if (active === "settings-mcp") {
     title = "MCP 连接";
     content = mcpSettingsPanel(project, projects, mcp);
-  } else {
-    content =
-      '<section class="project-basic-details"><div class="project-identity"><span class="project-folder-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V6h9l3 4h12v17H4Z"/><path d="M4 10h24"/></svg></span><label class="project-name-label" for="project-name">项目名称</label><input id="project-name" aria-label="项目名称" value="' +
-      esc(project.name) +
-      '"></div><section class="project-storage-summary"><h2>存储位置</h2><p class="muted">数据保存在项目所选的本地位置（桌面默认应用数据目录）。</p></section><p class="project-storage-safety muted">变量可能包含密钥；导出或 Git 提交前请移除秘密。默认不上传任何内容。</p></section>';
   }
   return (
     '<div class="page settings-content ' +
-    (active === "settings-basic"
-      ? "settings-basic-page"
-      : active === "settings-mcp"
-        ? "settings-mcp-page"
-        : "") +
+    (active === "settings-mcp" ? "settings-mcp-page" : "") +
     '"><div class="page-head"><div><h1>' +
     title +
     '</h1><span class="muted">' +

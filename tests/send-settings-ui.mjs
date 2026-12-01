@@ -99,7 +99,7 @@ try {
   const value = () =>
     page.evaluate(() => localStorage.getItem("new-http-request-timeout-ms"));
   await openTimeout();
-  assert.equal(await timeout.inputValue(), "15000");
+  assert.equal(await timeout.inputValue(), "10000");
   assert(await reset.isDisabled());
   const frame = await modal.boundingBox(),
     input = await timeout.boundingBox();
@@ -112,7 +112,7 @@ try {
     [242, 212, 880, 600],
   );
   assert.deepEqual([input.width, input.height].map(Math.round), [109, 32]);
-  assert(Math.abs(input.x - 983) <= 1);
+  assert(Math.abs(frame.x + frame.width - (input.x + input.width) - 31) <= 1);
   assert(Math.abs(input.y - 293) <= 1);
   await capture("default");
   await timeout.fill("60001");
@@ -135,11 +135,13 @@ try {
   };
   await checkDesignTimeout(12345);
   await page.locator("#add-request").press("Enter");
+  await page.locator("#new-request").press("Enter");
   await checkDesignTimeout(23456);
   await page.locator(".tree-create > summary").press("Enter");
   await page.locator("#new-request").press("Enter");
   await checkDesignTimeout(23456);
   await page.locator("#tab-add").press("Enter");
+  await page.locator("#new-request").press("Enter");
   await checkDesignTimeout(23456);
   await chooseProjectSwitch(page, "discard", () =>
     page.locator("#project-select").selectOption(empty.id),
@@ -154,12 +156,13 @@ try {
   await capture("narrow", true);
   await reset.press("Enter");
   assert(await focused(timeout));
-  assert.equal(await timeout.inputValue(), "15000");
+  assert.equal(await timeout.inputValue(), "10000");
   assert.equal(await value(), null);
   await close();
   await checkDesignTimeout(23456);
   await page.locator("#tab-add").press("Enter");
-  await checkDesignTimeout(15000);
+  await page.locator("#new-request").press("Enter");
+  await checkDesignTimeout(10000);
   assert.equal(await page.locator("#saved-state").textContent(), "● 未保存");
   assert.equal((await app.store.get(original.id)).requests[0].timeout, 12345);
   assert.deepEqual((await app.store.get(empty.id)).requests, []);

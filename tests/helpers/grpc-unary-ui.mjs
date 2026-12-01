@@ -12,7 +12,7 @@ export async function exerciseGrpcUnaryUI(page) {
   const protoPath = fileURLToPath(
     new URL("../fixtures/grpc.proto", import.meta.url),
   );
-  const proto = await readFile(protoPath, "utf8");
+  const proto = (await readFile(protoPath, "utf8")).replace(/\r\n?/g, "\n");
   const definition = loader.loadSync(protoPath, {
     keepCase: true,
     longs: String,
@@ -79,7 +79,8 @@ export async function exerciseGrpcUnaryUI(page) {
     await createImportOwnershipFixture(page);
     const owner = await page.locator("#project-select").inputValue();
     const projectURL = new URL(`/api/projects/${owner}`, page.url()).href;
-    await page.locator('.rail [data-page="grpc"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="grpc"]').click();
     await page.locator("#grpc-name").fill("Browser unary fixture");
     await assertProtocolDraftBlocksReload(
       page,
@@ -227,7 +228,8 @@ export async function exerciseGrpcUnaryUI(page) {
         JSON.stringify([{ key: "x-fixture-runtime", value: metadataSecret }]),
       );
     await page.locator('.rail [data-page="apis"]').click();
-    await page.locator('.rail [data-page="grpc"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="grpc"]').click();
     assert.equal(await page.locator("#grpc-key").inputValue(), "");
     assert.equal(await page.locator("#grpc-metadata").inputValue(), "[]");
     saved = await readPreviewProject(page, projectURL);

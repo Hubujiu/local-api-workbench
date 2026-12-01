@@ -1,7 +1,7 @@
 import { icon } from "./icons.js";
 
 const markup = `<header class="curl-preview-header">
-  <button type="button" class="ghost curl-preview-close" aria-label="关闭">×</button>
+  <button type="button" class="ghost curl-preview-close" aria-label="关闭">${icon("close")}</button>
   <h2 id="curl-preview-title">生成代码</h2>
   <button type="button" class="curl-preview-copy" disabled>${icon("copy-request")}<span>复制代码</span></button>
 </header>

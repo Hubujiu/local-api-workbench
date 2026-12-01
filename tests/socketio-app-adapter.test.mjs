@@ -65,6 +65,7 @@ function harness() {
     `
  let project={id:'p',settings:{socketioDefinitions:[${JSON.stringify(definition)}]}},editVersion=0,page='socketio',busy=false,saving=false,dirty=false,controller,options;
  const $=()=>({}),uid=()=> 'definition',confirm=()=>true;
+ const visibleExtraTab=()=>null;
  const sessionStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
  const bindSocketIO=(_,o)=>{options=o;controller=createSocketIOController(o)};
  const render=()=>bindSocketIOWorkbench();

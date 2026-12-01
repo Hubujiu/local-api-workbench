@@ -22,7 +22,7 @@ export function environmentDialogShell(
   return `<div class="environment-dialog${workspace ? " environment-dialog--workspace" : ""}${section === "cookies" ? " environment-dialog--cookies" : ""}">
     <aside class="environment-dialog-nav" aria-label="环境设置导航">
       <p class="environment-section-label">全局</p>
-      <button data-env-section="cookies" ${currentPage(section === "cookies")}><span class="environment-nav-icon cookie">${icon("◷")}</span>Cookie管理器</button>
+      <button data-env-section="cookies" ${currentPage(section === "cookies")}><span class="environment-nav-icon cookie">${icon("cookie")}</span>Cookie管理器</button>
       <button data-env-section="parameters" ${currentPage(section === "parameters")}><span class="environment-nav-icon">${icon("☷")}</span>全局参数</button>
       <button data-env-section="globals" ${currentPage(section === "globals")}><span class="environment-nav-icon global">${icon("⇄")}</span>全局变量</button>
       <p class="environment-section-label">环境管理</p>

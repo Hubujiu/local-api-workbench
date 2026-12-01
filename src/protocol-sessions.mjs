@@ -3,7 +3,12 @@ import {
   resolveProtocolText,
   validateProtocolTemplate,
 } from "./protocol-text-templates.mjs";
-import { protocolRequestOptions } from "./protocol-request-options.mjs";
+import {
+  protocolRequestOptions,
+  sseTransportOptions,
+} from "./protocol-request-options.mjs";
+import { normalizeProtocolScripts } from "./wire-script-context.mjs";
+import { runWireTabScript } from "./wire-tab-scripts.mjs";
 import { recordSaveFailure } from "./execution-evidence.mjs";
 
 import { StringDecoder } from "node:string_decoder";
@@ -28,7 +33,7 @@ export class ProtocolSessions {
     if (!session) throw Error("会话不存在或已过期");
     return session;
   }
-  snapshot(id) {
+  snapshot(id, { includeResponseHeaders = false } = {}) {
     const session = this.get(id);
     return structuredClone({
       id: session.id,
@@ -42,6 +47,12 @@ export class ProtocolSessions {
       droppedEvents: Math.max(0, session.totalEvents - session.events.length),
       dataBytes: session.bytes,
       overflow: session.overflow === true,
+      ...(includeResponseHeaders && session.responseHeaders
+        ? { responseHeaders: session.responseHeaders, status: session.status }
+        : {}),
+      ...(includeResponseHeaders && session.scriptLogs?.length
+        ? { scriptLogs: session.scriptLogs }
+        : {}),
       ...(session.error ? { error: session.error } : {}),
     });
   }
@@ -142,6 +153,9 @@ export class ProtocolSessions {
       throw Error("最多同时打开 5 个连接");
     const type = input.type;
     if (!["websocket", "tcp", "sse"].includes(type)) throw Error("协议无效");
+    const scripts = normalizeProtocolScripts(input.protocolScripts);
+    if (scripts && type !== "sse")
+      throw Error("此会话仅支持 SSE 前置与后置脚本");
     const session = {
       id: randomUUID(),
       type,
@@ -194,6 +208,15 @@ export class ProtocolSessions {
       if (type === "websocket") {
         const socket = openWebSocket(input);
         session.socket = socket;
+        socket.once("upgrade", (response) => {
+          session.status = response.statusCode;
+          session.responseHeaders = [];
+          for (let index = 0; index < response.rawHeaders.length; index += 2)
+            session.responseHeaders.push([
+              response.rawHeaders[index],
+              response.rawHeaders[index + 1],
+            ]);
+        });
         socket.once("open", () => {
           if (session.state !== "connecting") {
             socket.terminate();
@@ -280,15 +303,26 @@ export class ProtocolSessions {
       } else {
         if (!["http:", "https:"].includes(new URL(input.url).protocol))
           throw Error("SSE 仅支持 HTTP/HTTPS");
-        const options = protocolRequestOptions({ ...input, type: "sse" });
+        const options = sseTransportOptions(input, sseHeaders(input.headers));
         session.controller = new AbortController();
+        const signal = session.controller.signal;
         (async () => {
+          if (scripts?.before.trim())
+            session.scriptLogs = await runWireTabScript(
+              scripts.before,
+              input,
+              "before",
+              undefined,
+              signal,
+            );
+          signal.throwIfAborted();
           const response = await fetch(input.url, {
             ...options,
-            headers: sseHeaders(input.headers),
-            signal: session.controller.signal,
+            signal,
             redirect: "manual",
           });
+          session.status = response.status;
+          session.responseHeaders = [...response.headers];
           if (!validSSEHandshake(response))
             throw Error("SSE 握手失败: " + response.status);
           if (session.state !== "connecting") {
@@ -296,6 +330,7 @@ export class ProtocolSessions {
             return;
           }
           session.state = "open";
+          const events = [];
           const parser = boundedSSEParser(
             (event) => {
               if (session.state !== "open") return;
@@ -308,11 +343,40 @@ export class ProtocolSessions {
                 ...(event.retry !== undefined ? { retry: event.retry } : {}),
               };
               recorded.truncated = text.length > 100000;
+              if (scripts?.after.trim()) {
+                events.push({ ...event, receivedAt: recorded.at });
+                if (events.length > 20) events.shift();
+              }
             },
             { maxWireBytes: 8 * 1024 * 1024 },
           );
           for await (const chunk of response.body) parser.feed(chunk);
           parser.finish();
+          if (scripts?.after.trim()) {
+            try {
+              const after = await runWireTabScript(
+                scripts.after,
+                input,
+                "after",
+                {
+                  status: "completed",
+                  durationMs: Math.max(
+                    0,
+                    Date.now() - Date.parse(session.createdAt),
+                  ),
+                  result: { status: session.status, events },
+                },
+                signal,
+              );
+              session.scriptLogs = [...(session.scriptLogs || []), ...after];
+            } catch (error) {
+              if (signal.aborted) throw error;
+              session.scriptLogs = [
+                ...(session.scriptLogs || []),
+                { level: "error", message: error.message },
+              ];
+            }
+          }
           this.stop(session.id, "remote");
         })().catch(failed);
       }

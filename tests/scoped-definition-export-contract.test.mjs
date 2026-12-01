@@ -48,6 +48,50 @@ const rpc = (name, args, id = 1) => ({
   params: { name: "localapi_" + name, arguments: args },
 });
 
+test("Swagger export stays browser-only and preserves the explicit HTTP scope", () => {
+  const project = source();
+  project.requests[0].url = "https://example.invalid/selected";
+  const other = normalizeRequest({
+    id: "other",
+    name: "Other",
+    url: "https://example.invalid/other",
+  });
+  project.requests.push(other);
+  const options = { allowOpenAPI: true };
+  const args = { ...input(), format: "openapi" };
+  assert.throws(() => previewDefinitionExport(project, args), /format/);
+  assert.throws(
+    () =>
+      previewDefinitionExport(
+        project,
+        {
+          ...args,
+          selection: { mode: "all" },
+        },
+        options,
+      ),
+    /明确选中/,
+  );
+  const preview = previewDefinitionExport(project, args, options);
+  const output = exportDefinitionSelection(
+    project,
+    {
+      ...args,
+      configRevision: preview.configRevision,
+      scopeDigest: preview.scope.digest,
+      acceptedDependencies: preview.scope.dependencies,
+    },
+    options,
+  );
+  assert.deepEqual(Object.keys(output.document.paths), ["/selected"]);
+  other.url = project.requests[0].url;
+  args.selection.resources.push({ kind: "api", id: other.id });
+  assert.throws(
+    () => previewDefinitionExport(project, args, options),
+    /无法保真/,
+  );
+});
+
 test("wrapper source metadata and nested arguments never invoke getters or Proxy traps", () => {
   for (const key of ["id", "archived", "configRevision"]) {
     let hits = 0;

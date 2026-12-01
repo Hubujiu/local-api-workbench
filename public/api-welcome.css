@@ -27,9 +27,10 @@
   color: #fff;
 }
 .api-welcome-brand > span {
-  width: 16px;
-  height: 16px;
-  background: var(--accent);
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, #5274ff 0%, var(--accent) 100%);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .api-welcome-brand svg,
 .api-welcome-actions svg {
@@ -44,7 +45,8 @@
 }
 .api-welcome h1 {
   font-size: calc(20 * var(--app-type-unit));
-  font-weight: 550;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   line-height: 26px;
 }
 .api-welcome .api-welcome-intro {
@@ -55,15 +57,16 @@
 }
 .api-welcome-intro,
 .api-welcome-card p {
-  color: var(--api-welcome-secondary, #6f6556);
+  color: var(--api-welcome-secondary, var(--text-secondary));
   font-size: calc(14 * var(--app-type-unit));
   line-height: 22px;
 }
 .api-welcome-card {
   padding: 24px 28px;
-  border: 1px solid var(--api-welcome-border, #e7ddc8);
-  border-radius: 12px;
-  background: var(--api-welcome-card, #f9f5ea);
+  border: 1px solid var(--api-welcome-border, var(--line));
+  border-radius: 14px;
+  background: var(--api-welcome-card, var(--surface-subtle));
+  box-shadow: var(--shadow-sm);
 }
 .api-welcome h2 {
   margin-bottom: 5px;
@@ -96,7 +99,7 @@
 .api-welcome-card li:not(:last-child)::after {
   position: absolute;
   inset: 36px auto -15px 17px;
-  border-inline-start: 1px dashed var(--api-welcome-border, #e7ddc8);
+  border-inline-start: 1px dashed var(--api-welcome-border, var(--line-strong));
   content: "";
   pointer-events: none;
 }
@@ -105,9 +108,11 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
   border-radius: 50%;
+  background: var(--accent-softer);
   color: var(--accent);
+  font-weight: 600;
 }
 .api-welcome-card #welcome-mcp {
   min-height: 36px;
@@ -115,8 +120,12 @@
   padding-inline: 16px;
 }
 body:not(.dark) .api-welcome-card #welcome-mcp {
-  border-color: #8a6b3c;
-  background: #8a6b3c;
+  border-color: var(--accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 88%, #ffffff) 0%,
+    var(--accent) 100%
+  );
 }
 .api-welcome-actions {
   display: flex;
@@ -133,31 +142,39 @@ body:not(.dark) .api-welcome-card #welcome-mcp {
   min-height: 38px;
   gap: 8px;
   padding: 5px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-xs);
 }
 .api-welcome-actions button > span {
   width: 25px;
   height: 25px;
-  background: #96602c;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .api-welcome-actions #welcome-add > span {
-  background: #716449;
+  background: var(--green-soft);
+  color: var(--green);
 }
 body.dark .api-welcome {
-  --api-welcome-card: #17140f;
-  --api-welcome-border: #2c2721;
-  --api-welcome-canvas: #1d1a13;
-  --api-welcome-secondary: #a69b83;
+  --api-welcome-card: var(--surface-elevated);
+  --api-welcome-border: var(--line);
+  --api-welcome-canvas: var(--bg);
+  --api-welcome-secondary: var(--text-secondary);
   background: var(--api-welcome-canvas);
 }
 body.dark .api-welcome-card #welcome-mcp {
-  background: #e4ca91;
-  border-color: #e4ca91;
-  color: #201a10;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 88%, #ffffff) 0%,
+    var(--accent) 100%
+  );
+  border-color: var(--accent);
+  color: var(--accent-contrast);
 }
 body.dark .api-welcome-actions button {
-  background: var(--api-welcome-canvas);
-  border-color: #312c26;
+  background: var(--surface-elevated);
+  border-color: var(--line);
 }
 body.dark .api-welcome-actions button:hover {
   background: var(--hover);

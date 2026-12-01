@@ -32,6 +32,7 @@ test("actual preload uses a fixed no-argument channel and actual main handler va
   let exposed;
   const invoked = [];
   vm.runInNewContext(await read("preload.cjs"), {
+    process: { platform: "win32" },
     require(name) {
       assert.equal(name, "electron");
       return {

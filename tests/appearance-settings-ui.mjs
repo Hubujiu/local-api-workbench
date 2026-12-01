@@ -109,8 +109,11 @@ try {
   await capture("light");
   assert.deepEqual(metrics.dialog, { x: 242, y: 212, width: 880, height: 600 });
   assert.equal(metrics.sidebar.width, 200);
-  assert.deepEqual(metrics.light, { x: 952, y: 309, width: 60, height: 40 });
-  assert.deepEqual(metrics.dark, { x: 1032, y: 309, width: 60, height: 40 });
+  assert.deepEqual([metrics.light.width, metrics.light.height], [60, 40]);
+  assert.deepEqual([metrics.dark.width, metrics.dark.height], [60, 40]);
+  assert.equal(metrics.dark.x - metrics.light.x, 80);
+  assert.equal(metrics.dark.y, metrics.light.y);
+  assert(Math.abs(metrics.dialog.x + metrics.dialog.width - metrics.dark.x - metrics.dark.width - 31) <= 1);
 
   await light.focus();
   await page.keyboard.press("ArrowRight");

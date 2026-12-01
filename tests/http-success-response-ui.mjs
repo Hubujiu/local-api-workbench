@@ -190,6 +190,23 @@ try {
     status: "created",
   });
   assert.equal(await code.locator("span.syntax-number").textContent(), "101");
+  const format = toolbar.getByRole("combobox", { name: "响应格式" });
+  await format.selectOption("text");
+  assert.equal(await code.textContent(), raw);
+  await format.selectOption("json");
+  await toolbar.getByRole("button", { name: "预览", exact: true }).click();
+  assert.match(await viewer.locator(".http-success-response-preview pre").textContent(), /visual-fixture/);
+  await pretty.click();
+  const inspection = viewer.getByRole("button", { name: "断言与校验" });
+  await inspection.click();
+  assert.match(await viewer.locator("#http-result-inspection").innerText(), /通过 0/);
+  await inspection.click();
+  await toolbar.getByText("保存为响应示例", { exact: true }).click();
+  await toolbar.getByRole("button", { name: "新增响应示例" }).click();
+  const exampleDialog = page.locator("#dialog");
+  await exampleDialog.getByRole("button", { name: "示例", exact: true }).click();
+  assert.match(await exampleDialog.locator("#ex-body").inputValue(), /visual-fixture/);
+  await exampleDialog.getByRole("button", { name: "取消", exact: true }).click();
   metrics.light = await boxes();
   console.log("HTTP_SUCCESS_RESPONSE_GEOMETRY", JSON.stringify(metrics.light));
   await capture("response-light-workbench");

@@ -97,6 +97,7 @@ import { normalizeGrpcDefinitions } from "./grpc.mjs";
 import {
   activeAPIFolders,
   apiResourceTargets,
+  deleteAPIResources,
   validateAPIResourceTrash,
   validateResourceJSON,
 } from "./api-resource-lifecycle.mjs";
@@ -686,6 +687,26 @@ export class Store {
       apiResourceRestore,
     ).project;
     return this.save(next, { apiResourceRestore });
+  }
+  async trashAPIResources(projectId, input) {
+    validateResourceJSON(input, 512 * 1024);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !["configRevision", "targetIds"].includes(key)) ||
+      !Number.isSafeInteger(input.configRevision) ||
+      input.configRevision < 0 ||
+      !Array.isArray(input.targetIds)
+    )
+      throw Error("资源回收须提供有效的项目版本和资源ID");
+    const current = await this.get(projectId);
+    if (input.configRevision !== current.configRevision)
+      throw Error("项目已有其他修改，请重新加载");
+    if (current.archived) throw Error("归档项目不可回收资源");
+    if (current.settings?.nativeInheritance)
+      throw Error("原生继承项目需要通过其目录或接口操作回收");
+    return this.save(deleteAPIResources(current, input.targetIds).project);
   }
   async changeRequestDefinitionHistory(projectId, input, { signal } = {}) {
     const value = projectHistoryProjection(input, { maxBytes: 32768 });

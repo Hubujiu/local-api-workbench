@@ -11,8 +11,16 @@ const esc = (value) =>
   );
 const ai = (plan, field) =>
   plan.provenance?.fields?.[field] === "ai" ? "ai-value" : "";
-export function renderPlans({ project, planId, lastRun, busy, tab = "plans" }) {
-  const plan = project.plans.find((item) => item.id === planId);
+export function renderPlans({
+  project,
+  planId,
+  draft,
+  lastRun,
+  busy,
+  tab = "plans",
+  requests = project.requests || [],
+}) {
+  const plan = draft || project.plans.find((item) => item.id === planId);
   const runs = lastRun
     ? [lastRun, ...project.runs.filter((run) => run.id !== lastRun.id)]
     : project.runs;
@@ -62,25 +70,32 @@ export function renderPlans({ project, planId, lastRun, busy, tab = "plans" }) {
     (tab === "runs"
       ? '<div id="plan-run-records">' + renderRuns(runs, lastRun) + "</div>"
       : plan
-        ? renderEditor(plan, busy, project, project.requests || [])
+        ? renderEditor(plan, busy, project, requests, Boolean(draft))
         : '<div class="plan-selection-empty"><p>请选择或新建一个执行计划</p></div>') +
     "</section></div></div>"
   );
 }
-function renderEditor(plan, busy, project, requests) {
+function renderEditor(plan, busy, project, requests, creating) {
   const environments = project.environments || [];
   const environmentId =
     plan.environmentId || project.currentEnvironmentId || environments[0]?.id;
   const hasEnvironment = environments.some(({ id }) => id === environmentId);
   return (
-    '<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2><time class="subtle">最近修改：' +
-    esc(historyDate(plan.updatedAt || plan.createdAt)) +
-    '</time></div><button id="run-plan" class="primary" ' +
-    (busy ? "disabled" : "") +
-    ">" +
-    (busy ? "执行中…" : "执行计划") +
-    "</button>" +
-    (busy ? '<button id="cancel">停止</button>' : "") +
+    '<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2>' +
+    (creating
+      ? ""
+      : '<time class="subtle">最近修改：' +
+        esc(historyDate(plan.updatedAt || plan.createdAt)) +
+        "</time>") +
+    "</div>" +
+    (creating
+      ? ""
+      : '<button id="run-plan" class="primary" ' +
+        (busy ? "disabled" : "") +
+        ">" +
+        (busy ? "执行中…" : "执行计划") +
+        "</button>") +
+    (!creating && busy ? '<button id="cancel">停止</button>' : "") +
     '<button id="delete-plan" class="danger">删除计划</button></div>' +
     (Object.values(plan.provenance?.fields || {}).includes("ai") ||
     Object.values(plan.provenance?.steps || {}).includes("ai")
@@ -124,18 +139,20 @@ function renderEditor(plan, busy, project, requests) {
       .map((step, index) => renderPlanStep(step, index, plan))
       .join("") +
     (!plan.steps.length
-      ? '<div class="notice">计划为空，请添加已有接口的独立快照。</div>'
+      ? '<p class="muted plan-empty-steps">请添加需要按顺序执行的接口</p>'
       : "") +
     '<div class="plan-save"><button id="save-plan-details" class="primary">保存计划</button></div></section>' +
-    '<section class="plan-editor-advanced">' +
-    '<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="' +
-    ai(plan, "statusPolicy") +
-    '"><option value="assertions" ' +
-    (plan.statusPolicy !== "strict200" ? "selected" : "") +
-    '>默认 2xx，可用状态断言指定预期错误</option><option value="strict200" ' +
-    (plan.statusPolicy === "strict200" ? "selected" : "") +
-    ">原版兼容：仅 200，断言不能豁免非 200</option></select>" +
-    '<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>'
+    (creating
+      ? ""
+      : '<section class="plan-editor-advanced">' +
+        '<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="' +
+        ai(plan, "statusPolicy") +
+        '"><option value="assertions" ' +
+        (plan.statusPolicy !== "strict200" ? "selected" : "") +
+        '>默认 2xx，可用状态断言指定预期错误</option><option value="strict200" ' +
+        (plan.statusPolicy === "strict200" ? "selected" : "") +
+        ">原版兼容：仅 200，断言不能豁免非 200</option></select>" +
+        '<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>')
   );
 }
 function stepOverview(

@@ -241,6 +241,7 @@ export async function exercisePreviewDraftOwnership(page) {
         await close();
         await page.locator('.rail [data-page="apis"]').click();
         await page.locator("#add-request").click();
+        await page.locator("#new-request").click();
         await page
           .locator("#request-name")
           .fill("Newer unsaved preview fixture draft");

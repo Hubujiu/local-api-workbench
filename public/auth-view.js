@@ -188,13 +188,16 @@ export function authPanel(
   auth = {},
   { acquire = true, shared = false, standaloneHTTP = false, httpRequest } = {},
 ) {
-  const attribute = shared ? "data-shared-auth" : "data-auth";
+  const authID = shared
+    ? (shared === true ? "shared" : shared) + "-auth"
+    : "auth";
+  const attribute = "data-" + authID;
   const type = auth.type || "none";
   let html =
     (standaloneHTTP
       ? '<div class="form-grid"><label for="auth-type">类型</label><select id="'
       : '<div class="form-grid"><label>认证类型</label><select id="') +
-    (shared ? "shared-auth-type" : "auth-type") +
+    (authID + "-type") +
     '"' +
     (httpRequest
       ? ' data-debug-auth-choice title="切换类型会在当前接口保留临时草稿；只保存当前类型，重载或切换项目后丢弃未启用草稿。"' +

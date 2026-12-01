@@ -270,7 +270,10 @@ try {
                 new URL(res.url()).pathname ===
                 sourceUri + "/recent-saved-definitions",
             ),
-            page.locator("#recent-saved-reload").click(),
+            (async () => {
+              await page.getByRole("tab", { name: "历史发送记录" }).click();
+              await savedTab.click();
+            })(),
           ]);
           await page
             .locator("#recent-saved-list")

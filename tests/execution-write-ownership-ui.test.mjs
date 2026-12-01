@@ -383,8 +383,14 @@ test("four implicit plan handlers return their write promise to the error wrappe
   ]) {
     const start = source.indexOf('  on("' + selector + '"');
     const block = source.slice(start, source.indexOf("\n  });", start));
-    assert.match(block, /return savePlan\(p\)/);
+    assert.match(block, /return changePlanSteps\(p\)/);
   }
+  const start = source.indexOf("  function changePlanSteps(plan) {");
+  const block = source.slice(
+    start,
+    source.indexOf('\n  on("#new-plan"', start),
+  );
+  assert.match(block, /return savePlan\(plan\)/);
 });
 test("real dirty-save and double case click produce exactly one loopback side effect", async (t) => {
   const { createApp } = await import("../src/server.mjs");
@@ -502,7 +508,7 @@ test("actual Ctrl+Enter dispatch catches admission rejection and shows toast", a
       "toast",
       "workspaceDocument",
       "request",
-      `const $=()=>({open:false});let page="apis",busy=false,bodyExpanded=false;const save=()=>Promise.resolve();${keyboard}`,
+      `const $=()=>({open:false});let page="apis",busy=false,bodyExpanded=false;const save=()=>Promise.resolve();const visibleExtraTab=()=>null;${keyboard}`,
     )(
       {
         addEventListener: (event, fn) => {
@@ -546,7 +552,7 @@ test("actual Ctrl+Enter does not dispatch from the project welcome or Markdown",
       "send",
       "workspaceDocument",
       "request",
-      `const $=()=>({open:false});let page="apis",busy=false,bodyExpanded=false;${keyboard}`,
+      `const $=()=>({open:false});let page="apis",busy=false,bodyExpanded=false;const visibleExtraTab=()=>null;${keyboard}`,
     )(
       {
         addEventListener: (_, callback) => {
@@ -762,16 +768,14 @@ test("response waiter remains observed when held route release fails first", asy
   // node:test fails this test if the now-rejected waiter is unhandled.
 });
 
-test("execution browser fixture scopes duplicate plan ids to their owning surface", async () => {
+test("execution browser fixture creates an inline plan before testing concurrent edits", async () => {
   const fixture = await readFile(
     new URL("./helpers/execution-write-ownership-ui.mjs", import.meta.url),
     "utf8",
   );
-  // The hidden creation dialog retains its own #plan-name after close. A bare
-  // locator still matches both nodes under Playwright strict mode.
   assert.match(
     fixture,
-    /locator\("#dialog #plan-name"\)\.fill\("Owned execution plan"\)/,
+    /await preparePlanDraft\(page, "Owned execution plan"\)/,
   );
   assert.match(
     fixture,

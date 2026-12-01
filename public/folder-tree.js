@@ -3,9 +3,10 @@ const maps = [
   "folderAuth",
   "folderScripts",
   "folderServices",
+  "folderDescriptions",
 ];
 const within = (value, root) => value === root || value.startsWith(root + "/");
-function validate(path) {
+export function validateFolderPath(path) {
   if (
     typeof path !== "string" ||
     !path ||
@@ -29,7 +30,7 @@ export function folderTree(paths) {
     // Existing odd names remain visible as flat labels; new moves are validated.
     let parts = path.split("/");
     try {
-      validate(path);
+      validateFolderPath(path);
     } catch {
       parts = [path];
     }
@@ -51,7 +52,7 @@ export function folderTree(paths) {
 export function moveFolderTree(project, previous, next) {
   if (typeof previous !== "string" || !previous || previous.length > 1000)
     throw Error("源目录无效");
-  if (next !== null) validate(next);
+  if (next !== null) validateFolderPath(next);
   if (next === previous) return structuredClone(project);
   if (next !== null && within(next, previous))
     throw Error("不能移入自己的子目录");
@@ -72,7 +73,7 @@ export function moveFolderTree(project, previous, next) {
         : next + path.slice(previous.length)
       : path;
   for (const path of all.filter((x) => within(x, previous)))
-    if (next !== null) validate(change(path));
+    if (next !== null) validateFolderPath(change(path));
   const result = structuredClone(project);
   result.folders = [
     ...new Set((result.folders || []).map(change).filter(Boolean)),

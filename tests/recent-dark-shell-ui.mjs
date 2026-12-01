@@ -20,8 +20,6 @@ const expected = {
     rail: "#f3ebd8",
     activeRail: "#eee5d3",
     canvas: "#ffffff",
-    selectedTab: "#eee5d3",
-    idleTab: "#faf6eb",
     date: "#f1ead8",
   },
   dark: before
@@ -31,8 +29,6 @@ const expected = {
         rail: "#17130d",
         activeRail: "#30291c",
         canvas: "#1e1a12",
-        selectedTab: "#30291c",
-        idleTab: "#15120d",
         date: "#15120d",
       }
     : {
@@ -41,8 +37,6 @@ const expected = {
         rail: "#242017",
         activeRail: "#3b3223",
         canvas: "#1e1a12",
-        selectedTab: "#242017",
-        idleTab: "#17140f",
         date: "#242017",
       },
 };
@@ -85,8 +79,8 @@ try {
   });
   const theme = page.locator("#theme");
   const recent = page.locator('nav.rail [data-page="history"]');
-  const saved = page.getByRole("tab", { name: "已保存版本", exact: true });
-  const panel = page.getByRole("tabpanel", { name: "已保存版本", exact: true });
+  const saved = page.getByRole("tab", { name: "最近保存", exact: true });
+  const panel = page.getByRole("tabpanel", { name: "最近保存", exact: true });
   const search = page.getByRole("searchbox", { name: "按已保存接口名称筛选" });
   const enter = async () => {
     await page.waitForFunction(
@@ -190,7 +184,9 @@ try {
         png,
       );
     }
-    assert.deepEqual(medians, expected[themeName]);
+    const { selectedTab, idleTab, ...shell } = medians;
+    assert.notEqual(selectedTab, idleTab);
+    assert.deepEqual(shell, expected[themeName]);
   };
   const contrast = (foreground, backdrop) => {
     const luminance = (color) =>

@@ -1,7 +1,9 @@
 import { bindSendSettings, sendSettingsMarkup } from "./send-settings.js";
 import {
   afterSendSettingsMarkup,
+  readAfterSendPresentation,
   readAfterSendResponse,
+  saveAfterSendPresentation,
   saveAfterSendResponse,
 } from "./after-send-settings.js";
 import {
@@ -15,6 +17,10 @@ import {
   bindAppearanceFontScale,
 } from "./appearance-font-scale.js";
 import { icon } from "./icons.js";
+import {
+  bindWorkbenchSettings,
+  workbenchSettingsMarkup,
+} from "./workbench-settings.js";
 
 export const appearanceTheme = (value) => (value === "dark" ? "dark" : "light");
 export const activeAppearanceTheme = (body) =>
@@ -46,12 +52,16 @@ export function openAppearanceSettings(
         <h2 id="appearance-settings-heading">应用设置</h2>
         <div role="tablist" aria-label="应用设置栏目" aria-orientation="vertical">
           <button type="button" class="appearance-tab" id="appearance-main-tab" role="tab" aria-controls="appearance-main-panel" aria-selected="true">${icon("appearance")}外观</button>
-          <button type="button" class="appearance-tab" id="send-settings-tab" role="tab" aria-controls="send-settings-panel" aria-selected="false" tabindex="-1">${icon("↗")}发送设置</button>
+          <button type="button" class="appearance-tab" id="send-settings-tab" role="tab" aria-controls="send-settings-panel" aria-selected="false" tabindex="-1">${icon("send")}发送设置</button>
+          <button type="button" class="appearance-tab" id="proxy-settings-tab" role="tab" aria-controls="proxy-settings-panel" aria-selected="false" tabindex="-1">${icon("⇄")}代理</button>
+          <button type="button" class="appearance-tab" id="certificate-settings-tab" role="tab" aria-controls="certificate-settings-panel" aria-selected="false" tabindex="-1">${icon("▧")}证书</button>
           <button type="button" class="appearance-tab" id="after-send-settings-tab" role="tab" aria-controls="after-send-settings-panel" aria-selected="false" tabindex="-1">${icon("⇄")}发送后设置</button>
-          <button type="button" class="appearance-tab" id="appearance-version-tab" role="tab" aria-controls="appearance-version-panel" aria-selected="false" tabindex="-1">${icon("☷")}版本信息</button>
+          <button type="button" class="appearance-tab" id="extension-settings-tab" role="tab" aria-controls="extension-settings-panel" aria-selected="false" tabindex="-1">${icon("▤")}扩展设置</button>
+          <button type="button" class="appearance-tab" id="appearance-version-tab" role="tab" aria-controls="appearance-version-panel" aria-selected="false" tabindex="-1">${icon("info")}版本信息</button>
         </div>
         <button id="send-timeout-reset" type="button" class="ghost" hidden>恢复默认超时</button>
         <button id="after-send-reset" type="button" class="ghost" hidden>恢复默认发送后设置</button>
+        <button id="extension-settings-reset" type="button" class="ghost" hidden>恢复默认扩展设置</button>
         <button id="appearance-reset" type="button" class="ghost">恢复默认外观</button>
       </aside>
       <div class="appearance-content" id="appearance-main-panel" role="tabpanel" aria-labelledby="appearance-main-tab">
@@ -65,25 +75,34 @@ export function openAppearanceSettings(
             ]
               .map(
                 ([theme, label]) =>
-                  `<label class="appearance-option"><input type="radio" name="appearance-theme" value="${theme}" aria-label="${label}"><span class="appearance-preview appearance-preview--${theme}" aria-hidden="true"><span class="appearance-preview-ui"></span><span class="appearance-preview-check">✓</span></span></label>`,
+                  `<label class="appearance-option"><input type="radio" name="appearance-theme" value="${theme}" aria-label="${label}"><span class="appearance-preview appearance-preview--${theme}" aria-hidden="true"><span class="appearance-preview-ui"></span><span class="appearance-preview-check">${icon("check")}</span></span></label>`,
               )
               .join("")}
           </div>
         </fieldset>
         ${appearanceFontScaleHTML()}
+        <div class="appearance-font-scale-row"><label for="appearance-language">语言</label><select id="appearance-language"><option>简体中文 / CN</option><option disabled>英语 / EN（待接入）</option></select></div>
       </div>
       ${sendSettingsMarkup()}
       ${afterSendSettingsMarkup()}
+      ${workbenchSettingsMarkup()}
       ${productVersionMarkup()}
-      <button id="appearance-close" type="button" class="ghost" aria-label="关闭外观设置" autofocus>×</button>
+      <button id="appearance-close" type="button" class="ghost" aria-label="关闭外观设置" autofocus>${icon("close")}</button>
     </div>`;
 
   const reset = dialog.querySelector("#appearance-reset");
   const resetAfterSend = dialog.querySelector("#after-send-reset");
   const openResponse = dialog.querySelector("#after-send-open-response");
+  const presentation = ["pretty", "assertions"].map((key) => ({
+    key,
+    input: dialog.querySelector("#after-send-" + key),
+  }));
   const syncAfterSend = () => {
     openResponse.checked = readAfterSendResponse(storage);
-    resetAfterSend.disabled = !openResponse.checked;
+    for (const { key, input } of presentation)
+      input.checked = readAfterSendPresentation(storage, key);
+    resetAfterSend.disabled =
+      !openResponse.checked && !presentation.some(({ input }) => input.checked);
   };
   const choices = [
     ...dialog.querySelectorAll('input[name="appearance-theme"]'),
@@ -108,6 +127,8 @@ export function openAppearanceSettings(
     dialog.querySelector("#send-timeout-reset").hidden =
       tabs[selected].id !== "send-settings-tab";
     resetAfterSend.hidden = tabs[selected].id !== "after-send-settings-tab";
+    dialog.querySelector("#extension-settings-reset").hidden =
+      tabs[selected].id !== "extension-settings-tab";
   };
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => show(index), options);
@@ -143,6 +164,16 @@ export function openAppearanceSettings(
   });
   updateProductVersion(dialog, readBuild?.() || productBuild());
   bindSendSettings(dialog, storage, options);
+  bindWorkbenchSettings(dialog, storage, options);
+  for (const { key, input } of presentation)
+    input.addEventListener(
+      "change",
+      () => {
+        saveAfterSendPresentation(storage, key, input.checked);
+        syncAfterSend();
+      },
+      options,
+    );
   openResponse.addEventListener(
     "change",
     () => {
@@ -157,6 +188,8 @@ export function openAppearanceSettings(
     () => {
       if (!dialog.open || resetAfterSend.disabled) return;
       saveAfterSendResponse(storage, false);
+      for (const { key } of presentation)
+        saveAfterSendPresentation(storage, key, false);
       syncAfterSend();
       openResponse.focus();
     },

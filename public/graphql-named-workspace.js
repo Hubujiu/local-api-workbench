@@ -1,4 +1,5 @@
 import { readGraphQLNamedQueries } from "./graphql-named-queries.js";
+import { icon } from "./icons.js";
 
 export function graphqlNamedRailHTML(request, esc) {
   const data = readGraphQLNamedQueries(request);
@@ -11,7 +12,7 @@ export function graphqlNamedRailHTML(request, esc) {
           name,
         }) => `<li${id === data.activeId ? ' class="selected"' : ""}>
       <button type="button" data-graphql-query-row="${esc(id)}"${id === data.activeId ? ' aria-current="true"' : ""} title="${esc(name)}">${esc(name)}</button>
-      <button type="button" class="graphql-named-menu-trigger" data-graphql-query-menu="${esc(id)}" aria-label="查询操作：${esc(name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="graphql-named-query-menu">⋯</button>
+      <button type="button" class="graphql-named-menu-trigger" data-graphql-query-menu="${esc(id)}" aria-label="查询操作：${esc(name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="graphql-named-query-menu">${icon("more")}</button>
     </li>`,
       )
       .join("")}</ul>

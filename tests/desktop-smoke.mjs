@@ -338,7 +338,8 @@ try {
   const beforeFinalBody = await window
     .locator(".tab.selected [data-open-tab]")
     .getAttribute("data-open-tab");
-  await window.getByRole("button", { name: "新建接口", exact: true }).click();
+  await window.locator("#add-request").click();
+  await window.locator("#new-request").click();
   await window.locator("#request-name").fill("Final body packaged fixture");
   await window.locator("#method").selectOption("POST");
   await window
@@ -405,7 +406,8 @@ try {
   const beforeJWTRequest = await window
     .locator(".tab.selected [data-open-tab]")
     .getAttribute("data-open-tab");
-  await window.getByRole("button", { name: "新建接口", exact: true }).click();
+  await window.locator("#add-request").click();
+  await window.locator("#new-request").click();
   await window.locator("#request-name").fill("JWT packaged fixture");
   await window.locator('[data-param="auth"]').click();
   await window

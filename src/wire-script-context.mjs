@@ -217,10 +217,20 @@ export function normalizeWireScriptContext(value) {
   } else if (!text(request.url, 8192) || !request.url) fail();
   if (type === "sse") {
     if (
-      !["GET", "POST"].includes(request.method) ||
+      ![
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "COPY",
+        "HEAD",
+        "OPTIONS",
+      ].includes(request.method) ||
       !integer(request.maxEvents, 1, 100) ||
       (request.body !== undefined &&
-        (request.method !== "POST" || !text(request.body, 65536))) ||
+        (["GET", "HEAD"].includes(request.method) ||
+          !text(request.body, 65536))) ||
       (request.templateMode !== undefined &&
         (request.method !== "POST" || request.body === undefined))
     )

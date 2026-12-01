@@ -72,6 +72,7 @@ export async function exerciseProjectImportOwnership(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Original request");
   await page.locator("#url").fill("http://127.0.0.1:1/never-called");
   const id = await page.locator("#project-select").inputValue();

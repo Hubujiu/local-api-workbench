@@ -103,8 +103,7 @@ try {
       await name.fill("未保存的合成接口 " + mode);
       const prompt = projectSwitchPrompt(page);
       const search = page.getByRole("button", {
-        name: "搜索项目",
-        exact: true,
+        name: /^搜索项目 · /,
       });
       const show = async (direct = false) => {
         if (direct) await page.locator("#project-select").selectOption(dest.id);

@@ -16,7 +16,8 @@
   gap: 0 12px;
 }
 #project-switch-confirmation::backdrop {
-  background: #0007;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
 }
 .project-switch-warning {
   width: 20px;

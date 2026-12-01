@@ -1,28 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasVisibleTrash } from "../public/empty-trash.js";
+import { recycleBinEntries } from "../public/empty-trash.js";
 
-test("empty overlay is scoped to the existing visible request and project restore surfaces", () => {
+test("the workspace recycle bin combines legacy rows and active batches without double-counting their members", () => {
   const active = { requests: [{ id: "r" }] };
-  assert.equal(hasVisibleTrash(active, [{ id: "p" }]), false);
-  assert.equal(
-    hasVisibleTrash({ requests: [{ deletedAt: "past" }] }, []),
-    true,
-  );
-  assert.equal(
-    hasVisibleTrash(active, [{ id: "other", archived: true }]),
-    true,
-  );
-  assert.equal(
-    hasVisibleTrash(
-      {
-        ...active,
-        apiResourceTrash: {
-          batches: [{ documents: ["not listed in existing UI"] }],
+  assert.deepEqual(recycleBinEntries(active, [{ id: "p" }]), []);
+  const current = {
+    requests: [
+      { id: "batched", name: "Orders", deletedAt: "2026-11-30T01:00:00Z" },
+      { id: "legacy", name: "Users", deletedAt: "2026-11-29T02:00:00Z" },
+    ],
+    apiResourceTrash: {
+      batches: [
+        {
+          id: "batch",
+          selectedTargetIds: ["folder:API"],
+          requestIds: ["batched"],
+          documents: [{ id: "md", title: "Guide" }],
+          deletedAt: "2026-11-30T01:00:00Z",
         },
-      },
-      [],
-    ),
-    false,
+        { id: "old", restoredAt: "2026-11-29T01:00:00Z" },
+      ],
+    },
+  };
+  assert.deepEqual(
+    recycleBinEntries(current, [
+      { id: "archive", name: "Legacy", archived: true },
+    ]).map(({ kind, id, name }) => [kind, id, name]),
+    [
+      ["batch", "batch", "API"],
+      ["request", "legacy", "Users"],
+      ["project", "archive", "Legacy"],
+    ],
   );
 });

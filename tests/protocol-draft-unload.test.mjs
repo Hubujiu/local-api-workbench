@@ -29,6 +29,8 @@ function unload({
   project = { id: "p" },
   graphqlDrafts = createGraphQLWorkspaceDrafts(),
   responseDrafts = createDesignResponseSettingsDrafts(),
+  planDrafts = new Map(),
+  extraTabs = new Map(),
 } = {}) {
   let listener;
   new Function(
@@ -41,6 +43,8 @@ function unload({
     "socketioWorkbenchState",
     "graphqlDrafts",
     "designResponseSettingsDrafts",
+    "planDrafts",
+    "extraTabs",
     block,
   )(
     {
@@ -57,6 +61,8 @@ function unload({
     socket,
     graphqlDrafts,
     responseDrafts,
+    planDrafts,
+    extraTabs,
   );
   const e = {
     prevented: false,
@@ -72,6 +78,13 @@ test("ordinary dirty editor still protects close", () =>
 test("clean/no project never prompts", () => {
   assert.equal(unload().prevented, false);
   assert.equal(unload({ project: null }).prevented, false);
+});
+test("an empty new plan closes quietly, while an edited draft protects unload", () => {
+  const draft = { name: "", description: "", steps: [] };
+  const planDrafts = new Map([["p", draft]]);
+  assert.equal(unload({ planDrafts }).prevented, false);
+  draft.name = "Draft workflow";
+  assert.equal(unload({ planDrafts }).prevented, true);
 });
 for (const [name, create, key] of [
   ["grpc", createGrpcUnaryState, "grpc"],

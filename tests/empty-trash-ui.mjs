@@ -150,8 +150,8 @@ try {
   );
   const other = await start(second.id);
   await other.locator('.rail [data-page="trash"]').click();
-  assert.equal(await other.locator("#empty-trash-dialog").isVisible(), false);
-  const existing = other.locator(".workspace > .page");
+  const existing = other.locator("#empty-trash-dialog");
+  assert.equal(await existing.isVisible(), true);
   await existing.getByRole("heading", { name: "回收站" }).waitFor();
   assert.equal(
     await existing.locator('[data-restore="soft-deleted"]').innerText(),
@@ -162,7 +162,7 @@ try {
     .getByText("Soft-deleted synthetic request", { exact: true })
     .waitFor();
   await existing
-    .getByText("归档项目 · Archived synthetic project", { exact: true })
+    .getByText("Archived synthetic project", { exact: true })
     .waitFor();
   if (prefix)
     await other.screenshot({
@@ -170,6 +170,8 @@ try {
       clip: { x: 0, y: 0, width: 1363, height: 980 },
       animations: "disabled",
     });
+  await other.keyboard.press("Escape");
+  await existing.waitFor({ state: "hidden" });
 
   assert.deepEqual(
     await Promise.all([second, archived].map(({ id }) => app.store.get(id))),

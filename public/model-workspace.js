@@ -4,6 +4,7 @@ import {
   ModelWorkspaceTree,
   modelWorkspaceTree,
 } from "./model-workspace-tree.js";
+import { icon } from "./icons.js";
 
 const blankSchema = { type: "object", properties: {} };
 const esc = (value) =>
@@ -58,7 +59,7 @@ export class WorkspaceModelDrafts {
 
 export function modelDraftTab(draft) {
   if (!draft) return "";
-  return `<button class="ghost model-draft-tab" type="button" data-open-model-workspace${draft.active ? ' aria-current="page"' : ""}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="4" r="2"/><circle cx="4" cy="11" r="2"/><circle cx="12" cy="11" r="2"/><path d="M7 6L5 9m4-3 2 3"/></svg>模型草稿</button>`;
+  return `<button class="ghost model-draft-tab" type="button" data-open-model-workspace${draft.active ? ' aria-current="page"' : ""}>${icon("model")}模型草稿</button>`;
 }
 
 export function modelDraftPanel(project, draft) {

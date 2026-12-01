@@ -77,6 +77,8 @@ try {
     return route.abort();
   });
   await page.goto(app.launchUrl);
+  await page.locator(".workspace-protocol-tools > summary").click();
+  await page.locator('[data-advanced-protocol="protocols"]').click();
   const row = (id) => page.locator(`[data-protocol-id="${id}"]`);
   const editor = page.locator(".selected-sse-workbench");
   const target = page.locator("#protocol-url");

@@ -11,7 +11,8 @@
   box-shadow: -4px 0 18px #0002;
 }
 #dialog:has(.interface-case-editor)::backdrop {
-  background: #27231582;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
 }
 #dialog:has(.interface-case-editor) > form {
   display: grid;

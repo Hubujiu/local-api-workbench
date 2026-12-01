@@ -8,6 +8,7 @@ export const folderSettingKeys = [
   "folderAuth",
   "folderScripts",
   "folderServices",
+  "folderDescriptions",
 ];
 const own = (value, key) => Object.hasOwn(value, key);
 const object = (value) =>
@@ -172,6 +173,8 @@ function validateFolderSettings(settings, paths) {
       validateResourceFolder(path);
       if (!paths.has(path)) fail("目录设置不属于删除范围");
       if (kind === "folderServices") text(value, "目录服务ID");
+      if (kind === "folderDescriptions")
+        text(value, "目录说明", 4 * 1024 * 1024, true);
     }
   }
 }

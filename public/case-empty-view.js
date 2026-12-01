@@ -18,5 +18,5 @@ export function emptyCasePanel(project, sourceRequestId, busy = false) {
     )
   )
     return null;
-  return `<section class="case-empty-layout" aria-label="接口用例">${caseNavigation()}<div class="case-empty-stage"><div class="case-empty-actions"><button id="new-interface-case" type="button" class="case-empty-action" ${busy ? "disabled" : ""}><span class="case-empty-icon">${icon("☷")}</span><strong>添加用例</strong></button><button id="new-case-folder" type="button" class="case-empty-action" ${busy ? "disabled" : ""}><span class="case-empty-icon case-empty-icon-folder">${icon("▧")}</span><strong>添加分组</strong></button></div></div></section>`;
+  return `<section class="case-empty-layout" aria-label="接口用例">${caseNavigation()}<div class="case-empty-stage"><div class="case-empty-actions"><button id="new-interface-case" type="button" class="case-empty-action" ${busy ? "disabled" : ""}><span class="case-empty-icon">${icon("☷")}</span><strong>添加用例</strong></button><button id="new-case-folder" type="button" class="case-empty-action" ${busy ? "disabled" : ""}><span class="case-empty-icon case-empty-icon-folder">${icon("folder-add")}</span><strong>添加分组</strong></button></div></div></section>`;
 }

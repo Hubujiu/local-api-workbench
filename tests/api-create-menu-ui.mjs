@@ -62,13 +62,24 @@ try {
     blocked.push(req.method());
     return route.abort();
   });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        async readText() {
+          return "";
+        },
+      },
+    });
+  });
   await page.goto(app.launchUrl);
   await page.waitForFunction(
     (id) =>
       document.querySelector("#project-select option[selected]")?.value === id,
     project.id,
   );
-  const trigger = page.locator(".tree-create > summary");
+  const trigger = page.locator("#add-request");
+  const bottomTrigger = page.locator(".tree-create > summary");
   const panel = page.getByRole("region", {
     name: "新建或导入项目内容",
     exact: true,
@@ -80,7 +91,7 @@ try {
     await trigger.press("Space");
     await panel.waitFor();
     assert.equal(await trigger.getAttribute("aria-expanded"), "true");
-    assert(await focused(tile("HTTP 接口")));
+    assert(await focused(tile("HTTP")));
   };
   const close = async () => {
     await page.keyboard.press("Escape");
@@ -101,16 +112,41 @@ try {
   const boxes = async () => ({
     panel: await panel.boundingBox(),
     trigger: await trigger.boundingBox(),
-    http: await tile("HTTP 接口").boundingBox(),
-    sse: await tile("Event Stream · SSE").boundingBox(),
-    folder: await tile("新建目录").boundingBox(),
+    http: await tile("HTTP").boundingBox(),
+    sse: await tile("Event Stream Request").boundingBox(),
+    folder: await tile("目录").boundingBox(),
   });
+  const tabCount = await page.locator(".tab-scroll .tab-switch").count();
+  await trigger.click();
+  await panel.waitFor();
+  assert.equal(await page.locator(".tab-scroll .tab-switch").count(), tabCount);
+  await trigger.click();
+  await panel.waitFor({ state: "hidden" });
+  await bottomTrigger.press("Enter");
+  await panel.waitFor();
+  assert.equal(await bottomTrigger.getAttribute("aria-expanded"), "true");
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert(await focused(bottomTrigger));
+
   await open();
   const desktop = await boxes();
   console.log("API_CREATE_MENU", "desktop", JSON.stringify(desktop));
   await page.mouse.move(950, 560);
   await capture("desktop");
-  assert.ok(Math.abs(desktop.panel.x - 352) <= 3);
+  assert.ok(
+    Math.abs(
+      desktop.panel.x +
+        desktop.panel.width / 2 -
+        desktop.trigger.x -
+        desktop.trigger.width / 2,
+    ) <= 1,
+  );
+  assert.equal(
+    desktop.panel.y - desktop.trigger.y - desktop.trigger.height,
+    12,
+  );
   assert.equal(Math.round(desktop.panel.width), 446);
   assert.equal(Math.round(desktop.http.height), 40);
   assert.equal(
@@ -118,11 +154,17 @@ try {
     8,
   );
   assert.equal(Math.round(desktop.folder.width), 420);
-  assert.equal(await tile("GraphQL 请求").count(), 1);
-  assert.match(await tile("GraphQL 请求").innerText(), /GraphQL 请求/);
-  await tile("HTTP 接口").press("Tab");
-  assert(await focused(tile("Event Stream · SSE")));
+  assert.equal(await tile("GraphQL").count(), 1);
+  assert.match(await tile("GraphQL").innerText(), /GraphQL/);
+  await tile("HTTP").press("Tab");
+  assert(await focused(tile("Event Stream Request")));
   await close();
+  const addFromTabs = page.locator("#tab-add");
+  await addFromTabs.press("Enter");
+  await panel.waitFor();
+  assert.equal(await addFromTabs.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  assert(await focused(addFromTabs));
   const activate = async (label) => {
     await open();
     await tile(label).press("Enter");
@@ -134,45 +176,75 @@ try {
     await dialog.waitFor({ state: "hidden" });
     assert(await focused(trigger));
   };
-  await activate("新建目录");
-  await dialog.getByText("新建目录", { exact: true }).waitFor();
+  await activate("目录");
+  await page.locator(".tab.selected").getByText("未命名目录").waitFor();
+  await page.getByRole("button", { name: "目录设置", exact: true }).waitFor();
+  assert(await dialog.isHidden());
+  await activate("Markdown");
+  await page.locator(".tab.selected").getByText("未命名Markdown文档").waitFor();
+  await page.locator("#workspace-document-text").waitFor();
+  assert(await focused(page.locator("#workspace-document-text")));
+  assert(await dialog.isHidden());
+  await activate("cURL导入");
+  const curlEditor = dialog.getByRole("textbox", { name: "cURL 命令" });
+  assert(await focused(curlEditor));
+  assert.equal(await dialog.locator("#import-mode").count(), 0);
+  await dialog.getByRole("button", { name: "导入", exact: true }).click();
+  await page
+    .getByRole("alert")
+    .getByText("请粘贴有效的 cURL 命令", { exact: true })
+    .waitFor();
   await closeDialog();
-  await activate("Markdown 文档");
-  await dialog.locator("#document-content").waitFor();
+
+  await activate("粘贴接口/文本");
+  await page
+    .getByRole("alert")
+    .getByText("剪贴板中暂无任何内容", { exact: true })
+    .waitFor();
+  assert(await dialog.isHidden());
+
+  await activate("其他文件导入");
+  await page
+    .getByRole("heading", { name: "导入项目（手动）", exact: true })
+    .waitFor();
+  assert(
+    await page
+      .locator('[data-settings-anchor="settings-import"][aria-current="page"]')
+      .isVisible(),
+  );
+  assert(await dialog.isHidden());
+  await page.locator('.rail [data-page="apis"]').press("Enter");
+  for (const [label, tabName, send] of [
+    ["WebSocket", /未命名WS连接/, "连接"],
+    ["TCP客户端", /未命名TCP客户端/, null],
+    ["Event Stream Request", /未命名事件流/, "发送"],
+  ]) {
+    await activate(label);
+    await page.locator(".tab.selected").getByText(tabName).waitFor();
+    const address = page.locator('[data-wire-field="address"]');
+    assert.equal(await address.inputValue(), "");
+    assert(await focused(address));
+    if (send)
+      assert.equal(await page.locator("#wire-send").textContent(), send);
+    else {
+      await page.locator("#wire-new-method").click();
+      await page
+        .locator(".tab.selected")
+        .getByText(/未命名TCP方法/)
+        .waitFor();
+    }
+  }
+  await activate("gRPC");
+  await dialog.locator("#new-grpc-address").waitFor();
+  await dialog.locator("#dialog-save").click();
+  await dialog.locator("#new-grpc-proto").waitFor();
   await closeDialog();
-  for (const [label, selector] of [
-    ["粘贴 cURL", "#import-text"],
-    ["粘贴接口定义", "#import-text"],
-    ["选择本地文件", "#import-file"],
-  ]) {
-    await activate(label);
-    const input = dialog.locator(selector);
-    assert(await focused(input));
-    if (label === "粘贴 cURL")
-      assert.match(await input.getAttribute("placeholder"), /不执行命令/);
-    await closeDialog();
-  }
-  for (const [label, type] of [
-    ["WebSocket", "websocket"],
-    ["TCP 客户端", "tcp"],
-    ["Event Stream · SSE", "sse"],
-  ]) {
-    await activate(label);
-    const select = page.locator("#protocol-type");
-    assert.equal(await select.inputValue(), type);
-    assert.equal(await page.locator("#protocol-name").inputValue(), "");
-    assert.equal(await page.locator("#protocol-url").inputValue(), "");
-    assert(await focused(page.locator("#protocol-name")));
-    await page.locator('.rail [data-page="apis"]').press("Enter");
-  }
-  for (const [label, selector] of [
-    ["gRPC unary 调试", "#grpc-unary-workbench"],
-    ["Socket.IO 调试", "#socketio-workbench"],
-  ]) {
-    await activate(label);
-    await page.locator(selector).waitFor();
-    await page.locator('.rail [data-page="apis"]').press("Enter");
-  }
+  await activate("Socket.IO");
+  await page.locator("#socketio-workbench").waitFor();
+  await page
+    .locator(".tab.selected")
+    .getByText(/未命名Socket.IO会话/)
+    .waitFor();
   await page.setViewportSize({ width: 430, height: 760 });
   await open();
   const narrow = await boxes();
@@ -185,11 +257,16 @@ try {
   );
   await capture("narrow");
   await close();
-  await activate("HTTP 接口");
+  const previousTabs = await page.locator(".tab-scroll .tab-switch").count();
+  await activate("HTTP");
   assert.equal(await page.locator("#saved-state").textContent(), "● 未保存");
-  assert.equal(await page.locator(".tab-scroll .tab-switch").count(), 2);
-  assert.equal(await page.locator("#method").inputValue(), "GET");
-  await activate("GraphQL 请求");
+  assert.equal(
+    await page.locator(".tab-scroll .tab-switch").count(),
+    previousTabs + 1,
+  );
+  assert.equal(await page.locator("#method").inputValue(), "POST");
+  assert.equal(await page.locator("#url").inputValue(), "");
+  await activate("GraphQL");
   const graphql = page.getByRole("region", { name: "GraphQL 请求编辑" });
   await graphql.waitFor();
   assert(await focused(graphql.getByRole("textbox", { name: "Query" })));

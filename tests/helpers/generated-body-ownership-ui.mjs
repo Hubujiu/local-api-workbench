@@ -4,6 +4,7 @@ export async function exerciseGeneratedBodyOwnership(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator('[data-mode="design"]').click();
   await page.locator("#schema").fill(
     JSON.stringify({

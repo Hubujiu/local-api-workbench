@@ -39,23 +39,22 @@ test("local date groups use real timestamps, stable ties and an honest unknown f
 test("timeline names and request fields are text, and absence does not fabricate history", () => {
   assert(matchesRecentHistoryName("Verification", " verification "));
   assert(!matchesRecentHistoryName("Another request", "Verification"));
-  const html = recentHistoryPage(
-    [
-      {
-        id: 'entry"unsafe',
-        name: "<record>",
-        request: { method: "GET", url: "secret-url" },
-        response: { status: 201 },
-      },
-    ],
-    { disabled: true },
-  );
+  const html = recentHistoryPage([
+    {
+      id: 'entry"unsafe',
+      name: "<record>",
+      request: { method: "GET", url: "secret-url" },
+      response: { status: 201 },
+    },
+  ]);
   assert.match(html, /data-history="entry&quot;unsafe"/);
   assert.match(html, /&lt;record&gt;/);
   assert.match(html, /<span class="success">201<\/span>/);
-  assert.match(html, /id="history-project-reload" type="button" disabled/);
-  assert.doesNotMatch(html, /secret-url|最近保存|<record>|重放/);
+  assert.match(html, /aria-selected="true">最近保存/);
+  assert.match(html, /aria-selected="false" tabindex="-1">历史发送记录/);
+  assert.doesNotMatch(html, /id="history-project-reload"/);
+  assert.doesNotMatch(html, /secret-url|<record>|重放/);
   const empty = recentHistoryPage([]);
-  assert.match(empty, /暂无请求历史/);
-  assert.doesNotMatch(empty, /data-recent-history-row/);
+  assert.match(empty, /暂无数据/);
+  assert.doesNotMatch(empty, /data-recent-history-row|recent-protocol-history/);
 });

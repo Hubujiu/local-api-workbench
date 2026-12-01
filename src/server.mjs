@@ -75,6 +75,8 @@ import { executeWireFlow } from "./wire-plan.mjs";
 import { MCPGrpcSessions } from "./mcp-grpc-sessions.mjs";
 import { MCPWebSocketSessions } from "./mcp-websocket-sessions.mjs";
 import { prepareWireExecution, makeWireRecord } from "./wire-evidence.mjs";
+import { normalizeProtocolScripts } from "./wire-script-context.mjs";
+import { runWireTabScript } from "./wire-tab-scripts.mjs";
 import { executeSocketIOFlow } from "./socketio-plan.mjs";
 import { SocketIOSessions, normalizeSocketIODefinition } from "./socketio.mjs";
 import { recordPlanRun } from "./plan-evidence.mjs";
@@ -154,6 +156,13 @@ import { mutateRedis } from "./redis.mjs";
 import { captureSSE, exchangeTCP, exchangeWebSocket } from "./protocols.mjs";
 import { querySQLiteBounded, mutateSQLiteBounded } from "./database.mjs";
 import http from "node:http";
+import { exportDocumentation } from "../public/document-export.js";
+import {
+  documentShareRoute,
+  localShareAvailable,
+  readDocumentShares,
+  selectedShareProject,
+} from "../public/document-share-model.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -163,6 +172,7 @@ import {
   id,
   normalizeRequest,
   interpolate,
+  importCurl,
   importDocument,
   importIntoProject,
   exportOpenAPI,
@@ -458,6 +468,29 @@ export async function createApp({
       const requestDatabaseEpoch = mcpDatabaseGrants.capture();
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
+      const sharePath = documentShareRoute.exec(u.pathname);
+      if (sharePath) {
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader(
+          "Content-Security-Policy",
+          "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        );
+        if (req.method !== "GET") {
+          res.setHeader("Allow", "GET");
+          res.writeHead(405);
+          return res.end();
+        }
+        const [, projectId, id] = sharePath;
+        const shareProject = !u.search && await store.get(projectId).catch(() => null);
+        const share = shareProject && !shareProject.archived &&
+          readDocumentShares(shareProject).find((record) => record.id === id);
+        if (!share || !localShareAvailable(share)) {
+          res.writeHead(404);
+          return res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>文档不可用 · Local API</title><main><h1>文档不可用</h1><p>分享可能已关闭、过期或删除。</p></main></html>');
+        }
+        return res.end(exportDocumentation(selectedShareProject(shareProject, share), "html", { attributeKeys: share.attributes }));
+      }
       if (u.pathname === "/api/session" && req.method === "GET") {
         if (req.headers["x-local-token"] !== token)
           return json(res, 403, {
@@ -1257,6 +1290,19 @@ export async function createApp({
               await store.editNativeInheritance(p.id, await body(req)),
             );
           }
+          if (
+            action === "curl-draft" &&
+            parts.length === 4 &&
+            req.method === "POST"
+          ) {
+            const input = await body(req);
+            if (
+              typeof input.document !== "string" ||
+              input.document.length > 1024 * 1024
+            )
+              throw Error("请输入有效的 cURL 命令，最多 1 MiB");
+            return json(res, 200, importCurl(input.document));
+          }
           if (["import-preview", "import-apply"].includes(action)) {
             if (parts.length !== 4 || u.searchParams.size)
               return json(res, 400, {
@@ -1409,15 +1455,18 @@ export async function createApp({
           }
 
           if (
-            action === "api-resource-restore" &&
+            ["api-resource-trash", "api-resource-restore"].includes(action) &&
             parts.length === 4 &&
             req.method === "POST"
           ) {
-            if (u.searchParams.size) throw Error("资源恢复不接受查询参数");
+            if (u.searchParams.size) throw Error("资源回收操作不接受查询参数");
+            const input = await body(req);
             return json(
               res,
               200,
-              await store.restoreAPIResources(p.id, await body(req)),
+              action === "api-resource-trash"
+                ? await store.trashAPIResources(p.id, input)
+                : await store.restoreAPIResources(p.id, input),
             );
           }
           if (action === "cookies") {
@@ -1486,8 +1535,10 @@ export async function createApp({
             clearDebugVariables(debugEnvironments, p.id);
             return json(res, 200, { ok: true });
           }
-          if (action === "location" && req.method === "GET")
-            return json(res, 200, { path: store.file(p.id) });
+          if (action === "location" && req.method === "GET") {
+            const file = store.file(p.id);
+            return json(res, 200, { path: file, directory: path.dirname(file) });
+          }
           if (!action && req.method === "GET") return json(res, 200, p);
           if (!action && req.method === "PUT") {
             const b = await body(req);
@@ -1650,12 +1701,20 @@ export async function createApp({
           }
           if (action === "import" && req.method === "POST") {
             const b = await body(req);
-            requirePostmanEnvironmentText(b.document);
-            importIntoProject(p, b.document, {
-              postmanVariableMode: b.postmanVariableMode,
-              modelNameMode: b.modelNameMode,
-              inheritanceMode: b.inheritanceMode,
-            });
+            try {
+              requirePostmanEnvironmentText(b.document);
+              importIntoProject(p, b.document, {
+                postmanVariableMode: b.postmanVariableMode,
+                modelNameMode: b.modelNameMode,
+                inheritanceMode: b.inheritanceMode,
+              });
+            } catch (error) {
+              return json(res, 400, {
+                error: error.message,
+                ...(error.code ? { code: error.code } : {}),
+                import_rejected: true,
+              });
+            }
             await store.save(p);
             return json(res, 200, p);
           }
@@ -1674,7 +1733,7 @@ export async function createApp({
               200,
               (action === "export-preview"
                 ? previewDefinitionExport
-                : exportDefinitionSelection)(current, input),
+                : exportDefinitionSelection)(current, input, { allowOpenAPI: true }),
             );
           }
           if (action === "export" && req.method === "GET") {
@@ -1820,10 +1879,12 @@ export async function createApp({
               throw Error("Socket.IO 创建意图路径无效");
             const data = await body(req);
             if (Object.keys(data).length !== 1)
-              throw Error("创建意图仅接受已保存的定义 ID");
-            const definition = p.settings.socketioDefinitions?.find(
-              (d) => d.id === data.definitionId,
-            );
+              throw Error("创建意图须提供定义 ID 或当前草稿");
+            const definition = data.draft
+              ? normalizeSocketIODefinition(data.draft)
+              : p.settings.socketioDefinitions?.find(
+                  (d) => d.id === data.definitionId,
+                );
             if (!definition) throw Error("Socket.IO 定义不存在");
             return json(
               res,
@@ -1850,6 +1911,7 @@ export async function createApp({
                     (k) =>
                       ![
                         "definitionId",
+                        "draft",
                         "creationIntent",
                         "auth",
                         "query",
@@ -1861,11 +1923,18 @@ export async function createApp({
                   )
                 )
                   throw Error("Socket.IO连接字段无效，目标须通过定义保存");
-                const definition = (p.settings.socketioDefinitions || []).find(
-                  (x) => x.id === data.definitionId,
-                );
+                if (
+                  data.draft !== undefined &&
+                  (data.definitionId !== undefined || !data.creationIntent)
+                )
+                  throw Error("Socket.IO 草稿连接须使用创建意图");
+                const definition = data.draft
+                  ? normalizeSocketIODefinition(data.draft)
+                  : (p.settings.socketioDefinitions || []).find(
+                      (x) => x.id === data.definitionId,
+                    );
                 if (!definition) throw Error("Socket.IO定义不存在");
-                const { definitionId, creationIntent, ...input } = data;
+                const { definitionId, draft, creationIntent, ...input } = data;
                 return json(
                   res,
                   200,
@@ -2095,13 +2164,18 @@ export async function createApp({
               200,
               (p.protocolRuns || []).filter((item) => item.type === "grpc"),
             );
-          if (action === "grpc-run" && req.method === "POST") {
+          if (
+            ["grpc-run", "grpc-draft-run"].includes(action) &&
+            req.method === "POST"
+          ) {
             const data = await body(req);
+            const draftCall = action === "grpc-draft-run";
             if (
+              parts.length !== 4 ||
               Object.keys(data).some(
                 (key) =>
                   ![
-                    "definitionId",
+                    draftCall ? "draft" : "definitionId",
                     "service",
                     "method",
                     "timeoutMs",
@@ -2113,9 +2187,11 @@ export async function createApp({
               )
             )
               throw Error("gRPC执行字段无效，地址及proto须通过定义保存");
-            const source = (p.settings.grpcDefinitions || []).find(
-              (item) => item.id === data.definitionId,
-            );
+            const source = draftCall
+              ? data.draft
+              : (p.settings.grpcDefinitions || []).find(
+                  (item) => item.id === data.definitionId,
+                );
             if (!source) throw Error("gRPC定义不存在");
             const definition = normalizeGrpcDefinition({
               ...source,
@@ -2271,6 +2347,7 @@ export async function createApp({
           if (action === "protocol" && req.method === "POST") {
             const input = await body(req),
               prepared = prepareWireExecution(p, input);
+            const scripts = normalizeProtocolScripts(input.protocolScripts);
             const fn = {
               sse: captureSSE,
               tcp: exchangeTCP,
@@ -2279,13 +2356,47 @@ export async function createApp({
             const { controller, runId } = claimRun(input.runId),
               startedAt = Date.now();
             let result, error;
+            const scriptLogs = [];
             try {
               try {
+                if (scripts?.before.trim())
+                  scriptLogs.push(
+                    ...(await runWireTabScript(
+                      scripts.before,
+                      prepared.request,
+                      "before",
+                      undefined,
+                      controller.signal,
+                    )),
+                  );
                 result = await withWireSlot(() =>
                   fn(prepared.request, controller.signal),
                 );
               } catch (failure) {
                 error = failure;
+              }
+              if (
+                result &&
+                !controller.signal.aborted &&
+                scripts?.after.trim()
+              ) {
+                try {
+                  scriptLogs.push(
+                    ...(await runWireTabScript(
+                      scripts.after,
+                      prepared.request,
+                      "after",
+                      {
+                        status: "completed",
+                        durationMs: Date.now() - startedAt,
+                        result,
+                      },
+                      controller.signal,
+                    )),
+                  );
+                } catch (failure) {
+                  scriptLogs.push({ level: "error", message: failure.message });
+                }
               }
               let record, receipt;
               try {
@@ -2305,6 +2416,7 @@ export async function createApp({
               return json(res, error ? 400 : 200, {
                 ...(result || {}),
                 ...(error ? { error: error.message } : {}),
+                ...(scriptLogs.length ? { scriptLogs } : {}),
                 runId,
                 ...receipt,
               });

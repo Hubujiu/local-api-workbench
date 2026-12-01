@@ -10,10 +10,10 @@ const esc = (value) =>
       ],
   );
 
-export function workspaceTreeItems(project, search, searchType) {
+export function workspaceTreeItems(project, search, searchType, drafts) {
   return [
     ...(project?.requests || [])
-      .filter((item) => !item.deletedAt)
+      .filter((item) => !item.deletedAt && !drafts?.has(item))
       .map((item) => ({
         ...item,
         kind: "http",
@@ -26,14 +26,20 @@ export function workspaceTreeItems(project, search, searchType) {
         badge: item.graphqlEditorVersion === 1 ? "graphql-badge" : item.method,
         attribute: ["data-request", item.id],
       })),
-    ...(project?.documents || []).map((item, index) => ({
-      ...item,
-      name: item.title,
-      url: "",
-      kind: "document",
-      label: "MD",
-      attribute: ["data-document-index", index],
-    })),
+    ...(project?.documents || []).flatMap((item, index) =>
+      drafts?.has(item)
+        ? []
+        : [
+            {
+              ...item,
+              name: item.title,
+              url: "",
+              kind: "document",
+              label: "MD",
+              attribute: ["data-document-index", index],
+            },
+          ],
+    ),
     ...(project?.settings?.grpcDefinitions || []).map((item) => ({
       ...item,
       kind: "grpc",
@@ -70,10 +76,17 @@ export function renderWorkspaceTree({
   current,
   activeDocumentId,
   selectedProtocolId,
+  activeExtraTab,
+  unlistedWorkspaceDrafts,
   collapsedFolders,
 }) {
   const isAPI = page === "apis";
-  const items = workspaceTreeItems(project, search, searchType);
+  const items = workspaceTreeItems(
+    project,
+    search,
+    searchType,
+    unlistedWorkspaceDrafts,
+  );
   const folders = [
     ...new Set([
       ...(project?.folders || []),
@@ -85,12 +98,14 @@ export function renderWorkspaceTree({
     const active =
       (item.kind === "http" &&
         !activeDocumentId &&
+        !activeExtraTab &&
         item.id === current &&
         isAPI) ||
       (item.kind === "document" &&
         activeDocumentId &&
         item.id === activeDocumentId &&
         isAPI) ||
+      (item.kind === activeExtraTab?.kind && item.id === activeExtraTab.id) ||
       (item.kind !== "http" &&
         item.id === selectedProtocolId &&
         page === "protocols");
@@ -99,7 +114,7 @@ export function renderWorkspaceTree({
     const button = `<button type="button" class="tree-item${active ? " active" : ""}" ${active ? 'aria-current="true"' : ""} data-tree-kind="${esc(item.kind)}" data-tree-depth="${Math.min(depth, 4)}" ${selector}="${esc(identifier)}" title="${name}"${graphql ? ` aria-label="${name}"` : ""}><span class="method ${esc(item.badge || item.method || item.label)}"${graphql ? ' aria-hidden="true" title="GraphQL"' : ""}>${esc(item.label)}</span><span>${esc(item.name)}</span></button>`;
     if (!isAPI || item.kind !== "http" || project.settings?.nativeInheritance)
       return button;
-    return `<div class="api-tree-request-row">${button}<button type="button" class="api-tree-row-menu-trigger" data-api-row-menu="${esc(item.id)}" aria-label="更多操作：${esc(item.name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="api-tree-row-menu"><span aria-hidden="true">⋯</span></button></div>`;
+    return `<div class="api-tree-request-row">${button}<button type="button" class="api-tree-row-menu-trigger" data-api-row-menu="${esc(item.id)}" aria-label="更多操作：${esc(item.name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="api-tree-row-menu"><span aria-hidden="true">${icon("more")}</span></button></div>`;
   };
   const renderFolder = (node, depth = 0) => {
     const path = node.path;
@@ -110,10 +125,16 @@ export function renderWorkspaceTree({
         (path && (item.folder || "").startsWith(path + "/")),
     ).length;
     const open = search || !collapsedFolders.has(project.id + ":" + path);
-    const settings = path
-      ? `<button type="button" class="ghost folder-edit" data-edit-folder="${esc(path)}" aria-label="编辑目录 ${esc(path)}"><span class="tree-folder-settings-label">设置</span>${isAPI ? icon("⚙") : ""}</button>`
-      : "";
-    return `<details class="tree-folder" data-tree-folder="${esc(path)}" ${open ? "open" : ""}><summary class="folder" data-tree-depth="${Math.min(depth, 4)}">${isAPI ? `<span class="tree-folder-caret" aria-hidden="true"></span>${icon("folder")}` : ""}<span class="tree-folder-name" title="${esc(node.name)}">${esc(node.name)}</span> <span class="tree-folder-count">(${total})</span>${settings}</summary>${direct.map((item) => renderItem(item, depth + 1)).join("")}${node.children.map((child) => renderFolder(child, depth + 1)).join("")}</details>`;
+    const active =
+      isAPI &&
+      activeExtraTab?.kind === "folder" &&
+      activeExtraTab.path === path;
+    const settings = !path
+      ? ""
+      : isAPI
+        ? `<span class="folder-row-actions"><button type="button" class="ghost folder-create" data-folder-create="${esc(path)}" aria-label="在 ${esc(node.name)} 中新建" aria-expanded="false" aria-controls="api-create-menu">${icon("add")}</button><button type="button" class="ghost folder-edit" data-folder-menu="${esc(path)}" aria-label="${esc(node.name)} 的目录操作" aria-expanded="false" aria-controls="api-folder-row-menu" aria-haspopup="menu">${icon("more")}</button></span>`
+        : `<button type="button" class="ghost folder-edit" data-edit-folder="${esc(path)}" aria-label="编辑目录 ${esc(path)}">设置</button>`;
+    return `<details class="tree-folder" data-tree-folder="${esc(path)}" ${open ? "open" : ""}><summary class="folder${active ? " active" : ""}"${active ? ' aria-current="true"' : ""} data-tree-depth="${Math.min(depth, 4)}">${isAPI ? `<span class="tree-folder-caret" aria-hidden="true"></span>${icon("folder")}` : ""}<span class="tree-folder-name" title="${esc(node.name)}">${esc(node.name)}</span> <span class="tree-folder-count">(${total})</span>${settings}</summary>${direct.map((item) => renderItem(item, depth + 1)).join("")}${node.children.map((child) => renderFolder(child, depth + 1)).join("")}</details>`;
   };
   const root = items.filter((item) => !item.folder);
   const branches = folderTree(folders)
@@ -135,6 +156,9 @@ export function renderWorkspaceTree({
         : "");
   return contents
     ? contents +
+        (isAPI && folders.some(Boolean)
+          ? '<div id="api-folder-row-menu" popover role="menu" aria-label="目录操作"></div>'
+          : "") +
         (isAPI &&
         !project.settings?.nativeInheritance &&
         items.some((item) => item.kind === "http")

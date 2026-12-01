@@ -1,11 +1,28 @@
 import { installDesktopShutdown } from "../src/host-shutdown.mjs";
 import { spawn } from "node:child_process";
 import { terminalLaunch } from "./terminal.mjs";
-import { app, BrowserWindow, session, ipcMain, shell, dialog } from "electron";
+import { documentShareRoute } from "../public/document-share-model.js";
+import { openWorkbenchPreferences } from "./workbench-preferences.mjs";
+import {
+  app,
+  BrowserWindow,
+  session,
+  ipcMain,
+  shell,
+  dialog,
+  clipboard,
+} from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../src/server.mjs";
 let service;
+const windowsOverlay = process.platform === "win32";
+const desktopBackground = (theme) => (theme === "dark" ? "#141922" : "#f6f7fa");
+const windowOverlayColors = (theme) => ({
+  height: 43,
+  color: theme === "dark" ? "#0d111a" : "#eef1f7",
+  symbolColor: theme === "dark" ? "#c7d3e6" : "#434d61",
+});
 console.error("DESKTOP_STARTING", process.versions.electron);
 if (process.env.LOCAL_API_DESKTOP_DATA) {
   app.setPath("userData", process.env.LOCAL_API_DESKTOP_DATA);
@@ -16,11 +33,22 @@ else
   app
     .whenReady()
     .then(async () => {
+      const preferences = await openWorkbenchPreferences(
+        path.join(app.getPath("userData"), "workbench-ui.json"),
+      );
       service = await createApp({
         root: path.join(app.getPath("userData"), "projects"),
         port: 0,
       });
-      installDesktopShutdown(app, service);
+      installDesktopShutdown(app, {
+        async close() {
+          const [receipt] = await Promise.all([
+            service.close(),
+            preferences.close(),
+          ]);
+          return receipt;
+        },
+      });
       session.defaultSession.setPermissionRequestHandler(
         (_contents, _permission, callback) => callback(false),
       );
@@ -31,6 +59,25 @@ else
         )
           throw Error("Untrusted renderer");
       }
+      function validateWorkbenchFrame(event) {
+        validateSender(event);
+        if (event.sender.mainFrame !== event.senderFrame)
+          throw Error("Untrusted workbench requester");
+      }
+      ipcMain.handle("read-workbench-preferences", (event) => {
+        validateWorkbenchFrame(event);
+        return preferences.read();
+      });
+      ipcMain.handle("write-workbench-preference", (event, key, value) => {
+        validateWorkbenchFrame(event);
+        return preferences.write(key, value);
+      });
+      ipcMain.handle("read-import-clipboard", (event) => {
+        validateSender(event);
+        if (event.sender.mainFrame !== event.senderFrame)
+          throw Error("Untrusted clipboard requester");
+        return clipboard.readText();
+      });
       ipcMain.handle("read-app-version", (event) => {
         validateSender(event);
         return app.getVersion();
@@ -45,7 +92,10 @@ else
       ipcMain.handle("open-project-location", async (event, id) => {
         validateSender(event);
         await service.store.get(id);
-        shell.showItemInFolder(service.store.file(id));
+        const error = await shell.openPath(
+          path.dirname(service.store.file(id)),
+        );
+        if (error) throw Error(error);
       });
       ipcMain.handle("open-project-terminal", async (event, id) => {
         validateSender(event);
@@ -60,13 +110,20 @@ else
           });
         });
       });
+      const initialTheme = preferences.read().theme || "light";
       const win = new BrowserWindow({
         width: 1440,
         height: 960,
         minWidth: 950,
         minHeight: 680,
         title: "Local API",
-        backgroundColor: "#faf6eb",
+        backgroundColor: desktopBackground(initialTheme),
+        ...(windowsOverlay
+          ? {
+              titleBarStyle: "hidden",
+              titleBarOverlay: windowOverlayColors(initialTheme),
+            }
+          : {}),
         webPreferences: {
           preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
           nodeIntegration: false,
@@ -74,8 +131,23 @@ else
           sandbox: true,
         },
       });
+      if (windowsOverlay) {
+        ipcMain.handle("set-window-overlay-theme", (event, theme) => {
+          validateWorkbenchFrame(event);
+          if (!["light", "dark"].includes(theme))
+            throw Error("Invalid window theme request");
+          win.setBackgroundColor(desktopBackground(theme));
+          win.setTitleBarOverlay(windowOverlayColors(theme));
+        });
+      }
       win.webContents.setWindowOpenHandler(({ url }) => {
-        if (service.oauthAllowed(url)) shell.openExternal(url);
+        const target = new URL(url);
+        const share =
+          target.origin === service.url &&
+          !target.search &&
+          !target.hash &&
+          documentShareRoute.test(target.pathname);
+        if (share || service.oauthAllowed(url)) shell.openExternal(url);
         return { action: "deny" };
       });
       win.webContents.on("will-navigate", (event, url) => {

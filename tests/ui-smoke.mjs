@@ -1,5 +1,6 @@
 import { revealDebugPreSettings } from "./helpers/http-pre-actions-ui.mjs";
 import { openProjectCreateUI } from "./helpers/open-project-create-ui.mjs";
+import { preparePlanDraft } from "./helpers/plan-create-ui.mjs";
 import { pickProjectUI } from "./helpers/pick-project-ui.mjs";
 import { revealDebugPostSettings } from "./helpers/http-post-actions-ui.mjs";
 import { exerciseHTTPResponseTabs } from "./helpers/http-response-tabs-ui.mjs";
@@ -433,6 +434,23 @@ async function saveAndWait(selector = "#save-project") {
     .getByText("✓ 已保存", { exact: true })
     .waitFor();
 }
+async function openTreeCreateItem(selector) {
+  const item = page.locator(selector);
+  if (!(await item.isVisible()))
+    await page.locator(".tree-create summary").click();
+  await item.click();
+}
+async function openProjectDocsPreview() {
+  await page.locator('[data-page="docs"]').click();
+  await page.locator("#preview-docs").click();
+}
+async function editFolderUI(path) {
+  await page.locator("[data-folder-menu=" + JSON.stringify(path) + "]").click();
+  await page
+    .locator("#api-folder-row-menu")
+    .getByRole("menuitem", { name: "编辑", exact: true })
+    .click();
+}
 async function openBodyHelperTab(name) {
   const toggle = page.locator("#toggle-parameter-helper");
   if ((await toggle.getAttribute("aria-expanded")) !== "true")
@@ -603,17 +621,7 @@ try {
     await page
       .locator(".rail button")
       .evaluateAll((nodes) => nodes.map((n) => n.dataset.page)),
-    [
-      "history",
-      "apis",
-      "docs",
-      "dictionary",
-      "settings",
-      "git",
-      "grpc",
-      "socketio",
-      "trash",
-    ],
+    ["history", "apis", "docs", "dictionary", "settings", "git", "trash"],
   );
   const railAPIs = page.locator('.rail [data-page="apis"]');
   await railAPIs.focus();
@@ -672,12 +680,12 @@ try {
     "type filter follows the search input",
   );
   assert.equal(await page.locator("#new-folder").isVisible(), false);
-  await page.locator(".tree-create summary").click();
-  if (!(await page.locator("#new-folder").isVisible()))
-    await page.locator(".tree-create summary").click();
-  await page.locator("#new-folder").click();
-  await page.locator("#folder-name").fill("must-not-create-on-cancel");
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await openTreeCreateItem("#new-folder");
+  await page
+    .locator('[data-wire-field="name"]')
+    .fill("must-not-create-on-cancel");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".tab.selected [data-close-extra-tab]").click();
   assert(
     !(await page.locator("#tree").innerText()).includes(
       "must-not-create-on-cancel",
@@ -686,7 +694,9 @@ try {
   assert.equal(await page.locator("#new-folder").isVisible(), false);
   const activeName = await page.locator("#request-name").inputValue();
   await page.locator("#request-name").fill("定位保留未保存内容");
-  await page.locator('[data-tree-folder="示例接口"] > summary').click();
+  await page
+    .locator('[data-tree-folder="示例接口"] > summary .tree-folder-caret')
+    .click();
   assert.equal(await page.locator(".tree-item.active").isVisible(), false);
   await page.locator("#search").fill("不存在的过滤条件");
   await page.locator("#tree-type").selectOption("document");
@@ -717,8 +727,18 @@ try {
 
   await page.screenshot({ path: "/tmp/local-api-reference-light.png" });
   await captureHTTPWorkbenchBaseline(page);
+  const workspaceNav = page.getByRole("navigation", { name: "工作区导航" });
+  assert.equal(
+    await workspaceNav.getByRole("button", { name: /gRPC|Socket\.IO/ }).count(),
+    0,
+  );
   await page.locator("#compact-ui").click();
-  assert.equal(await page.locator(".sidebar").isVisible(), false);
+  assert.equal(await workspaceNav.isVisible(), false);
+  assert.equal(await page.locator(".sidebar #tree").isVisible(), true);
+  assert.equal(
+    await page.locator("#compact-ui").getAttribute("aria-pressed"),
+    "true",
+  );
   await page.locator("#response-layout").click();
   const requestSide = await page.locator(".request-panel").boundingBox();
   const responseSide = await page.locator(".response").boundingBox();
@@ -727,7 +747,8 @@ try {
   await page.screenshot({ path: "/tmp/local-api-split-layout.png" });
   await page.locator("#response-layout").click();
   await page.locator("#compact-ui").click();
-  assert.equal(await page.locator(".sidebar").isVisible(), true);
+  assert.equal(await workspaceNav.isVisible(), true);
+  assert.equal(await page.locator(".sidebar #tree").isVisible(), true);
   await page.setViewportSize({ width: 1440, height: 950 });
   await page.getByRole("button", { name: "发 送", exact: true }).click();
   await page
@@ -735,7 +756,9 @@ try {
     .getByText("欢迎使用 Local API", { exact: false })
     .waitFor();
   assert(await page.getByText("200", { exact: true }).isVisible());
-  await page.getByRole("button", { name: "新建接口", exact: true }).click();
+  await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
+  await page.locator("#method").selectOption("GET");
   await page
     .getByRole("textbox", { name: "接口名称", exact: true })
     .fill("UI 保存测试");
@@ -751,9 +774,9 @@ try {
       .isVisible(),
   );
   await page.getByRole("button", { name: "执行计划", exact: false }).click();
-  await page.locator("#new-plan").click();
-  await page.locator("#plan-name").fill("可重复验证");
-  await page.locator("#dialog-save").click();
+  await preparePlanDraft(page, "可重复验证", { sourceName: "UI 保存测试" });
+  await page.locator("#save-plan-details").click();
+  await page.locator("#run-plan").waitFor();
   assert.equal(
     await page.locator("#plan-status-policy").inputValue(),
     "strict200",
@@ -1397,24 +1420,20 @@ try {
   await page.setViewportSize({ width: 1000, height: 760 });
   assert(await page.locator("#send").isVisible());
   await page.screenshot({ path: "/tmp/local-api-compact.png" });
-  await page.locator('[data-page="docs"]').click();
-  await page.locator("#new-document").click();
-  await page.locator("#document-title").fill("本地文档测试");
-  await page.locator("#document-content").fill("# 文档\n\n保存在本地。");
-  await page.locator("#dialog-save").click();
+  await openTreeCreateItem("#new-tree-document");
+  await page.locator("#workspace-document-title").fill("本地文档测试");
+  await page.locator("#workspace-document-text").fill("# 文档\n\n保存在本地。");
+  await saveAndWait("#save");
+  await page.locator("#workspace-document-toggle").click();
   await page
     .getByRole("heading", { name: "本地文档测试", exact: true })
     .waitFor();
-  await saveAndWait();
-  if (!(await page.locator("#new-folder").isVisible()))
-    await page.locator(".tree-create summary").click();
-  await page.locator("#new-folder").click();
-  await page.locator("#folder-name").fill("账户服务");
-  await page.locator("#dialog-save").click();
-  await saveAndWait();
+  await openTreeCreateItem("#new-folder");
+  await page.locator('[data-wire-field="name"]').fill("账户服务");
+  await saveAndWait("#wire-save");
   await page.reload();
   await page.locator("#project-select").waitFor();
-  assert(await page.locator('[data-edit-folder="账户服务"]').isVisible());
+  assert(await page.locator('[data-tree-folder="账户服务"]').isVisible());
   // A real save response arriving late must not erase a subsequent local edit.
   let release, started;
   const gate = new Promise((resolve) => {
@@ -1438,22 +1457,21 @@ try {
   );
   await page.locator("#save-project").click();
   await seen;
-  if (!(await page.locator("#new-folder").isVisible()))
-    await page.locator(".tree-create summary").click();
-  await page.locator("#new-folder").click();
-  await page.locator("#folder-name").fill("并发保存保护");
-  await page.locator("#dialog-save").click();
+  await openTreeCreateItem("#new-folder");
+  const folderName = page.locator('[data-wire-field="name"]');
+  await folderName.fill("并发保存保护");
   release();
   await pendingSave;
   await page.locator("#save-project").waitFor({ state: "visible" });
   await page.unroute("**/api/projects/*");
-  await page
-    .locator("#saved-state")
-    .getByText("● 未保存", { exact: true })
-    .waitFor();
-  await saveAndWait();
+  assert.equal(await folderName.inputValue(), "并发保存保护");
+  assert.equal(
+    await page.locator('[data-tree-folder="并发保存保护"]').count(),
+    0,
+  );
+  await saveAndWait("#wire-save");
   await page.reload();
-  await page.locator('[data-edit-folder="并发保存保护"]').waitFor();
+  await page.locator('[data-tree-folder="并发保存保护"]').waitFor();
   await page.locator('[data-page="apis"]').click();
   await page.locator('[data-param="auth"]').click();
   await page.locator("#auth-type").selectOption("oauth2");
@@ -1467,25 +1485,22 @@ try {
       "ui-fixture-token",
   );
   await saveAndWait();
-  await page.locator(".tree-create summary").click();
-  await page.locator('[data-tree-protocol="sse"]').click();
-  await page.locator("#protocol-url").fill(fixtureURL + "/sse");
-  await page.locator("#protocol-name").fill("Saved SSE fixture");
-  await Promise.all([
-    page.waitForResponse(
-      (r) => r.request().method() === "PUT" && r.status() === 200,
-    ),
-    page.locator("#save-protocol").click(),
-  ]);
+  await openTreeCreateItem('[data-tree-protocol="sse"]');
+  await page.locator('[data-wire-field="address"]').fill(fixtureURL + "/sse");
+  await page.locator('[data-wire-field="name"]').fill("Saved SSE fixture");
+  await saveAndWait("#wire-save");
   await page.locator("[data-protocol-id]").waitFor();
   await page.locator("#tree-type").selectOption("sse");
   assert.equal(await page.locator("[data-request]").count(), 0);
   await page.locator("[data-protocol-id]").click();
   assert.equal(
-    await page.locator("#protocol-url").inputValue(),
+    await page.locator('[data-wire-field="address"]').inputValue(),
     fixtureURL + "/sse",
   );
   await page.locator("#tree-type").selectOption("all");
+  await page.locator(".workspace-protocol-tools > summary").click();
+  await page.locator('[data-advanced-protocol="protocols"]').click();
+  await page.locator("[data-protocol-id]").first().click();
   await exerciseProtocolSessionLifecycle(page);
   await page.locator('.rail [data-page="settings"]').click();
   await page.locator('[data-settings-anchor="settings-mcp"]').click();
@@ -1696,7 +1711,8 @@ try {
   const beforeJWTRequest = await page
     .locator(".tab.selected [data-open-tab]")
     .getAttribute("data-open-tab");
-  await page.getByRole("button", { name: "新建接口", exact: true }).click();
+  await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("JWT independent fixture");
   await page.locator("#url").fill(fixtureURL + "/jwt-auth");
   await page.locator('[data-param="auth"]').click();
@@ -1892,7 +1908,8 @@ try {
   const beforeNTLMRequest = await page
     .locator(".tab.selected [data-open-tab]")
     .getAttribute("data-open-tab");
-  await page.getByRole("button", { name: "新建接口", exact: true }).click();
+  await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("NTLM independent fixture");
   await page.locator('[data-param="auth"]').click();
   await page.locator("#url").fill(ntlmFixture.url);
@@ -1994,7 +2011,7 @@ try {
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.screenshot({ path: "/tmp/local-api-error-codes.png" });
-  await page.locator('[data-page="docs"]').click();
+  await openProjectDocsPreview();
   await page
     .locator(".error-code-document")
     .getByText("AUTH_EXPIRED", { exact: true })
@@ -2038,12 +2055,11 @@ try {
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('[data-settings-anchor="resource-statuses"]').click();
-  await page.locator('[data-edit-resource="statuses"]').click();
-  await page
-    .locator("#modal-json")
-    .fill('[{"id":"ready","name":"已完成","color":"#0f766e"}]');
-  await page.locator("#dialog-save").click();
-  await page.locator("#dialog").waitFor({ state: "hidden" });
+  await page.locator("#interface-status-add").click();
+  await page.getByLabel("状态名称", { exact: true }).fill("已验收");
+  await page.getByLabel("状态颜色", { exact: true }).fill("#0f766e");
+  await page.locator("[data-interface-status-save]").click();
+  await page.locator(".interface-status-table").getByText("已验收", { exact: true }).waitFor();
   await page.locator('[data-page="apis"]').click();
   await page.locator('[data-mode="design"]').click();
   await page.locator('[data-attribute="priority"]').selectOption("high");
@@ -2058,8 +2074,15 @@ try {
   await page.locator('[data-attribute="enabled"]').check();
   await page.locator('[data-attribute="enabled"]').uncheck();
   await saveAndWait();
-  await page.locator('[data-page="docs"]').click();
-  await page.locator("[data-edit-document]").first().click();
+  await openProjectDocsPreview();
+  await page
+    .locator("article.markdown")
+    .filter({
+      has: page.getByRole("heading", { name: "本地文档测试", exact: true }),
+    })
+    .getByRole("button", { name: "在 APIs 中打开", exact: true })
+    .click();
+  await page.locator("#workspace-document-settings").click();
   await page
     .locator("#document-content")
     .fill(
@@ -2091,10 +2114,10 @@ try {
   await page.waitForFunction(
     () => document.querySelector("#document-preview img")?.naturalWidth === 1,
   );
-  await page.locator("#document-status").selectOption("ready");
+  await page.locator("#document-status").selectOption({ label: "已验收" });
   await page.locator('[data-doc-attribute="mail"]').fill("doc@example.test");
   await page.locator("#dialog-save").click();
-  await page.locator("#app").getByText("已完成", { exact: true }).waitFor();
+  await page.locator("#app").getByText("已验收", { exact: true }).waitFor();
   await page.locator("#app .markdown-content table").waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
   await page.screenshot({ path: "/tmp/local-api-markdown-document.png" });
@@ -2245,12 +2268,12 @@ try {
   await page.locator("#dialog-save").click();
   await saveAndWait();
   await page.locator('[data-page="apis"]').click();
-  await page.locator('[data-edit-folder="示例接口"]').click();
+  await editFolderUI("示例接口");
   await page.locator("#folder-service").selectOption({ label: "UI Backend" });
   await page.locator("#dialog-save").click();
   await saveAndWait();
   await page.reload();
-  await page.locator('[data-edit-folder="示例接口"]').click();
+  await editFolderUI("示例接口");
   assert.equal(
     await page.locator("#folder-service option:checked").innerText(),
     "UI Backend",
@@ -2500,19 +2523,27 @@ try {
   await saveAndWait();
 
   await page.locator("#share-api").click();
-  assert.equal(await page.locator("[data-share-attribute]:checked").count(), 0);
-  await page.locator('[data-share-attribute][value="mail"]').check();
-  await page.locator('[data-share-attribute][value="priority"]').check();
+  const shareEditor = page.locator("#document-share-editor");
+  await shareEditor.getByRole("link", { name: "打开链接" }).waitFor();
+  await shareEditor.locator(".share-field-chooser summary").click();
+  assert.equal(
+    await shareEditor.locator('[name="attributes"]:checked').count(),
+    0,
+  );
+  await shareEditor.locator('[name="attributes"][value="mail"]').check();
+  await shareEditor.locator('[name="attributes"][value="priority"]').check();
+  await shareEditor.getByRole("link", { name: "打开链接" }).waitFor();
   const downloadPromise = page.waitForEvent("download");
-  await page.locator("#dialog-save").click();
+  await shareEditor.getByRole("button", { name: "导出 HTML" }).click();
   const documentDownload = await downloadPromise;
   const documentText = await readFile(await documentDownload.path(), "utf8");
   assert(documentText.includes("Content-Security-Policy"));
   assert(documentText.includes("响应定义"));
-  assert(documentText.includes("AUTH_EXPIRED"));
+  assert(!documentText.includes("AUTH_EXPIRED"));
   assert(documentText.includes("api@example.test"));
   assert(!documentText.includes("internal-only"));
   assert(!documentText.includes("https://example.test/private"));
+  await shareEditor.getByRole("button", { name: "关闭" }).click();
   await page.locator('[data-page="dictionary"]').click();
   await page.locator("#import-parameter-dictionary").click();
   await page.locator("#dictionary-source").fill("customerId: 客户编号");
@@ -3677,7 +3708,7 @@ try {
   );
   await page.screenshot({ path: "/tmp/local-api-imported-example-delay.png" });
   await page.getByRole("button", { name: "关闭", exact: true }).click();
-  await page.locator('[data-page="docs"]').click();
+  await openProjectDocsPreview();
   await page
     .locator(".error-code-document")
     .getByText("0007", { exact: true })
@@ -4541,7 +4572,8 @@ try {
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('.rail [data-page="apis"]').click();
-  await page.getByRole("button", { name: "新建接口", exact: true }).click();
+  await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#url").fill(fixtureURL + "/global-parameters");
   await page.locator('[data-param="before"]').click();
   await revealDebugPreSettings(page);
@@ -4939,7 +4971,8 @@ try {
   );
   await page.screenshot({ path: "/tmp/local-api-global-parameters.png" });
   await page.locator('.rail [data-page="apis"]').click();
-  await page.getByRole("button", { name: "新建接口", exact: true }).click();
+  await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page
     .locator("#url")
     .fill(`http://127.0.0.1:${fixture.address().port}/global-parameters`);
@@ -5001,7 +5034,7 @@ try {
     .getByText("folder-value", { exact: false })
     .waitFor();
   // A nested exact-scope path renders actual ancestors and moves atomically.
-  await page.locator('[data-edit-folder="参数目录"]').click();
+  await editFolderUI("参数目录");
   await page.locator("#folder-name").fill("树父/子/参数目录");
   await page.locator("#dialog-save").click();
   await saveAndWait("#save");
@@ -5027,11 +5060,13 @@ try {
       .count(),
     1,
   );
-  await page.locator('[data-tree-folder="树父"] > summary').click();
+  await page
+    .locator('[data-tree-folder="树父"] > summary .tree-folder-caret')
+    .click();
   assert.equal(await page.locator(".tree-item.active").isVisible(), false);
   await page.locator("#locate-request").click();
   assert.equal(await page.locator(".tree-item.active").isVisible(), true);
-  await page.locator('[data-edit-folder="树父"]').click();
+  await editFolderUI("树父");
   await page.locator("#folder-name").fill("树改名");
   await page.locator("#dialog-save").click();
   await saveAndWait("#save");
@@ -5054,12 +5089,12 @@ try {
   );
   await page.screenshot({ path: "/tmp/local-api-folder-tree.png" });
   // Move the leaf back; following existing assertions verify effective HTTP data.
-  await page.locator('[data-edit-folder="树改名/子/参数目录"]').click();
+  await editFolderUI("树改名/子/参数目录");
   await page.locator("#folder-name").fill("参数目录");
   await page.locator("#dialog-save").click();
   await saveAndWait("#save");
   await page.locator('[data-mode="debug"]').click();
-  await page.locator('[data-edit-folder="参数目录"]').click();
+  await editFolderUI("参数目录");
   await page.locator("#folder-name").fill("参数目录改名");
   await page.locator("#dialog-save").click();
   await saveAndWait("#save");
@@ -5074,7 +5109,7 @@ try {
     .locator(".response-body")
     .getByText("folder-value", { exact: false })
     .waitFor();
-  await page.locator('[data-edit-folder="参数目录改名"]').click();
+  await editFolderUI("参数目录改名");
   await page.locator("#folder-remove").check();
   await page.locator("#dialog-save").click();
   await saveAndWait("#save");
@@ -5196,6 +5231,7 @@ try {
   });
   const createFileTarget = async (name) => {
     await page.locator("#add-request").click();
+    await page.locator("#new-request").click();
     await page.locator("#request-name").fill(name);
     await page.locator('[data-param="body"]').click();
     await page.locator('input[name="body-type"][value="form-data"]').check();
@@ -5654,6 +5690,7 @@ try {
   await page.screenshot({ path: "/tmp/local-api-response-mutation.png" });
 
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Script form body");
   await page.locator("#method").selectOption("POST");
   await page
@@ -5854,6 +5891,7 @@ try {
   await page.screenshot({ path: "/tmp/local-api-skipped-assertion.png" });
 
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Query flag options");
   await page.locator("#method").selectOption("POST");
   await page.locator("#url").fill(fixtureURL + "/script-form-body");
@@ -5956,6 +5994,7 @@ try {
   await page.locator('[data-pair-enabled="form:1"]').uncheck();
   await saveAndWait();
   await page.locator('[data-page="docs"]').click();
+  await page.locator("#preview-docs").click();
   const documentFormCard = page.locator("article.card").filter({
     has: page.getByRole("heading", {
       name: "Document form fields",
@@ -5969,6 +6008,8 @@ try {
   assert(!previewText.includes(privateUploadText));
   assert(!previewText.includes(privateUploadBase64));
   assert.equal(await documentFormCard.locator("img").count(), 0);
+  const previewSize = page.viewportSize();
+  await page.setViewportSize({ width: 600, height: 800 });
   const documentTable = documentFormCard.locator(".doc-table-scroll");
   await documentTable.focus();
   assert(
@@ -5997,6 +6038,7 @@ try {
     if (stable < 4) throw Error("Table scrolling did not settle");
     node.scrollTo({ left: 0, behavior: "instant" });
   });
+  await page.setViewportSize(previewSize);
   await documentFormCard.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/tmp/local-api-document-form-preview.png" });
   const htmlDocumentDownload = page.waitForEvent("download");
@@ -6088,6 +6130,7 @@ try {
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("SDK URL object request");
   await page
     .locator("#url")
@@ -6271,6 +6314,8 @@ try {
   );
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
+  await page.locator("#method").selectOption("GET");
   await page.locator("#request-name").fill("Literal URL query definition");
   await page.locator("#url").fill(fixtureURL + "/items?q=one+two&empty=");
   await page.locator('[data-param="query"]').click();
@@ -6389,7 +6434,7 @@ try {
   const sourceAfterRestore = await app.store.get(attributeProject.id);
   assert.deepEqual(sourceAfterRestore.requests, sourceBeforeRestore.requests);
   assert.deepEqual(sourceAfterRestore.settings, sourceBeforeRestore.settings);
-  await page.locator('[data-page="docs"]').click();
+  await openProjectDocsPreview();
   await page
     .locator(".error-code-document")
     .getByText("0007", { exact: true })
@@ -6576,9 +6621,11 @@ try {
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Other case source");
   await saveAndWait();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Batch execution source");
   await page.locator("#url").fill(fixtureURL + "/case-batch/first");
   await saveAndWait();

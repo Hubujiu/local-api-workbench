@@ -11,6 +11,12 @@ export async function exerciseProtocolSessionLifecycle(page) {
     primary;
   const pattern = /\/api\/protocol-session-intents\/[0-9a-f-]+$/;
   const held = holdRealResponse();
+  async function reopenSessionWorkspace() {
+    await page.reload();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="protocols"]').click();
+    await page.locator("[data-protocol-id]").first().click();
+  }
   const handler = async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     starts++;
@@ -49,8 +55,7 @@ export async function exerciseProtocolSessionLifecycle(page) {
     await page.locator("#session-connect").dispatchEvent("click");
     assert.equal(starts, 2, "unknown start must not automatically repeat");
     const unknownIntent = intentURL;
-    await page.reload();
-    await page.locator("[data-protocol-id]").first().click();
+    await reopenSessionWorkspace();
     await page
       .locator("#session-events")
       .getByText("ui-stream-fixture", { exact: false })
@@ -95,8 +100,7 @@ export async function exerciseProtocolSessionLifecycle(page) {
     assert.equal(stopped.phase, "cancelled");
     assert.ok(["closed", "error"].includes(stopped.session.state));
     await held.release();
-    await page.reload();
-    await page.locator("[data-protocol-id]").first().click();
+    await reopenSessionWorkspace();
     await page
       .locator("#session-status")
       .getByText(/closed|已关闭/)

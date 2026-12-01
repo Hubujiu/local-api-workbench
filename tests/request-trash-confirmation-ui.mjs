@@ -155,6 +155,7 @@ try {
   await page.locator('.rail [data-page="trash"]').click();
   const restore = page.locator(`[data-restore="${id}"]`);
   await restore.waitFor();
+  await page.locator("#empty-trash-dialog").getByRole("button", { name: "关闭" }).click();
   expected = "move";
   await Promise.all([putReply(), page.locator("#save-project").click()]);
   await page
@@ -163,6 +164,7 @@ try {
     .waitFor();
   assert.equal(typeof (await getFixture()).deletedAt, "string");
   expected = "restore";
+  await page.locator('.rail [data-page="trash"]').click();
   await Promise.all([putReply(), restore.click()]);
   await page
     .locator("#saved-state")

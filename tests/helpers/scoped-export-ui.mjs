@@ -42,8 +42,13 @@ export async function exerciseScopedExportUI(page) {
   ]) {
     await page.locator('.rail [data-page="apis"]').click();
     await page.locator("#add-request").click();
+    await page.locator("#new-request").click();
     await page.locator("#request-name").fill(name);
     await page.locator("#url").fill(`http://127.0.0.1:1/${suffix}`);
+    await page.locator('[data-param="cookies"]').click();
+    await page.locator("#cookie-encoding").selectOption("raw");
+    await page.locator('[data-mode="design"]').click();
+    await page.locator("#timeout").fill("15000");
   }
   await Promise.all([
     page.waitForResponse(

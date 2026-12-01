@@ -1,3 +1,4 @@
+import { formatProtocolEventTime } from "./api-wire-tab.js";
 const esc = (x) =>
   String(x ?? "").replace(
     /[&<>"']/g,
@@ -291,7 +292,7 @@ export function createSocketIOController(options) {
       (!Array.isArray(d.events) || d.events.some((x) => typeof x !== "string"))
     )
       throw Error("监听事件须为JSON字符串数组或null");
-    d.id ||= uid();
+    d.id ||= options.draftId || uid();
     return operation("save", async (current) => {
       const result = await saveDefinition(d);
       current();
@@ -311,17 +312,27 @@ export function createSocketIOController(options) {
       throw Error("前次连接结果未知；请列出会话并人工核对，不能直接重试连接");
     if (state.session && ["open", "connecting"].includes(state.session.state))
       throw Error("当前仍有连接，请先停止并核对");
-    if (!state.saved || state.draftDirty) throw Error("请先保存定义");
-    const body = { definitionId: state.saved.id, ...credentials(state) };
+    const saved = state.saved && !state.draftDirty;
+    if (!saved && !options.draftId) throw Error("请先保存定义");
+    const definition = saved
+      ? state.saved
+      : {
+          ...definitionOf(state),
+          id: options.draftId,
+          events: JSON.parse(state.eventsText),
+        };
+    if (!definition.url) throw Error("请输入 Socket.IO URL");
+    const target = saved
+      ? { definitionId: definition.id }
+      : { draft: definition };
+    const body = { ...target, ...credentials(state) };
     return operation("connect", async (current) => {
       if (options.ownerReceipts) {
-        const r = await post("socketio-creation-intents", {
-          definitionId: body.definitionId,
-        });
+        const r = await post("socketio-creation-intents", target);
         current();
         if (
           r?.phase !== "reserved" ||
-          r.definitionId !== body.definitionId ||
+          r.definitionId !== definition.id ||
           ![r.instanceId, r.intentId].every(
             (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id),
           )
@@ -348,6 +359,12 @@ export function createSocketIOController(options) {
         throw e;
       }
       state.session = snapshot(value);
+      state.connectedDraft = saved
+        ? null
+        : {
+            sessionId: state.session.id,
+            definition: canonical(definition),
+          };
       state.uncertainStart = false;
       try {
         persist();
@@ -501,16 +518,25 @@ export function createSocketIOController(options) {
     if (!s || s.state !== "open") throw Error("当前会话未打开，请先刷新核对");
     if (state.uncertainStart || state.uncertainSessions.includes(s.id))
       throw Error("前次结果未知，不能重发；请核对远端并停止会话");
-    if (
-      state.draftDirty ||
-      !state.saved ||
-      canonical(s.definition) !== canonical(state.saved)
-    )
-      throw Error("当前会话定义与已保存选择不匹配");
+    const draftMatches =
+      options.draftId &&
+      state.connectedDraft?.sessionId === s.id &&
+      state.connectedDraft.definition ===
+        canonical({
+          ...definitionOf(state),
+          id: options.draftId,
+          events: JSON.parse(state.eventsText),
+        });
+    const savedMatches =
+      !state.draftDirty &&
+      state.saved &&
+      canonical(s.definition) === canonical(state.saved);
+    if (!draftMatches && !savedMatches)
+      throw Error("当前会话与请求设置不匹配，请断开后重新连接");
     const args = JSON.parse(state.args);
     if (!Array.isArray(args)) throw Error("事件参数须为JSON数组");
     const body = {
-      event: state.event,
+      event: options.draftId && !state.event.trim() ? "message" : state.event,
       args,
       ...(state.expectAck ? { ackTimeoutMs: Number(state.ackTimeoutMs) } : {}),
     };
@@ -762,7 +788,78 @@ export function createSocketIOController(options) {
     stop,
   };
 }
-export function renderSocketIO(state, definitions = []) {
+function socketIOTab(state, tab) {
+  const d = state.definition;
+  const busy = !!(state.pending || state.stopPending);
+  const disabled = busy ? "disabled" : "";
+  const connected =
+    state.session && ["connecting", "open"].includes(state.session.state);
+  const panel = tab.param;
+  const options = [
+    ["message", "发送消息"],
+    ["events", "事件"],
+    ["headers", "请求头"],
+    ["query", "请求参数"],
+    ["cookies", "Cookie"],
+    ["settings", "设置"],
+  ];
+  const text = (id, label, value) =>
+    `<label class="wire-code">${label}<textarea id="socketio-${id}" spellcheck="false" ${disabled}>\n${esc(value)}</textarea></label>`;
+  const input = (id, label, value, placeholder = "") =>
+    `<label>${label}<input id="socketio-${id}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${disabled}></label>`;
+  let fields;
+  if (panel === "message") {
+    fields = `<div class="wire-message"><aside aria-label="消息列表">${tab.messages.map((message, index) => `<button type="button" class="ghost ${tab.messageIndex === index ? "active" : ""}" data-socketio-message="${index}" ${disabled}>${esc(message.name)}</button>`).join("")}<button type="button" id="socketio-add-message" ${disabled}>＋ 新增</button></aside><div>${text("payload", "消息正文", state.tabPayload || "")}<div class="wire-fields"><label>格式<select id="socketio-payload-format" ${disabled}><option>Text</option><option ${state.tabPayloadFormat === "JSON" ? "selected" : ""}>JSON</option><option ${state.tabPayloadFormat === "参数数组" ? "selected" : ""}>参数数组</option></select></label>${input("event", "事件名", state.event, "默认 message")}<label><input id="socketio-expectAck" type="checkbox" ${state.expectAck ? "checked" : ""} ${disabled}>Ack</label><button id="socketio-send" type="button" ${!connected || busy || state.session?.state !== "open" || state.uncertainSessions.includes(state.session?.id) ? "disabled" : ""}>发送</button></div></div></div>`;
+  } else if (panel === "events") {
+    fields = text(
+      "events",
+      "监听事件（JSON 字符串数组，null 表示全部）",
+      state.eventsText,
+    );
+  } else if (panel === "headers" || panel === "query") {
+    fields = text(
+      panel,
+      panel === "headers" ? "请求头（JSON 对象）" : "请求参数（JSON 对象）",
+      state[panel],
+    );
+  } else if (panel === "cookies") {
+    let cookie = "";
+    try {
+      cookie = JSON.parse(state.headers).cookie || "";
+    } catch {}
+    fields = input("cookie", "Cookie 请求头", cookie, "name=value");
+  } else {
+    fields = `<div class="wire-fields">${input("path", "Engine.IO 路径", d.path)}<label>协议版本<select id="socketio-version" ${disabled}>${[4, 2].map((value) => `<option ${d.version === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>传输<select id="socketio-transport" ${disabled}>${["websocket", "polling", "auto"].map((value) => `<option ${d.transport === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>${input("ackTimeoutMs", "Ack 超时（毫秒）", state.ackTimeoutMs)}</div>${text("auth", "连接认证（JSON 对象）", state.auth)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>`;
+  }
+  const events = state.session?.events || [];
+  const response =
+    tab.response === "actual" ? state.session?.definition : state.result;
+  return `<section id="socketio-workbench" class="api-wire-tab" aria-label="Socket.IO 请求">
+    <header class="wire-title">${input("name", "会话名称", d.name)}<button type="button" id="socketio-save" ${disabled}>保存</button></header>
+    <div class="wire-address">${input("url", "URL", d.url, "输入 Socket.IO URL")}<button type="button" id="socketio-${connected ? "stop" : "connect"}" class="primary" ${disabled || (!connected && state.uncertainStart ? "disabled" : "")}>${connected ? "断开连接" : "连接"}</button></div>
+    <div class="wire-request"><div class="wire-panel-tabs" role="group" aria-label="请求参数">${options.map(([key, label]) => `<button type="button" class="ghost ${panel === key ? "active" : ""}" aria-pressed="${panel === key}" data-tabbed-protocol-panel="${key}">${label}</button>`).join("")}</div>${fields}</div>
+    <section class="wire-response"><div class="wire-panel-tabs" role="group" aria-label="响应视图"><button type="button" class="ghost ${tab.response === "result" ? "active" : ""}" data-tabbed-protocol-response="result">实时响应</button><button type="button" class="ghost ${tab.response === "actual" ? "active" : ""}" data-tabbed-protocol-response="actual">实际请求</button></div><p id="socketio-notice" role="status">${esc(state.notice || (state.session?.state === "open" ? "连接成功" : state.session?.state))}</p>
+    ${tab.response === "result" && events.length ? `<div class="wire-events"><ul id="socketio-events-result">${events.map((entry) => `<li><small>${esc(entry.event || entry.direction)}</small><code>${esc(JSON.stringify(entry.args ?? entry.data ?? ""))}</code><time>${esc(formatProtocolEventTime(entry.at))}</time></li>`).join("")}</ul></div>` : ""}
+    ${response ? `<pre id="socketio-result">${esc(JSON.stringify(response, null, 2))}</pre>` : !events.length ? '<div class="wire-empty">输入地址并连接后查看响应</div>' : ""}
+    </section>
+    <details><summary>会话记录与入站确认</summary>
+      <div class="wire-fields"><button type="button" id="socketio-list" ${disabled}>列出已有会话</button><label>会话<select id="socketio-session" ${disabled}><option value="">请选择</option>${state.sessions.map((item) => `<option value="${esc(item.id)}" ${item.id === state.session?.id ? "selected" : ""}>${esc(item.definition.name + " · " + item.state)}</option>`).join("")}</select></label><button type="button" id="socketio-refresh" ${disabled}>刷新会话</button></div>
+      <label>收到的事件<select id="socketio-incomingAckId"><option value="">请选择收到的事件</option>${events
+        .filter((event) => event.ackId)
+        .map(
+          (event) =>
+            `<option value="${esc(event.ackId)}" ${event.ackId === state.incomingAckId ? "selected" : ""}>${esc(event.event)}</option>`,
+        )
+        .join(
+          "",
+        )}</select></label>${text("incomingAckArgs", "回应 JSON 参数数组", state.incomingAckArgs)}<button type="button" id="socketio-ack" ${disabled}>回应入站确认</button>
+      ${state.stopProblems.length ? `<p>停止或记录保存仍需核对：${esc(state.stopProblems.join("、"))}</p>` : ""}
+    </details>
+  </section>`;
+}
+
+export function renderSocketIO(state, definitions = [], { tab } = {}) {
+  if (tab) return socketIOTab(state, tab);
   const d = state.definition,
     busy = !!(state.pending || state.stopPending),
     disabled = busy ? "disabled" : "";
@@ -847,11 +944,41 @@ export function bindSocketIO(root, options) {
     connect: controller.connect,
     list: controller.list,
     refresh: controller.poll,
-    send: controller.send,
+    send: () => {
+      const payload = q("payload");
+      if (payload) {
+        const format = q("payload-format").value;
+        const value =
+          format === "Text" ? payload.value : JSON.parse(payload.value);
+        const args = format === "参数数组" ? value : [value];
+        if (!Array.isArray(args)) throw Error("参数必须是 JSON 数组");
+        controller.edit("args", JSON.stringify(args));
+      }
+      return controller.send();
+    },
     ack: controller.acknowledge,
     stop: controller.stop,
   })) {
     if (q(id)) q(id).onclick = () => Promise.resolve().then(fn).catch(error);
   }
+  if (q("payload")) {
+    q("payload").oninput = () => {
+      options.state.tabPayload = q("payload").value;
+    };
+    q("payload-format").onchange = () => {
+      options.state.tabPayloadFormat = q("payload-format").value;
+    };
+  }
+  if (q("cookie"))
+    q("cookie").onchange = () => {
+      try {
+        const headers = JSON.parse(options.state.headers);
+        if (q("cookie").value) headers.cookie = q("cookie").value;
+        else delete headers.cookie;
+        controller.edit("headers", JSON.stringify(headers));
+      } catch (failure) {
+        error(failure);
+      }
+    };
   return controller;
 }

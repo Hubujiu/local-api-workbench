@@ -1,5 +1,13 @@
 export const newHTTPTimeoutKey = "new-http-request-timeout-ms";
-export const defaultNewHTTPTimeout = 15000;
+export const defaultNewHTTPTimeout = 10000;
+const redirectKey = "new-http-redirect";
+
+export function readNewHTTPRedirect(storage) {
+  const maxHops = Number(storage.getItem(redirectKey));
+  return Number.isInteger(maxHops) && maxHops >= 1 && maxHops <= 5
+    ? { mode: "same-origin", maxHops }
+    : undefined;
+}
 
 export function validateNewHTTPTimeout(input) {
   const value = String(input ?? "").trim();
@@ -28,6 +36,10 @@ export function sendSettingsMarkup() {
       <div class="send-timeout-control"><input type="number" id="new-http-request-timeout" min="100" max="60000" step="1" inputmode="numeric" aria-describedby="send-timeout-help send-timeout-error"><span>ms</span></div>
       <p id="send-timeout-error" role="status"></p>
     </div>
+    <div class="workbench-setting-row"><label for="new-http-redirect">请求自动重定向（同源）</label><input type="checkbox" role="switch" class="setting-toggle" id="new-http-redirect"></div>
+    <div class="workbench-setting-row"><label for="new-http-max-hops">最大自动重定向次数</label><input type="number" id="new-http-max-hops" min="1" max="5" step="1" inputmode="numeric"></div>
+    <div class="workbench-setting-row"><label for="mock-variable-recognition">自动识别请求参数的 Mock 变量</label><input class="setting-toggle" type="checkbox" id="mock-variable-recognition" role="switch" checked disabled></div>
+    <div class="workbench-setting-row"><label for="send-jsonify">发送数据 JSON 化（待接入）</label><input class="setting-toggle" type="checkbox" id="send-jsonify" role="switch" disabled></div>
   </div>`;
 }
 
@@ -35,14 +47,20 @@ export function bindSendSettings(dialog, storage, options) {
   const input = dialog.querySelector("#new-http-request-timeout");
   const error = dialog.querySelector("#send-timeout-error");
   const reset = dialog.querySelector("#send-timeout-reset");
+  const redirect = dialog.querySelector("#new-http-redirect");
+  const hops = dialog.querySelector("#new-http-max-hops");
   const clear = () => {
     input.removeAttribute("aria-invalid");
     error.textContent = "";
   };
   const sync = () => {
     input.value = String(readNewHTTPTimeout(storage));
-    // Reset can also clear an unapplied invalid edit.
-    reset.disabled = readNewHTTPTimeout(storage) === defaultNewHTTPTimeout;
+    const current = readNewHTTPRedirect(storage);
+    reset.disabled =
+      readNewHTTPTimeout(storage) === defaultNewHTTPTimeout && !current;
+    redirect.checked = Boolean(current);
+    hops.value = String(current?.maxHops ?? 5);
+    hops.disabled = !redirect.checked;
     clear();
   };
   const commit = () => {
@@ -66,11 +84,24 @@ export function bindSendSettings(dialog, storage, options) {
     },
     options,
   );
+  const commitRedirect = () => {
+    const value = Number(hops.value);
+    if (redirect.checked)
+      storage.setItem(
+        redirectKey,
+        String(Number.isInteger(value) && value >= 1 && value <= 5 ? value : 5),
+      );
+    else storage.removeItem(redirectKey);
+    sync();
+  };
+  redirect.addEventListener("change", commitRedirect, options);
+  hops.addEventListener("change", commitRedirect, options);
   reset.addEventListener(
     "click",
     () => {
       if (!dialog.open || reset.disabled) return;
       saveNewHTTPTimeout(storage, defaultNewHTTPTimeout);
+      storage.removeItem(redirectKey);
       sync();
       input.focus();
     },

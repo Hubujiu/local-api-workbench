@@ -172,7 +172,7 @@ try {
   const { width, height, appearance, track, thumb } = await readToggleStyle();
   assert.deepEqual(
     [width, height, appearance, track, thumb],
-    [28, 16, "none", "rgb(137, 107, 58)", "20px"],
+    [28, 16, "none", "rgb(59, 91, 219)", "20px"],
   );
   await builtinSearch.fill("电子邮");
   await systemTable.getByText("email", { exact: true }).waitFor();
@@ -264,10 +264,13 @@ try {
   assert.deepEqual((await readToggleStyle()).focus, ["solid", "2px"]);
   await page.keyboard.press("Space");
   assert(!(await toggle.isChecked()));
+  await toggle.evaluate((node) =>
+    Promise.all(node.getAnimations().map((animation) => animation.finished)),
+  );
   const off = await readToggleStyle();
   assert.deepEqual(
     [off.width, off.height, off.track, off.thumb],
-    [28, 16, "rgb(131, 121, 101)", "8px"],
+    [28, 16, "rgb(205, 212, 227)", "8px"],
   );
   assert.deepEqual(writes, []);
   assert.equal(
