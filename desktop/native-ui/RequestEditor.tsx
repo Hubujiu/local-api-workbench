@@ -9,6 +9,7 @@ import {
   GraphQLBody,
   bodyFamilies as families,
 } from "./BodyFields";
+import { adjacentTab } from "./DesignTabs";
 import { RequestModes } from "./RequestModes";
 import { RequestActions } from "./RequestActions";
 import { BodyEditor } from "./BodyEditor";
@@ -591,6 +592,8 @@ function Response(p: {
                     <Each of={headers()}>
                       {(value) => (
                         <View
+                          role="tablist"
+                          accessibilityLabel="接口工作模式"
                           style={{
                             ...row,
                             padding: 6,
@@ -685,6 +688,7 @@ function Response(p: {
   );
 }
 export function RequestEditor(p: {
+  createPlan: () => void;
   w: Workspace;
   expanded: boolean;
   expand: (v: boolean) => void;
@@ -694,6 +698,20 @@ export function RequestEditor(p: {
 }) {
   const w = p.w,
     r = () => w.current() || {};
+  const modes = ["设计", "调试", "接口用例", "一键压测", "Mock"],
+    modeButtons = new Map<string, any>();
+  function moveMode(key: string, mode: string) {
+    const target = adjacentTab(modes, mode, key);
+    if (!target) return;
+    w.mode.set(target);
+    const button = modeButtons.get(target);
+    button?.focus();
+    button?.reveal({
+      horizontal: "nearest",
+      vertical: "nearest",
+      animated: false,
+    });
+  }
   const editorWidth = signal(0);
   const wide = () => windowSize().width >= 1000 && !p.split;
   const helper = signal(false);
@@ -765,10 +783,15 @@ export function RequestEditor(p: {
                     backgroundColor: colors().panel,
                   }}
                 >
-                  <Each of={["设计", "调试", "接口用例", "一键压测", "Mock"]}>
+                  <Each of={modes}>
                     {(tab) => (
                       <Button
                         title={tab()}
+                        role="tab"
+                        selected={w.mode() === tab()}
+                        tabStop={w.mode() === tab()}
+                        bind={(v) => modeButtons.set(tab(), v)}
+                        onKey={(key) => moveMode(key, tab())}
                         style={{
                           height: 27,
                           paddingHorizontal: windowSize().width >= 990 ? 12 : 6,
@@ -777,7 +800,10 @@ export function RequestEditor(p: {
                               ? colors().surface
                               : "transparent",
                         }}
-                        onPress={() => w.mode.set(tab())}
+                        onPress={() => {
+                          w.mode.set(tab());
+                          modeButtons.get(tab())?.focus();
+                        }}
                       >
                         <Label
                           size={13}
@@ -848,160 +874,165 @@ export function RequestEditor(p: {
                 />
               </View>
             </Scroll>
-            <View style={{ ...row, height: 40, gap: 6 }}>
-              <View
-                style={{
-                  ...row,
-                  borderWidth: 1,
-                  borderColor: colors().edge,
-                  borderRadius: 6,
-                  backgroundColor: colors().subtle,
-                  height: 40,
-                  flex: 1,
-                  minWidth: 100,
-                }}
-              >
-                <Choice
-                  id="method"
-                  label="HTTP 方法"
-                  disabled={r().graphqlEditorVersion === 1}
-                  value={r().method || "GET"}
-                  options={options(methods)}
-                  change={(v) => w.edit({ method: v })}
-                  color={colors().blue}
-                  style={{
-                    width: windowSize().width < 630 ? 65 : 112,
-                    height: 34,
-                    backgroundColor: colors().bg,
-                  }}
-                />
-                <Field
-                  id="url"
-                  revealStart
-                  label={caption("请求 URL")}
-                  value={r().url || ""}
-                  placeholder="输入请求地址，支持 {{变量}}"
-                  change={w.editURL}
-                  style={{
-                    flex: 1,
-                    minWidth: 40,
-                    height: 36,
-                    borderWidth: 0,
-                    backgroundColor: "transparent",
-                  }}
-                />
-                <If when={windowSize().width > 760}>
-                  {() => (
+            <If when={w.mode() !== "接口用例"}>
+              {() => (
+                <View style={{ ...row, height: 40, gap: 6 }}>
+                  <View
+                    style={{
+                      ...row,
+                      borderWidth: 1,
+                      borderColor: colors().edge,
+                      borderRadius: 6,
+                      backgroundColor: colors().subtle,
+                      height: 40,
+                      flex: 1,
+                      minWidth: 100,
+                    }}
+                  >
                     <Choice
-                      label="HTTP 版本"
-                      value={r().httpVersion || "1.1"}
-                      options={[
-                        { value: "1.1", label: "http/1.1" },
-                        { value: "2", label: "http/2" },
-                      ]}
-                      change={(v) => w.edit({ httpVersion: v })}
-                      style={{ width: 94 }}
-                    />
-                  )}
-                </If>
-              </View>
-              <If
-                when={w.mode() === "设计"}
-                else={
-                  <View style={{ ...row, gap: 6 }}>
-                    <View
+                      id="method"
+                      label="HTTP 方法"
+                      disabled={r().graphqlEditorVersion === 1}
+                      value={r().method || "GET"}
+                      options={options(methods)}
+                      change={(v) => w.edit({ method: v })}
+                      color={colors().blue}
                       style={{
-                        ...row,
-                        height: 40,
-                        borderRadius: 6,
-                        overflow: "hidden",
-                        backgroundColor: colors().blue,
+                        width: windowSize().width < 630 ? 65 : 112,
+                        height: 34,
+                        backgroundColor: colors().bg,
                       }}
-                    >
-                      <Button
-                        id="send"
-                        primary
-                        label={w.running() ? "取消" : "发 送"}
-                        style={{
-                          width: windowSize().width < 630 ? 42 : 70,
-                          height: 40,
-                        }}
-                        onPress={() =>
-                          w.act(() =>
-                            w.running()
-                              ? w.api("/cancel", "POST", { id: w.running() })
-                              : w.send(),
-                          )
-                        }
-                      />
-                      <Button
-                        title="发送选项"
-                        icon="chevron-down"
-                        color="#ffffff"
-                        size={12}
-                        style={{
-                          width: 24,
-                          height: 40,
-                          borderLeftWidth: 1,
-                          borderColor: "#ffffff55",
-                        }}
-                        onPress={() => p.popup("send")}
-                      />
-                    </View>
-                    <View
+                    />
+                    <Field
+                      id="url"
+                      revealStart
+                      label={caption("请求 URL")}
+                      value={r().url || ""}
+                      placeholder="输入请求地址，支持 {{变量}}"
+                      change={w.editURL}
                       style={{
-                        ...row,
-                        height: 40,
-                        borderWidth: 1,
-                        borderColor: colors().edge,
-                        borderRadius: 6,
+                        flex: 1,
+                        minWidth: 40,
+                        height: 36,
+                        borderWidth: 0,
+                        backgroundColor: "transparent",
                       }}
-                    >
-                      <Button
-                        id="save"
-                        label={caption("保存")}
-                        primary={w.dirty()}
-                        disabled={w.saving()}
-                        style={{
-                          width: windowSize().width < 630 ? 40 : 68,
-                          height: 38,
-                        }}
-                        onPress={() => w.act(w.save)}
-                      />
-                      <Button
-                        title="保存选项"
-                        icon="chevron-down"
-                        size={12}
-                        style={{ width: 23, paddingHorizontal: 0 }}
-                        onPress={() => p.popup("save")}
-                      />
-                    </View>
-                  </View>
-                }
-              >
-                {() => (
-                  <View style={{ ...row, gap: 6 }}>
-                    <Button
-                      id="request-preview"
-                      label={caption("预 览")}
-                      outline
-                      style={{ height: 40, minWidth: 65 }}
-                      onPress={() => p.popup("design-preview")}
                     />
-                    <Button
-                      label={caption("保 存")}
-                      primary
-                      style={{ height: 40, minWidth: 65 }}
-                      onPress={() => w.act(w.save)}
-                    />
+                    <If when={windowSize().width > 760}>
+                      {() => (
+                        <Choice
+                          label="HTTP 版本"
+                          value={r().httpVersion || "1.1"}
+                          options={[
+                            { value: "1.1", label: "http/1.1" },
+                            { value: "2", label: "http/2" },
+                          ]}
+                          change={(v) => w.edit({ httpVersion: v })}
+                          style={{ width: 94 }}
+                        />
+                      )}
+                    </If>
                   </View>
-                )}
-              </If>
-            </View>
+                  <If
+                    when={w.mode() === "设计"}
+                    else={
+                      <View style={{ ...row, gap: 6 }}>
+                        <View
+                          style={{
+                            ...row,
+                            height: 40,
+                            borderRadius: 6,
+                            overflow: "hidden",
+                            backgroundColor: colors().blue,
+                          }}
+                        >
+                          <Button
+                            id="send"
+                            primary
+                            label={w.running() ? "取消" : "发 送"}
+                            style={{
+                              width: windowSize().width < 630 ? 42 : 70,
+                              height: 40,
+                            }}
+                            onPress={() =>
+                              w.act(() =>
+                                w.running() ? w.cancelRun() : w.send(),
+                              )
+                            }
+                          />
+                          <Button
+                            title="发送选项"
+                            icon="chevron-down"
+                            color="#ffffff"
+                            size={12}
+                            style={{
+                              width: 24,
+                              height: 40,
+                              borderLeftWidth: 1,
+                              borderColor: "#ffffff55",
+                            }}
+                            onPress={() => p.popup("send")}
+                          />
+                        </View>
+                        <View
+                          style={{
+                            ...row,
+                            height: 40,
+                            borderWidth: 1,
+                            borderColor: colors().edge,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Button
+                            id="save"
+                            label={caption("保存")}
+                            primary={w.dirty()}
+                            disabled={w.saving()}
+                            style={{
+                              width: windowSize().width < 630 ? 40 : 68,
+                              height: 38,
+                            }}
+                            onPress={() => w.act(w.save)}
+                          />
+                          <Button
+                            title="保存选项"
+                            icon="chevron-down"
+                            size={12}
+                            style={{ width: 23, paddingHorizontal: 0 }}
+                            onPress={() => p.popup("save")}
+                          />
+                        </View>
+                      </View>
+                    }
+                  >
+                    {() => (
+                      <View style={{ ...row, gap: 6 }}>
+                        <Button
+                          id="request-preview"
+                          label={caption("预 览")}
+                          outline
+                          style={{ height: 40, minWidth: 65 }}
+                          onPress={() => p.popup("design-preview")}
+                        />
+                        <Button
+                          label={caption("保 存")}
+                          primary
+                          style={{ height: 40, minWidth: 65 }}
+                          onPress={() => w.act(w.save)}
+                        />
+                      </View>
+                    )}
+                  </If>
+                </View>
+              )}
+            </If>
           </View>
         )}
       </If>
-      <If when={w.mode() === "调试"} else={<RequestModes w={w} />}>
+      <If
+        when={w.mode() === "调试"}
+        else={<RequestModes w={w} createPlan={p.createPlan} />}
+      >
         {() => (
           <View
             style={{

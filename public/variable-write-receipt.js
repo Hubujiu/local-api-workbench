@@ -1,3 +1,4 @@
+import { copyProjectData } from "./project-data-copy.js";
 export function adoptVariableWrites(project, updated, receipt) {
   if (!receipt?.commits) return "none";
   const currentRevision = project.configRevision ?? project.revision;
@@ -34,7 +35,7 @@ export function adoptVariableWrites(project, updated, receipt) {
         ? project.globalVariables
         : environment.variables;
     if (change.after.exists)
-      map[change.name] = structuredClone(change.after.value);
+      map[change.name] = copyProjectData(change.after.value);
     else delete map[change.name];
   }
   project.revision = updated.revision;

@@ -63,6 +63,24 @@ function server(overrides = {}) {
       };
       return { body: project };
     },
+    ["POST " + origin + "/api/projects/demo/cases"]: (req: any) => {
+      const form = JSON.parse(req.body);
+      const item = {
+        ...form,
+        createdAt: form.createdAt || "2026-01-01",
+        request: { ...form.request, serviceSnapshot: true },
+        functions: form.functions || [],
+      };
+      const revision = project.revision + 1;
+      project = {
+        ...project,
+        cases: [...project.cases.filter((v: any) => v.id !== item.id), item],
+        revision,
+        configRevision: revision,
+        _diskFingerprint: String(revision),
+      };
+      return { body: { item, project } };
+    },
     ["GET " + origin + "/api/mcp/config"]: {
       body: { enabled: false, activities: [] },
     },
@@ -1933,4 +1951,338 @@ test("design request options keep invalid typed attributes local and preserve hi
   expect(saved.tls).toEqual({ ca: "ROOT", extra: "preserved", cert: "CERT" });
   expect(saved.form).toEqual(api.form);
   expect(saved.bodyType).toBe("form-data");
+});
+
+test("native Mock edits and validates complete examples, saves the original request before targeting one and never auto-sends", async () => {
+  const api = {
+    ...request,
+    method: "PATCH",
+    url: "https://example.test/order",
+    query: [
+      { key: "example", value: "old", enabled: true },
+      { key: "keep", value: "yes", enabled: true },
+    ],
+    examples: [
+      {
+        name: "original",
+        status: 201,
+        body: "ready",
+        headers: { "X-Order": "1" },
+        imported: "retained",
+      },
+    ],
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ requests: [api] }),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:Mock");
+  expect(app.value("id:mock-url")).toBe(origin + "/mock/demo/first");
+  await app.press("id:mock-edit-0");
+  await app.clear("label:示例名称");
+  await app.type("label:示例名称", "可用");
+  await app.clear("label:示例状态码");
+  await app.type("label:示例状态码", "700");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:响应状态须为100至599的整数");
+  await app.clear("label:示例状态码");
+  await app.type("label:示例状态码", "202");
+  await app.clear("label:示例延迟");
+  await app.type("label:示例延迟", "15");
+  await app.keyboard.press("mod+s");
+  expect(app.requests().some((x) => x.method === "PUT")).toBe(false);
+  await app.press("id:mock-use-0");
+  await app.waitFor("id:send");
+  expect(app.value("id:url")).toBe(origin + "/mock/demo/first?example=0");
+  const writes = () =>
+    app
+      .requests()
+      .filter((x) => x.method === "PUT")
+      .map((x) => JSON.parse(x.body!).requests[0]);
+  expect(writes()[0].url).toBe(api.url);
+  expect(writes()[0].examples[0]).toEqual({
+    ...api.examples[0],
+    name: "可用",
+    status: 202,
+    delayMs: 15,
+  });
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const target = writes().at(-1);
+  expect(target.query).toEqual([
+    { ...api.query[0], enabled: false },
+    api.query[1],
+  ]);
+  expect(target.method).toBe("PATCH");
+  expect(app.requests().some((x) => x.url.endsWith("/execute"))).toBe(false);
+});
+
+test("native Mock rule edits stay in the dialog until accepted and its settings link opens the field catalogue", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 650,
+    platform: "linux",
+    network: server(),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:Mock");
+  await app.press("id:mock-rules");
+  const sample = JSON.parse(app.value("id:mock-rules-json")!);
+  expect(sample[0].enabled).toBe(false);
+  await app.clear("id:mock-rules-json");
+  await app.type("id:mock-rules-json", '[{"conditions":[null]}]');
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:Mock匹配操作无效");
+  expect(app.requests().some((x) => x.method === "PUT")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.press("id:mock-rules");
+  expect(JSON.parse(app.value("id:mock-rules-json")!)).toEqual(sample);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  );
+  expect(saved.requests[0].mockRules).toEqual(sample);
+  await app.press("label:配置智能字段 Mock");
+  await app.waitFor("label:新建字段规则");
+  expect(app.requests().some((x) => x.url.endsWith("/execute"))).toBe(false);
+});
+
+test("native load settings keep CSV in the request session, validate limits and dispatch only the explicitly confirmed duration run", async () => {
+  const network = {
+    ...server(),
+    ["POST " + origin + "/api/projects/demo/load"]: {
+      body: {
+        count: 1,
+        passed: 1,
+        stopReason: "count-limit",
+        elapsed: 15,
+        timingSamples: 1,
+        p50: 3,
+        p95: 3,
+        results: [{ index: 0, status: 200 }],
+      },
+    },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network,
+  });
+  await app.waitFor("id:url");
+  await app.press("label:一键压测");
+  await app.clear("id:load-count");
+  await app.type("id:load-count", "101");
+  await app.press("id:load-start");
+  await app.waitFor("text:压测次数须为1至100整数，并发须为1至10整数");
+  await app.clear("id:load-count");
+  await app.type("id:load-count", "1");
+  await app.clear("id:load-concurrency");
+  await app.type("id:load-concurrency", "2");
+  await app.press("id:load-mode");
+  await app.press("text:按持续时长");
+  await app.clear("id:load-duration");
+  await app.type("id:load-duration", "2");
+  const csv = "id,name\n1,退款";
+  app.onPick(() => [
+    { name: "orders.csv", data: new TextEncoder().encode(csv) },
+  ]);
+  await app.press("id:load-file");
+  expect(app.value("id:load-csv")).toBe(csv);
+  app.onPick(() => [
+    { name: "bad.csv", data: new TextEncoder().encode("id,id\n1,2") },
+  ]);
+  await app.press("id:load-file");
+  await app.waitFor("text:压测CSV变量名为空、重复或无效");
+  expect(app.value("id:load-csv")).toBe(csv);
+  await app.press("label:Mock");
+  await app.press("label:一键压测");
+  expect(app.value("id:load-csv")).toBe(csv);
+  expect(app.value("id:load-count")).toBe("1");
+  await app.press("id:load-start");
+  expect(app.requests().some((x) => x.url.endsWith("/load"))).toBe(false);
+  app.onDialog(() => "开始压测");
+  await app.press("id:load-start");
+  await app.waitFor("id:load-records");
+  const sends = app
+    .requests()
+    .filter((x) => x.url.endsWith("/load"))
+    .map((x) => JSON.parse(x.body!));
+  expect(sends.length).toBe(1);
+  expect(sends[0]).toMatchObject({
+    mode: "duration",
+    durationSeconds: 2,
+    concurrency: 2,
+    count: 1,
+    environmentId: "dev",
+    dataCSV: csv,
+    request: { id: "first" },
+  });
+  expect(
+    app
+      .requests()
+      .some((x) => x.method === "PUT" || x.url.endsWith("/execute")),
+  ).toBe(false);
+  await app.press("label:调试");
+  await app.press("label:一键压测");
+  await app.waitFor("id:load-records");
+  expect(app.requests().filter((x) => x.url.endsWith("/load")).length).toBe(1);
+});
+
+test("native case drawer creates and edits a frozen snapshot, moves it into a folder and cancellation leaves it intact", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server(),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:接口用例");
+  expect(app.shows("id:url")).toBe(false);
+  await app.press("id:new-case-tile");
+  await app.waitFor("id:case-snapshot");
+  await app.clear("id:case-name");
+  await app.type("id:case-name", "原生订单");
+  await app.clear("id:case-snapshot");
+  await app.type("id:case-snapshot", "{");
+  await app.keyboard.press("mod+s");
+  expect(app.requests().some((x) => x.url.endsWith("/cases"))).toBe(false);
+  await app.clear("id:case-snapshot");
+  await app.type(
+    "id:case-snapshot",
+    JSON.stringify({ ...request, url: origin + "/frozen" }),
+  );
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:用例已保存");
+  const save = JSON.parse(
+    app.requests().find((x) => x.url.endsWith("/cases"))!.body!,
+  );
+  await app.press("label:添加分组");
+  await app.type("id:case-name", "Orders");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:Orders");
+  await app.press("label:选择用例 原生订单");
+  await app.press("label:移动所选");
+  await app.press("id:case-folder");
+  await app.keyboard.press("End");
+  await app.keyboard.press("Enter");
+  expect(app.shows("id:case-folder >> text:Orders")).toBe(true);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:share-window", { state: "gone" });
+  const writes = () =>
+    app
+      .requests()
+      .filter((x) => x.method === "PUT")
+      .map((x) => JSON.parse(x.body!));
+  expect(writes().at(-1).cases[0].folderId).toBe(
+    writes().at(-1).caseFolders[0].id,
+  );
+  await app.press("id:edit-case-" + save.id);
+  expect(JSON.parse(app.value("id:case-snapshot")!).url).toBe(
+    origin + "/frozen",
+  );
+  await app.clear("id:case-name");
+  await app.type("id:case-name", "草稿");
+  await app.keyboard.press("escape");
+  await app.press("id:delete-case-" + save.id);
+  expect(app.shows("text:原生订单")).toBe(true);
+  expect(app.requests().some((x) => x.url.endsWith("/execute"))).toBe(false);
+  await app.press("label:调试");
+  expect(app.value("id:url")).toBe(request.url);
+});
+
+test("native batch runs frozen cases in display order using their own functions, retains failed evidence and stops on a call error", async () => {
+  const row = (id: string, sort: number, folderId = "") => ({
+    id,
+    sort,
+    folderId,
+    sourceRequestId: "first",
+    name: id,
+    request: { ...request, url: origin + "/" + id },
+    functions: [{ name: "f" + id }],
+  });
+  const rows = [row("never", 2, "f"), row("two", 2), row("one", 1)];
+  let runs = 0;
+  const network = {
+    ...server({
+      cases: rows,
+      caseFolders: [{ id: "f", name: "Nested", sourceRequestId: "first" }],
+    }),
+    ["POST " + origin + "/api/projects/demo/execute"]: () =>
+      ++runs === 1
+        ? {
+            body: {
+              status: 409,
+              outcome: "failed",
+              failed: true,
+              body: "frozen evidence",
+            },
+          }
+        : { status: 500, body: { error: "fixture unavailable" } },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 520,
+    height: 650,
+    platform: "linux",
+    network,
+  });
+  await app.waitFor("id:url");
+  await app.press("label:接口用例");
+  await app.press("id:run-all-cases");
+  await app.waitFor("text:/已停止（调用错误）/");
+  const sends = () =>
+    app
+      .requests()
+      .filter((x) => x.url.endsWith("/execute"))
+      .map((x) => JSON.parse(x.body!));
+  expect(
+    sends().map((v) => [
+      v.request.name,
+      v.request.url,
+      v.functions[0].name,
+      v.environmentId,
+      v.request.serviceSnapshot,
+    ]),
+  ).toEqual([
+    ["one", origin + "/one", "fone", "dev", true],
+    ["two", origin + "/two", "ftwo", "dev", true],
+  ]);
+  expect(app.shows("text:/本批次未运行/")).toBe(true);
+  await app.press("id:case-result-one");
+  await app.waitFor("text:/frozen evidence/");
+  await app.press("label:一键压测");
+  await app.press("label:接口用例");
+  expect(app.shows("text:/frozen evidence/")).toBe(true);
+  expect(sends().length).toBe(2);
+});
+
+test("request mode tabs move keyboard focus, reveal the chosen mode at minimum width and leave the request idle", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 590,
+    platform: "linux",
+    network: server(),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:接口用例");
+  await app.keyboard.press("ArrowRight");
+  await app.waitFor("id:load-start");
+  await app.keyboard.press("End");
+  await app.waitFor("id:mock-rules");
+  await app.keyboard.press("Home");
+  await app.waitFor("id:design-tab-headers");
+  expect(
+    app
+      .requests()
+      .some(
+        (x) =>
+          x.method === "PUT" ||
+          x.url.endsWith("/load") ||
+          x.url.endsWith("/execute"),
+      ),
+  ).toBe(false);
 });

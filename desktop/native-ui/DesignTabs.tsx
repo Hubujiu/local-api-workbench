@@ -1,6 +1,23 @@
 import { Scroll, View } from "nsh";
 import { Button, colors, row } from "./controls";
 
+export function adjacentTab(
+  keys: readonly string[],
+  value: string,
+  key: string,
+) {
+  const index = keys.indexOf(value);
+  return key === "Home"
+    ? keys[0]
+    : key === "End"
+      ? keys.at(-1)
+      : key === "ArrowLeft"
+        ? keys[(index + keys.length - 1) % keys.length]
+        : key === "ArrowRight"
+          ? keys[(index + 1) % keys.length]
+          : null;
+}
+
 export function DesignTabs(p: {
   id: string;
   label: string;
@@ -13,17 +30,7 @@ export function DesignTabs(p: {
   const refs = new Map<string, any>();
   function move(key: string, value: string) {
     const keys = p.tabs.map((tab) => tab[0]);
-    const index = keys.indexOf(value);
-    const target =
-      key === "Home"
-        ? keys[0]
-        : key === "End"
-          ? keys.at(-1)
-          : key === "ArrowLeft"
-            ? keys[(index + keys.length - 1) % keys.length]
-            : key === "ArrowRight"
-              ? keys[(index + 1) % keys.length]
-              : null;
+    const target = adjacentTab(keys, value, key);
     if (target) {
       p.change(target);
       if (p.value !== target) return;

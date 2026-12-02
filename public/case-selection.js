@@ -1,4 +1,4 @@
-import { validateCaseFolders } from "./case-folders.js";
+import { validateCaseFolders } from "./case-folder-model.js";
 function selected(project, sourceRequestId, ids) {
   if (
     !Array.isArray(ids) ||

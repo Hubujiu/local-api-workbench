@@ -571,6 +571,9 @@ jobs:
       - name: Exercise the downloaded NSH window after a clean quit
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/native-desktop-evidence/clean
+      - name: Exercise Mock, case snapshots and load cancellation in the downloaded NSH window
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --http-modes --evidence dist/native-desktop-evidence/http-modes
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

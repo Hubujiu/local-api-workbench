@@ -6,6 +6,9 @@ import {
   usesDesignPathDraft,
   syncDesignPathRows,
 } from "../../public/design-path-model.js";
+import { createCaseSession } from "./case-session";
+import { adoptVariableWrites } from "../../public/variable-write-receipt.js";
+import { mockDebugTarget } from "../../public/mock-target.js";
 import { sameProjectData } from "../../public/project-data-copy.js";
 import {
   lifecycle as appLifecycle,
@@ -147,6 +150,51 @@ export function createWorkspace(session: string, desktop?: any) {
   >({});
   const lifecycle = signal(false);
   const designResponseViews = new Map<string, RecordData>();
+  const caseSessions = new Map<string, ReturnType<typeof createCaseSession>>();
+  const caseRun = signal<{ key: string; stop: () => Promise<void> } | null>(
+    null,
+  );
+  function caseSession(key: string) {
+    if (!caseSessions.has(key)) caseSessions.set(key, createCaseSession());
+    return caseSessions.get(key)!;
+  }
+  async function cancelRun() {
+    if (caseRun()) return caseRun()!.stop();
+    const id = running();
+    if (!id) return;
+    const load = loadRun();
+    if (load?.id === id && load.running) {
+      if (load.stopping) return;
+      loadRun.set({ ...load, stopping: true });
+    }
+    try {
+      await api("/cancel", "POST", { id });
+    } catch (error) {
+      const pending = loadRun();
+      if (pending?.id === id && pending.running)
+        loadRun.set({ ...pending, stopping: false });
+      throw error;
+    }
+  }
+  const loadOptions = new Map<
+    string,
+    {
+      mode: string;
+      duration: string;
+      count: string;
+      concurrency: string;
+      csv: string;
+      file: string;
+    }
+  >();
+  const loadRun = signal<{
+    owner: string;
+    id: string;
+    running: boolean;
+    stopping: boolean;
+    result?: RecordData;
+    error?: string;
+  } | null>(null);
   const designParameter = signal("headers");
   const settingsSection = signal("basic");
   const descriptionViews = new Map<
@@ -556,24 +604,44 @@ export function createWorkspace(session: string, desktop?: any) {
     });
     return saveInProgress;
   }
-  async function persist() {
+  async function persist(stage?: { request: RecordData; rules: RecordData[] }) {
     const p = project();
     if (!p) return;
     const epoch = generation,
       revision = change,
-      payload = { ...p, history: [], runs: [] };
+      patchRules = (live: RecordData) =>
+        !stage
+          ? live
+          : {
+              ...live,
+              requests: live.requests.map((item: RecordData) =>
+                item.id === stage.request.id &&
+                sameProjectData(item.mockRules, stage.request.mockRules)
+                  ? { ...item, mockRules: stage.rules }
+                  : item,
+              ),
+            },
+      payload = { ...patchRules(p), history: [], runs: [] };
     saving.set(true);
     try {
       const data = await api(projectPath(), "PUT", payload);
       if (data.id !== p.id || !Array.isArray(data.requests))
         throw Error("服务没有确认项目保存");
+      if (stage) {
+        checkReceipt(data, p);
+        const confirmed = data.requests.find(
+          (item: RecordData) => item.id === stage.request.id,
+        );
+        if (!sameProjectData(confirmed?.mockRules, stage.rules))
+          throw Error("条件响应规则的保存回执不完整，请重新读取项目");
+      }
       if (epoch !== generation || disposed) return;
       if (revision === change) {
         project.set(data);
         dirty.set(false);
       } else
         project.set({
-          ...project(),
+          ...patchRules(project()!),
           revision: data.revision,
           configRevision: data.configRevision,
           _diskFingerprint: data._diskFingerprint,
@@ -583,6 +651,53 @@ export function createWorkspace(session: string, desktop?: any) {
     } finally {
       saving.set(false);
     }
+  }
+  async function saveMockRules(request: RecordData, rules: RecordData[]) {
+    if (
+      request.id !== current()?.id ||
+      pane() !== "apis" ||
+      mode() !== "Mock" ||
+      !sameProjectData(request.mockRules, current()?.mockRules)
+    )
+      throw Error("条件响应规则已变化，请重新打开");
+    if (saving() || running() || lifecycle())
+      throw Error("请等待当前项目操作完成");
+    checkDraft();
+    lifecycle.set(true);
+    try {
+      await persist({ request, rules });
+    } finally {
+      lifecycle.set(false);
+    }
+  }
+  async function useMock(index?: number) {
+    const r = current(),
+      owner = project(),
+      view = responseView,
+      epoch = generation;
+    if (!owner || !r || pane() !== "apis" || mode() !== "Mock") return;
+    if (saving() || lifecycle() || running())
+      throw Error("请等待当前项目操作完成");
+    checkDraft();
+    const target = mockDebugTarget(origin, owner.id, r, index);
+    if (dirty()) await save();
+    const live = current();
+    if (
+      !live ||
+      live.id !== r.id ||
+      epoch !== generation ||
+      view !== responseView ||
+      dirty() ||
+      !sameProjectData(
+        target,
+        mockDebugTarget(origin, owner.id, live, index),
+      ) ||
+      (index !== undefined &&
+        !sameProjectData(r.examples[index], live.examples?.[index]))
+    )
+      throw Error("接口或示例已变化，请确认后再切换 Mock 地址");
+    edit(target);
+    mode.set("调试");
   }
   async function send() {
     const target = current(),
@@ -890,6 +1005,112 @@ export function createWorkspace(session: string, desktop?: any) {
       else delete next[key];
     }
     project.set(next);
+  }
+  async function saveCase(
+    candidate: RecordData,
+    previous: RecordData | null,
+    currentForm: () => boolean,
+    posted: () => void,
+  ) {
+    const owner = project(),
+      epoch = generation,
+      version = change,
+      path = projectPath();
+    if (
+      !owner ||
+      dirty() ||
+      saving() ||
+      running() ||
+      lifecycle() ||
+      !currentForm()
+    )
+      throw Error("项目或用例草稿已变化");
+    lifecycle.set(true);
+    try {
+      const disk = await api(path);
+      if (
+        generation !== epoch ||
+        change !== version ||
+        disk.id !== owner.id ||
+        !currentForm() ||
+        configVersion(disk) !== configVersion(owner) ||
+        disk._diskFingerprint !== owner._diskFingerprint ||
+        !sameProjectData(
+          disk.cases?.find((v: RecordData) => v.id === candidate.id) || null,
+          previous,
+        )
+      )
+        throw Error("项目或用例已更新，请重新读取");
+      posted();
+      const { item, project: saved } = await api(
+        path + "/cases",
+        "POST",
+        candidate,
+      );
+      checkReceipt(saved, disk);
+      if (
+        item?.id !== candidate.id ||
+        item.sourceRequestId !== candidate.sourceRequestId ||
+        !sameProjectData(
+          saved.cases?.find((v: RecordData) => v.id === item.id),
+          item,
+        )
+      )
+        throw Error("用例保存回执不完整");
+      if (disposed || epoch !== generation) return;
+      const live = project()!;
+      if (change === version) project.set(saved);
+      else if (sameProjectData(live.cases, disk.cases))
+        project.set({
+          ...live,
+          cases: saved.cases,
+          revision: saved.revision,
+          configRevision: saved.configRevision,
+          _diskFingerprint: saved._diskFingerprint,
+          updatedAt: saved.updatedAt,
+        });
+      else throw Error("用例已有新的本地修改");
+      say("用例已保存");
+    } finally {
+      lifecycle.set(false);
+    }
+  }
+  async function refreshCaseRun(owner: string, receipt: RecordData) {
+    const epoch = generation;
+    if (project()?.id !== owner) return;
+    const latest = await api(projectPath()),
+      live = project();
+    if (epoch !== generation || live?.id !== owner || !live) return;
+    if (latest.id !== owner || !Array.isArray(latest.history))
+      throw Error("请求历史回执不完整");
+    if (!dirty()) {
+      project.set(latest);
+      return;
+    }
+    const next = {
+      ...live,
+      globalVariables: { ...live.globalVariables },
+      environments: live.environments.map((entry: RecordData) => ({
+        ...entry,
+        variables: { ...entry.variables },
+      })),
+      history: latest.history,
+    };
+    const adoption = adoptVariableWrites(next, latest, receipt.variableWrites);
+    if (
+      adoption === "conflict" ||
+      (adoption === "none" && configVersion(live) !== configVersion(latest))
+    ) {
+      project.set({ ...live, history: latest.history });
+      throw Error("项目变量和本地草稿已变化，请核对后继续");
+    }
+    project.set({
+      ...next,
+      revision: latest.revision,
+      configRevision: latest.configRevision,
+      _diskFingerprint: latest._diskFingerprint,
+      updatedAt: latest.updatedAt,
+    });
   }
   async function savePlan(candidate: RecordData, before: RecordData | null) {
     const owner = project(),
@@ -1461,6 +1682,16 @@ export function createWorkspace(session: string, desktop?: any) {
     edit,
     save,
     send,
+    saveMockRules,
+    useMock,
+    checkDraft,
+    caseSession,
+    caseRun,
+    cancelRun,
+    saveCase,
+    refreshCaseRun,
+    loadOptions,
+    loadRun,
     newRequest,
     api,
     projectPath,

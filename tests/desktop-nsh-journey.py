@@ -15,6 +15,8 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+from native_http_modes_input import exercise_http_modes
+
 
 def until(read, description, timeout=25):
     deadline = time.monotonic() + timeout
@@ -26,7 +28,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash):
+def run_journey(package, profile, evidence, crash, http_modes=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -269,11 +271,17 @@ def run_journey(package, profile, evidence, crash):
         keys("windowsize", win, "430", "650", "mousemove", "--window", win, "150", "580")
         time.sleep(0.4)
         capture(win, "design-dark-430")
-        keys("windowsize", win, "1188", "848")
-        time.sleep(0.3)
+        keys("windowsize", "--sync", win, "1188", "848")
+        until(lambda: pixel(win, 1137, 149)[2] - pixel(win, 1137, 149)[0] > 100,
+              "the design toolbar to settle after resizing")
         click(1158, 22)
+        until(lambda: min(pixel(win, 200, 65)) > 190, "the light sidebar after restoring the window")
         click(407, 112)
-        until(lambda: ready(win), "the debug workspace after design")
+        try:
+            until(lambda: ready(win), "the debug workspace after design")
+        except RuntimeError:
+            capture(win, "design-return-failure")
+            raise
 
     def model_journey(win):
         def click(x, y):
@@ -414,6 +422,9 @@ def run_journey(package, profile, evidence, crash):
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if http_modes:
+            exercise_http_modes(win, keys, paste_text, capture, plan_records, pixel, command, until)
+            return
         capture(win, "light")
         design_journey(win)
         plan_journey(win)
@@ -509,7 +520,8 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash)
-    print("PACKAGED_NSH_RESTART_PASS", "crash" if args.crash else "clean")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes)
+    print("PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

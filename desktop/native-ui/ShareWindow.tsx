@@ -17,6 +17,8 @@ export function ShareWindow(p: {
   height: number;
   width?: number;
   splitEditor?: boolean;
+  drawer?: boolean;
+  notice?: JSX.Element;
   footerTools?: JSX.Element;
   form?: boolean;
   focus?: () => void;
@@ -44,8 +46,15 @@ export function ShareWindow(p: {
     ),
   );
   const width = () =>
-      Math.min(p.width ?? (p.form ? 600 : 768), windowSize().width - 24),
-    height = () => Math.min(p.height, windowSize().height - 24);
+      p.drawer
+        ? windowSize().width <= 800
+          ? Math.min(windowSize().width, 560)
+          : Math.round(windowSize().width * 0.6)
+        : Math.min(p.width ?? (p.form ? 600 : 768), windowSize().width - 24),
+    height = () =>
+      p.drawer
+        ? windowSize().height
+        : Math.min(p.height, windowSize().height - 24);
   let closeButton: any;
   return (
     <Dialog
@@ -64,6 +73,7 @@ export function ShareWindow(p: {
         if (!e.open) close();
       }}
       backdropStyle={{
+        backdropFilter: p.drawer ? "blur(3px)" : undefined,
         backgroundColor:
           colorScheme() === "dark"
             ? p.stacked
@@ -75,14 +85,14 @@ export function ShareWindow(p: {
       }}
       style={{
         position: "absolute",
-        left: (windowSize().width - width()) / 2,
+        left: (windowSize().width - width()) / (p.drawer ? 1 : 2),
         top: (windowSize().height - height()) / 2,
         width: width(),
         height: height(),
         backgroundColor: colors().surface,
         borderColor: colors().line,
-        borderWidth: 1,
-        borderRadius: 11,
+        borderWidth: p.drawer ? 0 : 1,
+        borderRadius: p.drawer ? 0 : 11,
         boxShadow: colors().shadow,
         overflow: "hidden",
       }}
@@ -90,12 +100,14 @@ export function ShareWindow(p: {
       <View
         style={{
           ...row,
-          paddingLeft: p.splitEditor ? 20 : p.form ? 24 : 20,
+          paddingLeft: p.drawer ? 16 : p.splitEditor ? 20 : p.form ? 24 : 20,
           paddingRight: 12,
           height: p.splitEditor ? 50 : p.form ? 46 : 55,
-          borderBottomWidth: p.splitEditor ? 1 : 0,
+          borderBottomWidth: p.splitEditor || p.drawer ? 1 : 0,
           borderColor: colors().line,
-          justifyContent: "space-between",
+          justifyContent: p.drawer ? "flex-end" : "space-between",
+          flexDirection: p.drawer ? "row-reverse" : "row",
+          gap: p.drawer ? 8 : 0,
         }}
       >
         <Label bold size={16}>
@@ -116,8 +128,8 @@ export function ShareWindow(p: {
             style={{
               flex: 1,
               minHeight: 0,
-              paddingHorizontal: p.form ? 24 : 20,
-              paddingTop: p.form ? 8 : 0,
+              paddingHorizontal: p.drawer ? 16 : p.form ? 24 : 20,
+              paddingTop: p.drawer ? 16 : p.form ? 8 : 0,
               paddingBottom: p.form ? 0 : 16,
             }}
           >
@@ -131,17 +143,18 @@ export function ShareWindow(p: {
           </View>
         )}
       </If>
+      <If when={!!p.notice}>{() => p.notice}</If>
       <If when={!!p.action}>
         {() => (
           <View
             style={{
               ...row,
               justifyContent: "flex-end",
-              borderTopWidth: p.splitEditor ? 1 : 0,
+              borderTopWidth: p.splitEditor || p.drawer ? 1 : 0,
               borderColor: colors().line,
-              paddingHorizontal: p.form ? 24 : 20,
-              paddingTop: p.form ? 12 : 14,
-              paddingBottom: p.form ? 20 : 14,
+              paddingHorizontal: p.drawer ? 16 : p.form ? 24 : 20,
+              paddingTop: p.drawer ? 10 : p.form ? 12 : 14,
+              paddingBottom: p.drawer ? 10 : p.form ? 20 : 14,
               gap: 8,
             }}
           >

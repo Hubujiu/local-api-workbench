@@ -143,6 +143,17 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     }
     return state;
   }
+  function createRequestPlan() {
+    dismiss();
+    const request = w.current();
+    if (request && w.project()) {
+      seedName.set("业务流程验证");
+      planSeed.set({
+        project: w.project()!.id,
+        request: copyPlanData(request),
+      });
+    }
+  }
   const planState = () => planWorkspaces.get(w.project()?.id);
   const width = () => windowSize().width,
     expanded = signal(false),
@@ -1921,6 +1932,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       >
                         {() => (
                           <RequestEditor
+                            createPlan={createRequestPlan}
                             w={w}
                             expanded={expanded()}
                             expand={expanded.set}
@@ -2311,17 +2323,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                               />
                               <Button
                                 label={caption("创建执行计划")}
-                                onPress={() => {
-                                  dismiss();
-                                  const request = w.current();
-                                  if (request) {
-                                    seedName.set("业务流程验证");
-                                    planSeed.set({
-                                      project: w.project()!.id,
-                                      request: copyPlanData(request),
-                                    });
-                                  }
-                                }}
+                                onPress={createRequestPlan}
                               />
                             </View>
                           )}
