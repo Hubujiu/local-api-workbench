@@ -51,6 +51,7 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   await app.press("id:protocol-connect");
   await app.waitFor("text:0", { timeout: 7000 });
   expect(app.shows("text:调用")).toBe(true);
+  await exerciseGrpcStreams(app);
   await app.press("text:带环境的事件流");
   await app.press("text:连接设置");
   await app.type(
@@ -86,4 +87,79 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   app.onDialog(() => "撤销");
   await app.press("label:撤销 调试数据库");
   await app.waitFor("text:暂无已授权连接");
+}
+
+async function exerciseGrpcStreams(app: App) {
+  const control = (name: string) => "id:grpc-stream-" + name;
+  const available = (name: string) =>
+    app.waitUntil(() => app.enabled(control(name)), { timeout: 7000 });
+  async function open(method: string) {
+    await app.press("text:本地 " + method);
+    if (!app.shows(control("start"))) await app.press("id:grpc-mode-stream");
+    await available("start");
+  }
+  async function fill(text: string) {
+    await app.clear(control("message"));
+    await app.paste(control("message"), { text: JSON.stringify({ text }) });
+  }
+  async function send(text: string) {
+    await available("send");
+    await fill(text);
+    await app.press(control("send"));
+    for (let i = 0; i < 20; i++) {
+      await available("refresh");
+      if (app.enabled(control("send"))) return;
+      await app.press(control("refresh"));
+    }
+    await available("send");
+  }
+  async function refreshUntil(text: string) {
+    for (let i = 0; i < 20 && !app.shows("text:" + text); i++) {
+      await available("refresh");
+      await app.press(control("refresh"));
+      await available("refresh");
+    }
+    await app.waitFor("text:" + text, { timeout: 3000 });
+  }
+  await open("Chat");
+  expect(app.enabled(control("send"))).toBe(false);
+  await app.press("text:连接设置");
+  await app.clear(control("metadata"));
+  await app.paste(control("metadata"), {
+    text: '[{"key":"x-fixture","value":"ephemeral"}]',
+  });
+  await app.press(control("start"));
+  await send("双向一");
+  await refreshUntil("响应 1");
+  await app.press("id:grpc-mode-call");
+  await app.press("id:grpc-mode-stream");
+  await app.press("text:连接设置");
+  expect(app.value(control("metadata"))).toBe("[]");
+  await app.press("text:连接设置");
+  await send("双向二");
+  await available("half-close");
+  await app.press(control("half-close"));
+  await refreshUntil("终态已保存");
+  expect(app.enabled(control("send"))).toBe(false);
+  expect(app.shows("text:响应 2")).toBe(true);
+  await available("start");
+  await app.press(control("start"));
+  await send("待取消");
+  await available("cancel");
+  await app.press(control("cancel"));
+  await refreshUntil("终态已保存");
+  await open("Collect");
+  await app.press(control("start"));
+  await send("collect-first");
+  await send("collect-last");
+  await available("half-close");
+  await app.press(control("half-close"));
+  await refreshUntil("终态已保存");
+  expect(app.shows("text:响应 1")).toBe(true);
+  await open("Watch");
+  await fill("服务端初始请求");
+  await app.press(control("start"));
+  await refreshUntil("终态已保存");
+  expect(app.shows("text:响应 1")).toBe(true);
+  expect(app.shows(control("send"))).toBe(false);
 }

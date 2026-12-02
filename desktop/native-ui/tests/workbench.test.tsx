@@ -892,3 +892,147 @@ test("minimum window still exposes send, the active request and scrollable creat
   await app.press("label:其他文件导入");
   await app.waitFor("text:选择本地文件");
 });
+
+test("a long project title leaves room for every compact window action", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 400,
+    height: 460,
+    network: server({ name: "本地回归项目名称".repeat(12) }),
+  });
+  await app.waitFor("id:url");
+  const ids = [
+    "new-project",
+    "project-search-trigger",
+    "save-project",
+    "theme",
+  ];
+  let right = 0;
+  for (const id of ids) {
+    const box = app.layout("id:" + id)!;
+    expect(box.x).toBeGreaterThanOrEqual(right);
+    expect(box.width).toBeGreaterThan(18);
+    right = box.x + box.width;
+  }
+  expect(right).toBeLessThanOrEqual(400);
+  const settings = app.layout("id:appearance-settings")!;
+  expect(settings.x + settings.width).toBeLessThanOrEqual(400);
+  await app.press("id:appearance-settings");
+  await app.waitFor("text:外观");
+});
+
+test("lost gRPC creation response restores on a fresh native window using a read-only receipt", async () => {
+  const def = {
+    id: "chat",
+    name: "恢复流",
+    service: "fixture.Echo",
+    method: "Chat",
+    proto: "local",
+    target: "grpc://localhost:3012",
+  };
+  const intentId = "11111111-1111-4111-8111-111111111111";
+  const instanceId = "22222222-2222-4222-8222-222222222222";
+  const session = {
+    id: "stream-recovered",
+    type: "grpc",
+    definitionId: def.id,
+    lifecycle: "active",
+    requestState: "writable",
+    streaming: { request: true, response: true },
+    messages: [],
+    requestMessages: [],
+    recordSaved: false,
+    receiptState: null,
+  };
+  const base = origin + "/api/projects/demo/grpc-";
+  const network = {
+    ...server({ settings: { grpcDefinitions: [def] } }),
+    ["POST " + base + "schema"]: {
+      body: {
+        sha256: "1".repeat(64),
+        services: [
+          {
+            name: def.service,
+            methods: [
+              { name: def.method, requestStream: true, responseStream: true },
+            ],
+          },
+        ],
+      },
+    },
+    ["POST " + base + "creation-intents"]: {
+      body: { intentId, instanceId, definitionId: def.id, phase: "reserved" },
+    },
+    ["POST " + base + "sessions"]: {
+      status: 503,
+      body: { error: "创建回执丢失" },
+    },
+    ["GET " + base + "creation-intents/" + instanceId + "/" + intentId]: {
+      body: {
+        intentId,
+        instanceId,
+        definitionId: def.id,
+        phase: "created",
+        retry_safe: false,
+        sessionId: session.id,
+        session,
+      },
+    },
+  };
+  async function show(storage = {}, instance = "local-fixture") {
+    const app = await open("./workbench-fixture.tsx", {
+      width: 1188,
+      height: 848,
+      platform: "linux",
+      reducedMotion: true,
+      storage,
+      network: {
+        ...network,
+        ["GET " + origin + "/api/session"]: {
+          body: { version: "0.1.1", instanceId: instance },
+        },
+      },
+    });
+    await app.waitFor("text:恢复流");
+    await app.press("text:恢复流");
+    await app.press("id:grpc-mode-stream");
+    await app.waitFor("text:双向流");
+    return app;
+  }
+  const first = await show();
+  await first.press("text:连接设置");
+  await first.clear("id:grpc-stream-metadata");
+  await first.type(
+    "id:grpc-stream-metadata",
+    '[{"key":"x-test","value":"private-metadata"}]',
+  );
+  await first.clear("id:grpc-stream-message");
+  await first.type("id:grpc-stream-message", '{"text":"private-message"}');
+  await first.press("id:grpc-stream-start");
+  await first.waitFor("text:创建回执丢失");
+  expect(first.enabled("id:grpc-stream-start")).toBe(false);
+  const saved = first.storage();
+  expect(JSON.stringify(saved)).toContain(intentId);
+  expect(JSON.stringify(saved).includes("private-")).toBe(false);
+  const second = await show(saved);
+  expect(second.enabled("id:grpc-stream-start")).toBe(false);
+  await second.press("id:grpc-stream-refresh");
+  await second.waitFor("text:已连接");
+  expect(
+    second
+      .requests()
+      .filter((r) => r.url.startsWith(base) && !r.url.endsWith("schema"))
+      .map((r) => r.method),
+  ).toEqual(["GET"]);
+  const restart = await show(saved, "another-service");
+  expect(restart.enabled("id:grpc-stream-start")).toBe(true);
+  expect(restart.enabled("id:grpc-stream-refresh")).toBe(false);
+  expect(
+    restart
+      .requests()
+      .some(
+        (r) =>
+          r.url.includes("creation-intents") || r.url.endsWith("grpc-sessions"),
+      ),
+  ).toBe(false);
+});

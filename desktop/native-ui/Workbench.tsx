@@ -168,6 +168,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     refPanelClose: any,
     panelSequence = 0;
   const visibleSide = () => width() >= 610;
+  const narrowChrome = () => width() < (610 * textScale()) / 100;
   const sideWidth = () => Math.min(side(), Math.max(175, width() * 0.33));
   const current = () => w.current();
   const folders = () =>
@@ -449,8 +450,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     folders: string[] = [],
   ) {
     if (tabs.some((t) => t.pending())) throw Error("请等待协议操作完成");
+    await Promise.all(tabs.map((t) => t.stream?.initialize(w)));
     const changes = tabs.filter((t) => t.dirty()),
-      sessions = tabs.filter((t) => t.session());
+      sessions = tabs.filter((t) => t.session() || t.stream?.needsClosure());
     if (changes.length || sessions.length) {
       const choice = await AlertDialog.show({
         title: "关闭标签",
@@ -475,6 +477,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         for (const t of changes) await saveWire(w, t);
     }
     for (const t of sessions) {
+      if (t.stream) {
+        await t.stream.close(w);
+        continue;
+      }
       const url =
         "/projects/" +
         encodeURIComponent(t.project) +
@@ -513,7 +519,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       if (decision.action === "save") await saveAll();
       else {
         const drafts = projectWires().filter((t) => t.dirty());
-        if (drafts.some((t) => t.pending() || t.session()))
+        if (
+          drafts.some(
+            (t) => t.pending() || t.session() || t.stream?.needsClosure(),
+          )
+        )
           throw Error("请先断开正在使用的协议连接");
         wires.set(wires().filter((t) => !drafts.includes(t)));
       }
@@ -632,7 +642,14 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           paddingHorizontal: 14,
         }}
       >
-        <View style={{ ...row, flex: 1, minWidth: 0, gap: 8 }}>
+        <View
+          style={{
+            ...row,
+            ...(narrowChrome() ? { flexShrink: 0 } : { flex: 1 }),
+            minWidth: 0,
+            gap: 8,
+          }}
+        >
           <View
             style={{
               width: 27,
@@ -646,9 +663,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           >
             <Glyph name="brand" size={19} color="#ffffff" />
           </View>
-          <Label size={16} bold>
-            Local API
-          </Label>
+          <If when={!narrowChrome()}>
+            {() => (
+              <Label size={16} bold>
+                Local API
+              </Label>
+            )}
+          </If>
           <If when={width() >= 830}>
             {() => (
               <View
@@ -666,21 +687,36 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           </If>
           <Button
             id="new-project"
+            title={caption("新建/导入项目")}
             label={width() >= 970 ? "＋ 新建/导入项目" : "＋"}
             onPress={() => show("newProject")}
           />
         </View>
-        <View style={{ ...row, gap: 8 }}>
+        <View
+          style={{
+            ...row,
+            gap: narrowChrome() ? 3 : 8,
+            ...(narrowChrome() ? { flex: 1, minWidth: 0 } : {}),
+          }}
+        >
           <Button
             id="project-search-trigger"
             title={caption("选择项目")}
             icon="folder"
+            style={
+              narrowChrome()
+                ? { flex: 1, minWidth: 0 }
+                : { maxWidth: Math.min(228, width() * 0.22) }
+            }
             bind={(v) => {
               refProject = v;
             }}
             onPress={() => show("projects")}
           >
-            <Label color={colors().secondary}>
+            <Label
+              color={colors().secondary}
+              style={{ flexShrink: 1, minWidth: 0 }}
+            >
               {w.project()?.name || "选择项目"}
             </Label>
             <Glyph name="chevron-down" size={12} />
@@ -703,12 +739,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           />
           <Button
             id="save-project"
-            label={caption("保存项目")}
-            style={{ width: 78 }}
+            title={caption("保存项目")}
+            label={narrowChrome() ? undefined : caption("保存项目")}
+            icon={narrowChrome() ? "save" : undefined}
+            style={{ width: narrowChrome() ? 32 : 78 }}
             onPress={() => w.act(saveAll)}
           />
         </View>
-        <View style={{ ...row, flex: 1, justifyContent: "flex-end", gap: 5 }}>
+        <View
+          style={{
+            ...row,
+            ...(narrowChrome() ? { flexShrink: 0 } : { flex: 1 }),
+            justifyContent: "flex-end",
+            gap: 5,
+          }}
+        >
           <If when={width() >= 1000}>
             {() => (
               <Button
@@ -1520,15 +1565,31 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               backgroundColor: colors().panel,
             }}
           >
-            <Button
-              label={compact() ? "完整模式" : "‹ 精简模式"}
-              size={10}
-              style={{ height: 22 }}
-              onPress={changeCompact}
-            />
-            <Label size={10} color={colors().muted}>
-              ◈ 本地工作空间　/　{w.project()?.name}　
-            </Label>
+            <If when={visibleSide()}>
+              {() => (
+                <Button
+                  label={compact() ? "完整模式" : "‹ 精简模式"}
+                  size={10}
+                  style={{ height: 22 }}
+                  onPress={changeCompact}
+                />
+              )}
+            </If>
+            <If when={!narrowChrome()}>
+              {() => (
+                <Label
+                  size={10}
+                  color={colors().muted}
+                  style={{
+                    minWidth: 0,
+                    flexShrink: 1,
+                    maxWidth: width() * 0.35,
+                  }}
+                >
+                  ◈ 本地工作空间　/　{w.project()?.name}　
+                </Label>
+              )}
+            </If>
             <Label
               size={10}
               color={unsaved() ? colors().amber : colors().green}
@@ -1541,9 +1602,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               size={10}
               onPress={() => changeSplit(!split())}
             />
-            <Label size={10} color={colors().muted}>
-              Local API {w.version()}
-            </Label>
+            <If when={!narrowChrome()}>
+              {() => (
+                <Label size={10} color={colors().muted}>
+                  Local API {w.version()}
+                </Label>
+              )}
+            </If>
             <Button
               id="appearance-settings"
               label={caption("设置")}

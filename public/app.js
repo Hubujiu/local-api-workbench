@@ -287,6 +287,11 @@ import {
   recentSavedTrashTargets,
 } from "./recent-saved-trash.js";
 import {
+  encodeGrpcStreamEvidence,
+  readGrpcStreamEvidence,
+  markGrpcEvidenceUnavailable,
+} from "./grpc-stream-model.js";
+import {
   createGrpcStreamState,
   renderGrpcStream,
   bindGrpcStream,
@@ -1706,76 +1711,18 @@ const grpcStreamOperations = new Map();
 function persistGrpcStreamEvidence(id, state) {
   sessionStorage.setItem(
     "grpc-stream-evidence-v1:" + id,
-    JSON.stringify({
-      version: 1,
-      definitionId: state.definitionId || "",
-      sessionId: state.sessionId || "",
-      sessionIdKnown: !!state.sessionIdKnown,
-      uncertainStart: !!state.uncertainStart,
-      startRecoveryId: state.startRecoveryId || "",
-      creationIntentId: state.creationIntentId || "",
-      creationInstanceId: state.creationInstanceId || "",
-      pendingOwnerOperation: state.pendingOwnerOperation || null,
-      uncertainSessions: state.uncertainSessions,
-      persistenceProblems: state.persistenceProblems,
-    }),
+    encodeGrpcStreamEvidence(state),
   );
   return true;
 }
 function restoreGrpcStreamEvidence(id, state) {
   try {
-    const raw = sessionStorage.getItem("grpc-stream-evidence-v1:" + id);
-    if (!raw) return;
-    const value = JSON.parse(raw),
-      validId = (x) =>
-        typeof x === "string" && /^[A-Za-z0-9_-]{0,200}$/.test(x);
-    if (
-      value.version !== 1 ||
-      !validId(value.definitionId) ||
-      !validId(value.sessionId) ||
-      (value.startRecoveryId !== undefined &&
-        !validId(value.startRecoveryId)) ||
-      [value.creationIntentId, value.creationInstanceId].some(
-        (x) => x !== undefined && !validId(x),
-      ) ||
-      (value.pendingOwnerOperation != null &&
-        (!validId(value.pendingOwnerOperation.sessionId) ||
-          !validId(value.pendingOwnerOperation.instanceId) ||
-          typeof value.pendingOwnerOperation.operationId !== "string" ||
-          !/^[1-9][0-9]{0,15}:[a-f0-9-]{36}$/.test(
-            value.pendingOwnerOperation.operationId,
-          ) ||
-          !["send", "half-close"].includes(
-            value.pendingOwnerOperation.kind,
-          ))) ||
-      typeof value.sessionIdKnown !== "boolean" ||
-      typeof value.uncertainStart !== "boolean" ||
-      [value.uncertainSessions, value.persistenceProblems].some(
-        (xs) =>
-          !Array.isArray(xs) ||
-          xs.length > 100 ||
-          xs.some((x) => !validId(x) || !x),
-      )
-    )
-      throw Error("无效恢复记录");
-    for (const key of [
-      "definitionId",
-      "sessionId",
-      "sessionIdKnown",
-      "uncertainStart",
-      "uncertainSessions",
-      "persistenceProblems",
-    ])
-      state[key] = value[key];
-    state.startRecoveryId = value.startRecoveryId || "";
-    state.creationIntentId = value.creationIntentId || "";
-    state.creationInstanceId = value.creationInstanceId || "";
-    state.pendingOwnerOperation = value.pendingOwnerOperation || null;
-    state.notice = "已恢复操作标记；请显式读取会话核对，不会自动连接或重发。";
+    readGrpcStreamEvidence(
+      sessionStorage.getItem("grpc-stream-evidence-v1:" + id),
+      state,
+    );
   } catch {
-    state.uncertainStart = true;
-    state.notice =
-      "无法读取恢复标记，新连接已阻止；请核对原会话，不会自动重试。";
+    markGrpcEvidenceUnavailable(state);
   }
 }
 function syncGrpcStreamWorkbench() {

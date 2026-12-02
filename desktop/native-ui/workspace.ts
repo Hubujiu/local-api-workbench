@@ -44,6 +44,7 @@ export function createWorkspace(session: string, desktop?: any) {
     problem = signal(""),
     version = signal("");
   const preferences = signal<RecordData>({});
+  const serviceInstance = signal("");
   const defaults = () =>
     readWorkbenchSettings({ getItem: (key: string) => preferences()[key] });
   let responseView = 0;
@@ -247,6 +248,7 @@ export function createWorkspace(session: string, desktop?: any) {
       ]);
       if (disposed) return;
       if (!Array.isArray(list)) throw Error("项目列表无效");
+      serviceInstance.set(info.instanceId || "");
       preferences.set(prefs || {});
       projects.set(list);
       const remembered =
@@ -931,6 +933,7 @@ export function createWorkspace(session: string, desktop?: any) {
     notice,
     problem,
     version,
+    serviceInstance,
     preferences,
     defaults,
     prefer,

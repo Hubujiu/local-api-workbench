@@ -14,6 +14,7 @@ import * as grpc from "@grpc/grpc-js";
 import { Server as SocketIOServer } from "socket.io";
 import { WebSocketServer } from "ws";
 import { createApp } from "../src/server.mjs";
+import { normalizeGrpcDefinition } from "../src/grpc.mjs";
 import { nativeCLI } from "./native-sdk.mjs";
 
 const run = promisify(execFile);
@@ -34,6 +35,7 @@ test(
       tcp: [],
       socketio: [],
       grpc: 0,
+      streams: { Chat: [], Watch: [], Collect: [] },
       sse: [],
       graphql: [],
     };
@@ -103,8 +105,45 @@ test(
       }),
     );
     const rpc = new grpc.Server();
+    const streamMethods = [
+      ["Watch", false, true],
+      ["Collect", true, false],
+      ["Chat", true, true],
+    ];
+    const proto =
+      'syntax="proto3"; package demo; message Note { string text=1; } service Echo {' +
+      streamMethods
+        .map(
+          ([name, input, output]) =>
+            "rpc " +
+            name +
+            "(" +
+            (input ? "stream " : "") +
+            "Note) returns (" +
+            (output ? "stream " : "") +
+            "Note);",
+        )
+        .join(" ") +
+      "}";
+    function noteText(bytes) {
+      assert.equal(bytes[0], 10);
+      assert.equal(bytes[1], bytes.length - 2);
+      return bytes.subarray(2).toString("utf8");
+    }
     rpc.addService(
       {
+        ...Object.fromEntries(
+          streamMethods.map(([name, requestStream, responseStream]) => [
+            name,
+            {
+              path: "/demo.Echo/" + name,
+              requestStream,
+              responseStream,
+              requestDeserialize: (bytes) => bytes,
+              responseSerialize: (bytes) => bytes,
+            },
+          ]),
+        ),
         say: {
           path: "/demo.Echo/Say",
           requestStream: false,
@@ -117,6 +156,28 @@ test(
         say(call, reply) {
           hits.grpc++;
           reply(null, call.request);
+        },
+        Watch(call) {
+          hits.streams.Watch.push(noteText(call.request));
+          call.write(call.request);
+          call.end();
+        },
+        Collect(call, reply) {
+          let last;
+          call.on("data", (bytes) => {
+            hits.streams.Collect.push(noteText(bytes));
+            last = bytes;
+          });
+          call.on("end", () => reply(null, last));
+        },
+        Chat(call) {
+          const messages = [];
+          hits.streams.Chat.push(messages);
+          call.on("data", (bytes) => {
+            messages.push(noteText(bytes));
+            call.write(bytes);
+          });
+          call.on("end", () => call.end());
         },
       },
     );
@@ -171,6 +232,16 @@ test(
     };
     const seed = await service.store.create("协议工作台");
     seed.environments[0].variables.greeting = "本地环境";
+    seed.settings.grpcDefinitions = streamMethods.map(([method]) =>
+      normalizeGrpcDefinition({
+        name: "本地 " + method,
+        target: peers.grpc,
+        proto,
+        service: "demo.Echo",
+        method,
+        timeoutMs: 30000,
+      }),
+    );
     seed.protocols = [
       {
         id: "saved-native-sse",
@@ -216,12 +287,27 @@ test(
       ["POST", "收到 本地环境", "fixture"],
     ]);
     assert.equal(hits.grpc, 1);
+    assert.deepEqual(hits.streams, {
+      Watch: ["服务端初始请求"],
+      Collect: ["collect-first", "collect-last"],
+      Chat: [["双向一", "双向二"], ["待取消"]],
+    });
     assert.equal(hits.graphql.length, 2);
     assert.match(hits.graphql[0], /__schema/);
     assert.match(hits.graphql[1], /^query Query \{\s+hello\s+\}$/);
     const [first] = await service.store.list(),
       project = await service.store.get(first.id);
-    assert.equal(project.protocolRuns.length, 6);
+    assert.equal(project.protocolRuns.length, 10);
+    const streamed = project.protocolRuns.filter(
+      (run) => run.type === "grpc" && run.mode === "session",
+    );
+    assert.equal(streamed.length, 4);
+    assert.deepEqual(streamed.map((run) => run.result.status.code).sort(), [
+      0,
+      0,
+      0,
+      grpc.status.CANCELLED,
+    ]);
     assert(
       !JSON.stringify(project).includes(databaseFile),
       "Session connection leaked into the project",

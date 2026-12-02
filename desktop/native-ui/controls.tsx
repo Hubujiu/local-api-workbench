@@ -220,6 +220,7 @@ export function Field(p: {
   placeholder?: string;
   style?: any;
   multiline?: boolean;
+  disabled?: boolean;
   secret?: boolean;
   revealStart?: boolean;
   bind?: (v: any) => void;
@@ -260,6 +261,7 @@ export function Field(p: {
       value={p.value}
       placeholder={p.placeholder}
       masked={p.secret}
+      disabled={p.disabled}
       multiline={p.multiline}
       autoCapitalize="none"
       autoCorrect={false}

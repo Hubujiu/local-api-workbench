@@ -1,4 +1,4 @@
-import { Scroll, View, cleanup, effect, signal } from "nsh";
+import { Scroll, View, cleanup, effect, signal, windowSize } from "nsh";
 import {
   caption,
   Button,
@@ -14,6 +14,8 @@ import {
   grpcSchemaSource,
 } from "../../public/grpc-schema-model.js";
 import type { RecordData, Workspace } from "./workspace";
+import { createNativeGrpcStream } from "./grpc-stream";
+import { GrpcStream } from "./GrpcStream";
 
 export const protocolNames: Record<string, string> = {
   sse: "Event Stream Request",
@@ -52,6 +54,8 @@ export function createWireTab(
     project,
     type,
     def,
+    stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
+    streamMode: signal(false),
     session: signal(""),
     text: signal(""),
     event: signal("message"),
@@ -309,50 +313,24 @@ export function ProtocolEditor(p: {
     if (id === t.session()) t.output.set(out);
   }
   const save = () => w.act(() => saveWire(w, t));
-  p.register({ save, connect: () => w.act(() => exclusive(execute)) });
-  return (
-    <View
-      style={{ flex: 1, gap: 10, padding: 16, backgroundColor: colors().bg }}
-    >
-      <View style={{ ...row, gap: 8 }}>
-        <Label bold size={16}>
-          {protocolNames[t.type]}
-        </Label>
-        <Field
-          label="定义名称"
-          value={def().name || ""}
-          change={(name) => edit({ name })}
-          style={{ flex: 1 }}
-        />
-        <Button label={caption("保存")} disabled={t.pending()} onPress={save} />
-      </View>
-      <View style={{ ...row, gap: 7 }}>
-        <Field
-          id="protocol-url"
-          label={caption("连接地址")}
-          placeholder={t.type === "grpc" ? "grpc://主机:端口" : "连接地址"}
-          value={String(t.type === "grpc" ? def().target : def().url)}
-          change={(v) => edit(t.type === "grpc" ? { target: v } : { url: v })}
-          style={{ flex: 1 }}
-        />
-        <If when={t.type === "tcp"}>
-          {() => (
-            <Field
-              label={caption("端口")}
-              value={String(def().port || "")}
-              change={(v) => edit({ port: Number(v) })}
-              style={{ width: 80 }}
-            />
-          )}
-        </If>
-        <Button
-          id="protocol-connect"
-          label={t.session() ? "关闭连接" : t.type === "grpc" ? "调用" : "连接"}
-          primary
-          disabled={t.pending()}
-          onPress={() => w.act(() => exclusive(execute))}
-        />
-      </View>
+  let streamPrimary: (() => void) | undefined;
+  p.register({
+    save,
+    connect: () =>
+      t.streamMode() ? streamPrimary?.() : w.act(() => exclusive(execute)),
+  });
+  const receiptStyle = () => ({
+    borderTopWidth: 1,
+    borderColor: colors().line,
+    padding: 8,
+  });
+  const receipt = () => (
+    <Label wrap style={{ fontFamily: "monospace", userSelect: "text" }}>
+      {t.output() ? JSON.stringify(t.output(), null, 2) : ""}
+    </Label>
+  );
+  const form = (short: boolean) => (
+    <View style={{ ...(short ? {} : { flex: 1 }), minHeight: 0, gap: 10 }}>
       <If when={t.type === "grpc"}>
         {() => (
           <View style={{ gap: 7 }}>
@@ -537,18 +515,123 @@ export function ProtocolEditor(p: {
       <Label size={12} color={colors().muted}>
         {t.status() || "连接记录"}
       </Label>
-      <Scroll
-        style={{
-          flex: 1,
-          borderTopWidth: 1,
-          borderColor: colors().line,
-          padding: 8,
-        }}
+      <If
+        when={short}
+        else={
+          <Scroll style={{ flex: 1, ...receiptStyle() }}>{receipt()}</Scroll>
+        }
       >
-        <Label wrap style={{ fontFamily: "monospace", userSelect: "text" }}>
-          {t.output() ? JSON.stringify(t.output(), null, 2) : ""}
+        {() => <View style={receiptStyle()}>{receipt()}</View>}
+      </If>
+    </View>
+  );
+  return (
+    <View
+      style={{ flex: 1, gap: 10, padding: 16, backgroundColor: colors().bg }}
+    >
+      <View style={{ ...row, gap: 8 }}>
+        <Label bold size={16}>
+          {protocolNames[t.type]}
         </Label>
-      </Scroll>
+        <Field
+          label="定义名称"
+          disabled={t.pending()}
+          value={def().name || ""}
+          change={(name) => edit({ name })}
+          style={{ flex: 1 }}
+        />
+        <Button label={caption("保存")} disabled={t.pending()} onPress={save} />
+      </View>
+      <View style={{ ...row, gap: 7 }}>
+        <Field
+          id="protocol-url"
+          disabled={t.pending()}
+          label={caption("连接地址")}
+          placeholder={t.type === "grpc" ? "grpc://主机:端口" : "连接地址"}
+          value={String(t.type === "grpc" ? def().target : def().url)}
+          change={(v) => edit(t.type === "grpc" ? { target: v } : { url: v })}
+          style={{ flex: 1 }}
+        />
+        <If when={t.type === "tcp"}>
+          {() => (
+            <Field
+              label={caption("端口")}
+              value={String(def().port || "")}
+              change={(v) => edit({ port: Number(v) })}
+              style={{ width: 80 }}
+            />
+          )}
+        </If>
+        <If when={!t.streamMode()}>
+          {() => (
+            <Button
+              id="protocol-connect"
+              label={
+                t.session() ? "关闭连接" : t.type === "grpc" ? "调用" : "连接"
+              }
+              primary
+              disabled={t.pending()}
+              onPress={() => w.act(() => exclusive(execute))}
+            />
+          )}
+        </If>
+      </View>
+      <If when={t.stream}>
+        {() => (
+          <View
+            style={{
+              ...row,
+              gap: 4,
+              paddingBottom: 5,
+              borderBottomWidth: 1,
+              borderColor: colors().line,
+            }}
+          >
+            <Button
+              id="grpc-mode-call"
+              label="调用配置"
+              selected={!t.streamMode()}
+              disabled={t.pending()}
+              onPress={() => t.streamMode.set(false)}
+            />
+            <Button
+              id="grpc-mode-stream"
+              label="交互式流"
+              selected={t.streamMode()}
+              disabled={t.pending()}
+              onPress={() => t.streamMode.set(true)}
+            />
+          </View>
+        )}
+      </If>
+      <If
+        when={t.streamMode()}
+        else={
+          <If
+            when={windowSize().height < (t.type === "grpc" ? 735 : 535)}
+            else={form(false)}
+          >
+            {() => (
+              <Scroll
+                testID="protocol-form-scroll"
+                style={{ flex: 1, minHeight: 0 }}
+              >
+                {form(true)}
+              </Scroll>
+            )}
+          </If>
+        }
+      >
+        {() => (
+          <GrpcStream
+            w={w}
+            tab={t}
+            primary={(fn) => {
+              streamPrimary = fn;
+            }}
+          />
+        )}
+      </If>
     </View>
   );
 }
