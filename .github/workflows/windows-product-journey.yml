@@ -48,8 +48,6 @@ jobs:
           "head=$head" >> $env:GITHUB_OUTPUT
       - run: npm ci --ignore-scripts --no-audit
       - run: npm ci --prefix desktop --no-audit
-      - run: npx --no install-electron
-        working-directory: desktop
       - name: Locked production dependencies
         run: |
           node -e "const fs=require('fs');fs.mkdirSync('production');for(const f of ['package.json','package-lock.json'])fs.copyFileSync(f,'production/'+f)"

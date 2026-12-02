@@ -80,9 +80,13 @@ class WindowsStageCIContractTests(unittest.TestCase):
             self.assertIn('$stage.' + flag + ' -isnot [bool]', stage)
         for marker in ['DOWNLOADED_PORTABLE_MATERIALIZED_PASS', 'WINDOWS_PAYLOAD_STAGED_PASS']:
             self.assertIn(marker, stage)
-        restart = 'node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"'
+        restart = 'python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package"'
         self.assertEqual(lane.count(restart), 2)
-        self.assertEqual(lane.count(restart + ' --crash'), 1)
+        for suffix in [' --evidence dist/native-desktop-evidence/system-clean', ' --crash --evidence dist/native-desktop-evidence/system-crash']:
+            self.assertEqual(lane.count(restart + suffix), 1)
+            step = lane.split(restart + suffix, 1)[0].rsplit('      - name:', 1)[1]
+            self.assertIn("if: runner.os != 'Linux'", step)
+        self.assertNotIn('install --no-save --ignore-scripts playwright', lane)
         native = 'tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash'
         self.assertEqual(lane.count(native), 1)
         self.assertEqual(lane.count(native.removesuffix(' --crash') + ' --evidence dist/native-desktop-evidence/clean'), 1)

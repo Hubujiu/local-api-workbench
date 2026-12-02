@@ -311,6 +311,19 @@ jobs:
       - run: node scripts/build-manifest.mjs
         env:
           BUILD_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Linux'
+        with:
+          python-version: "3.12"
+      - name: Install native window test tools
+        if: runner.os != 'Linux'
+        run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - name: Verify the packaged native window and its loaded libraries
+        if: runner.os != 'Linux'
+        run: python tests/desktop-native-runtime.py --evidence dist/native-desktop-evidence/system-clean
+      - name: Verify the packaged native window after a hard stop
+        if: runner.os != 'Linux'
+        run: python tests/desktop-native-runtime.py --crash --evidence dist/native-desktop-evidence/system-crash
       - run: node tests/desktop-shutdown-smoke.mjs
         if: runner.os != 'Linux'
       - run: node tests/desktop-smoke.mjs
@@ -544,11 +557,12 @@ jobs:
         with:
           node-version: "24.22.3"
       - run: npm ci --ignore-scripts --no-audit
-      - run: npm install --no-save --ignore-scripts playwright@1.64.1
+      - name: Install native window test tools
         if: runner.os != 'Linux'
-      - name: Launch downloaded portable and verify clean restart
+        run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - name: Launch downloaded NSH window and verify clean restart
         if: runner.os != 'Linux'
-        run: node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"
+        run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/native-desktop-evidence/system-clean
       - name: Exercise the downloaded NSH window after a process crash
         if: runner.os == 'Linux'
         run: |
@@ -557,9 +571,9 @@ jobs:
       - name: Exercise the downloaded NSH window after a clean quit
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/native-desktop-evidence/clean
-      - name: Launch downloaded portable and verify crash recovery
+      - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
-        run: node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package" --crash
+        run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash
       - uses: actions/upload-artifact@v4
         if: always()
         with:

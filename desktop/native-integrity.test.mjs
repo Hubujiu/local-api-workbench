@@ -39,6 +39,17 @@ test("the actual native window bundles NSH views and cannot pull in the browser 
       input,
     );
   }
+  const { capabilities } = JSON.parse(
+    await readFile(path.join(desktop, "native-ui/nsh.json"), "utf8"),
+  );
+  assert.equal(
+    Object.hasOwn(capabilities, "webview"),
+    false,
+    "A WebView capability can preload WebKit on macOS",
+  );
+  assert.deepEqual(capabilities.network.http, [
+    { host: "127.0.0.1", schemes: ["http"], pathPrefixes: ["/api"] },
+  ]);
   for (const pkg of [
     "package.json",
     "package-lock.json",
