@@ -1,45 +1,63 @@
 # Apipost 单机版交互对齐交接
 
-## 接续入口
+## 接续位置
 
 - 仓库 `Hubujiu/local-api-workbench`
-- 接续分支 `codex/apipost-ui-ux-handoff`
-- 本轮工作从 `main` 的 `c172114b2fd3c827d82b92cac29f8a41b9c5fcc0` 继续。原对话的目标已暂停，由接手对话按用户指示继续。
+- 分支 `codex/apipost-ui-ux-handoff`
+- 2026-12-02 代码验收提交 [0dfcb995](https://github.com/Hubujiu/local-api-workbench/commit/0dfcb9959b7a04d2e166c43348d6c9e932d4456f)
 
-以本机安装的 **Apipost 单机版**为交互参照。用 Computer Use 实测同一个入口、操作顺序、选中状态、反馈、取消和错误恢复，再在工作台验证结果。界面采用 Local API Workbench 自己的蓝灰视觉，覆盖浅色、深色、键盘焦点和窄窗口。暂缺后端的功能可先做可走通的界面，明确提示接入进度。整个应用的逐项对照和验收仍在进行。
+全应用双侧验收仍在进行。目前以 Linux 上实际运行的 Apipost 单机版 2.0.1 为参照。接续时先拉取分支并核对工作树，随后在隔离项目里切换原版与工作台，逐项核对入口、操作顺序、数据范围、焦点、反馈、取消和落盘。工作台延续自己的蓝灰视觉，并保留浅色、深色、键盘和窄窗口体验。按实际双侧结果更新验收表。[应用逐项验收](docs/visual/APIPOST-UX-ACCEPTANCE.md)
 
-## 当前实现
+## 已复验的主要流程
 
-| 范围 | 当前行为 | 主要入口 |
-| --- | --- | --- |
-| APIs 工作区 | 资源树、目录菜单、标签页管理、HTTP 响应检查和示例编辑，独立的目录设置、参数与接口列表 | `public/app.js`、`public/api-sidebar-tree.js`、`public/api-wire-tab.js`、`public/workspace-tab-tools.js` |
-| 目录与接口列表 | 右键菜单、目录移动与回收、恢复目录说明，按协议多选筛选，批量状态、移动与回收，按勾选导出 Apipost 或 Swagger | `public/api-row-menu.js`、`public/directory-workspace.js`、`src/api-resource-lifecycle.mjs`、`src/scoped-definition-export.mjs` |
-| 接口状态 | 内联新建与选色、设默认、保护默认，删除其他状态时重分配。旧项目在未配置状态时隐式显示初始值，覆盖 Postman 导出兼容性 | `public/resource-view.js`、`public/settings-view.js`、`src/resources.mjs` |
-| 文档和偏好 | 本地只读文档分享、分享范围与有效期、桌面主题和布局偏好在重启后可恢复 | `public/document-share-view.js`、`public/document-share-model.js`、`desktop/workbench-preferences.mjs` |
-| 其他已更新范围 | 最近记录、字典、项目设置、回收站、执行计划界面及协议编辑器。各入口仍需逐项对照 | `public/recent-preview.js`、`public/dictionary-view.js`、`public/empty-trash.js`、`public/plan-view.js` |
+| 范围 | 进度 |
+| --- | --- |
+| 目录与接口列表 | 原版子树经系统剪贴板粘贴进指定目录，已读回嵌套、空目录、接口、Markdown 以及父层参数。两侧复验了同名目录、刷新、跨页勾选、批量标签与状态、移动及取消。工作台保持每份同名目录的独立身份，且可分别回收和恢复。 |
+| HTTP 与文档 | 响应编码切换复用已收到的响应。发送后可按选项填充响应示例。工作台已接通手动 HTTP 的代理与客户端证书，验证连接、取消及重启。密码分享经独立访客页验证，轮换、撤销、到期和重启均复验。 |
+| Socket.IO 监听 | 两侧使用回环服务，在同一连接内关闭再重新开启监听，核对关闭期间的 Ack、未列出事件、行顺序、说明、删除与焦点。工作台按会话返回的监听范围更新显示。 |
+| Socket.IO 消息与示例 | 已复验 Text、JSON 请求消息和 Text、JSON、Binary 响应示例。基础响应数据结构可用 Raw JSON 编辑，已核对无效输入、取消、保存重载、字段顺序、类型及必填状态。JSON 显示使用缩进，剪贴板保留示例原文。 |
+| Socket.IO 回迁 | Apipost 2.0.1 手动导入自己导出的文件也会跳过 Socket.IO。工作台的导出预览提示该差异。目录接口列表勾选一条 Socket.IO 后，选择「Apipost 剪贴板」，可通过原版目标目录的「粘贴接口/文本」回迁。Linux 打包版已复验取消、原剪贴板、焦点和目标目录范围。 |
+| gRPC 与 GraphQL | 原版单文件 gRPC 的命名请求和 GraphQL 的命名查询、变量，经系统剪贴板保存并在回环服务验证。工作台可为 gRPC 选择含子目录的依赖目录，解析、调用及重载已测。 |
+| MCP、回收站与桌面 | 两侧用标准 SDK 分别调用了 30 个本地 MCP 工具，并用两个项目复验撤权。永久删除和清空已接通。Linux 实测系统剪贴板、托盘、关闭取消、正常退出和重启。数据库各引擎的实库覆盖见专项记录。 |
 
-## 从这里继续
+更细的结果和兼容边界见 [MCP 工具验收](docs/visual/APIPOST-MCP-TOOLS-ACCEPTANCE.md) 和 [数据库验收](docs/visual/APIPOST-DATABASE-ACCEPTANCE.md)。
 
-1. 从目录菜单的「复制」「粘贴接口/文本」和接口列表「刷新」开始。原版已观察到菜单入口，复制结果及刷新对筛选、分页、勾选的影响待在隔离样例中实测。工作台的目录「复制」目前灰显，粘贴沿用导入入口，列表刷新目前重绘已加载的数据。关注目标目录、重名、嵌套项、选中项和未保存草稿。
-2. 补齐标签写入、部分协议的批量动作和密码分享。全局代理、客户端证书、英语和托盘已有部分界面，实际行为待接入与复测。含必要依赖的定义导出目前增加范围确认，应按原版证据核对流程。
-3. 按工作区入口逐项留证，覆盖打开、编辑、取消、保存、刷新、重启和窄窗口。删改、发送及跨项目操作使用独立测试数据。启动、MCP 和项目数据边界参考 `README.md`。
+## 下一次先接 gRPC Metadata
 
-## 复验命令
+原版的实测已到请求侧 Metadata 表。进入 gRPC 的「设计」，打开 Proto 中的具体方法，再选左侧 Metadata。右侧同名标签显示响应 Metadata。这一步已经在隔离项目中打开表格并确认空白行和全选状态。普通行的保存与实发、未勾选行、刷新和取消仍需逐项核对。
 
-使用 Node.js 24 LTS。根目录安装依赖后可用 `npm start` 打开网页工作台，桌面入口见 `README.md`。验证写入时可用 `LOCAL_API_DATA` 指向独立测试目录。
+1. 用本机回环 gRPC 服务添加一条普通启用行和一条停用行。记录名称、值、说明、顺序、缺省勾选及编辑后的焦点。保存后重开，从原版复制这条接口，核对落盘格式，并让回环服务确认收到的 Metadata。
+2. 对照工作台的 gRPC 编辑器和原版 Metadata 转换。当前调试入口使用临时 JSON 数组。完整项目导入保留必需的键并去除源值。单条剪贴板遇到启用的 Metadata 会拒绝粘贴。复验时保持已有的凭据处理、项目隔离及显式调用约束。[gRPC 编辑器](public/grpc-unary-workbench.js) · [原版 Metadata 转换](src/apipost-grpc-metadata.mjs)
+3. 然后补验 gRPC 自定义响应示例及多文件独立导出、GraphQL 缓存 Schema 和响应示例、同名目录的 Apipost 文件往返、项目绑定配置和发送数据 JSON 化。Socket.IO 仍有字段表编辑、模型引用、生成规则及事件名模板。英语组合诊断和实库缺口按逐项验收记录继续。
+
+## 启动与回归
+
+使用 Node.js 24 LTS。工作台的隔离数据目录可在启动时指定，桌面构建和安装步骤见 [README](README.md)。
+
+```sh
+npm ci
+LOCAL_API_DATA="$(mktemp -d)" npm start
+```
+
+在另一个终端运行相关专项。浏览器专项需要 Playwright 和 Chromium，使用系统 Chromium 时设置 `CHROMIUM_PATH`。桌面专项需要本平台 Electron 构建、可用的桌面和系统剪贴板。
 
 ```sh
 npm run check
+node tests/directory-clipboard-ui.mjs
 node tests/directory-workspace-ui.mjs
+node tests/directory-protocol-batch-ui.mjs
+node tests/socketio-listeners-ui.mjs
+node tests/socketio-listeners-ui.mjs --desktop
+node tests/desktop-folder-clipboard-ui.mjs
 node tests/document-share-ui.mjs
+node tests/http-response-encoding-ui.mjs
+node tests/workbench-network-settings-ui.mjs
+node tests/workbench-language-ui.mjs
 node tests/ui-smoke.mjs
 npm test
 ```
 
-浏览器脚本需要 Playwright 和 Chromium。CI 的安装方式见 `.github/workflows/ci.yml`。使用独立安装时可通过 `PLAYWRIGHT_PACKAGE` 指向 Playwright 包目录，通过 `NODE_PATH` 指向其 `node_modules`，通过 `CHROMIUM_PATH` 指向浏览器可执行文件。
-
-上次实现验收输出包含 `DIRECTORY_WORKSPACE_UI_PASS`、`UI_SMOKE_PASS` 和 115 项相关 Node 测试通过。该证据针对已实现的流程。接手后按改动范围重新运行，并在原版与工作台两侧核对剩余路径。
-
-## 交接提示词
-
-> 请在 `Hubujiu/local-api-workbench` 的 `codex/apipost-ui-ux-handoff` 分支继续。先读根目录 `HANDOFF.md`，核对当前工作树和已有实现。用 Computer Use 对照我电脑上的 Apipost 单机版，从目录复制、粘贴和列表刷新开始，确认每个入口的步骤、数据范围、勾选、焦点、反馈和取消行为。保留工作台自己的视觉风格，逐项补齐全应用的交互细节。暂缺后端的功能先做完整界面并标明接入状态。在隔离项目上验证每个流程与回归测试，依据最新实测区分已通过和待验收项。
+- 最新 Socket.IO 监听、Raw JSON 数据结构、三种响应示例及系统剪贴板专项在 Chromium 和 Linux 打包版通过。145 项相关 Node 测试通过。
+- 加入基础响应数据结构后的 Chromium 端到端冒烟通过，回执为 `UI_SMOKE_PASS`。
+- 全量 Node 运行在回归修复前启动。已修复脚本编译引入运行时依赖和 cURL 测试适配两个问题，并复跑通过相关用例。XML 边界和 HTTP/2 stdio 组合用例串行复跑通过。当前交接仍需确认修复后全量结果。
+- 隔离项目、截图、回执和打包产物由执行机生成。重新检出后可按上述命令重建并复验。仓库内的验收表记录了可复验的行为和覆盖范围。
