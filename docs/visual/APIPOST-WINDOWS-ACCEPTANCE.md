@@ -42,6 +42,8 @@ Windows Installer 首装、卸载、重装和最终卸载的退出码均为 0。
 
 首轮中，SDK 无效 XML 断言用例收到脚本超时提示。保持原有脚本时限，该用例单独复跑通过，随后所在分片也通过。25 项跳过涉及 POSIX shell 和信号、文件权限、当前账号创建符号链接的能力，以及未配置的 DM8、Oracle 和 SQL Server 实库。
 
+随后单独启用了原厂 DM8 开发实例，Windows 实库用例 1 项通过、零跳过。工作台浏览器版、打包版和 Apipost 2.0.1 分别从同一实例查到了测试行。上表保留整库运行当时的计数。[DM8 双侧实测](APIPOST-DATABASE-ACCEPTANCE.md#windows-达梦-dm8-实测)
+
 ## 在 Windows 复跑
 
 使用 Node.js 24，在仓库根目录的 PowerShell 中安装锁定依赖。以下命令从仓库已有的独立锁文件取得 Playwright，保留根项目依赖的版本。桌面专项另需按 CI 的 `desktop` 作业构建本机便携程序。[桌面构建步骤](../../.github/workflows/ci.yml)

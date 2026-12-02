@@ -1,6 +1,6 @@
 # 数据库双侧验收
 
-使用 Linux 上的 Apipost 单机版 2.0.1 和本分支工作台。原版从「字典 → 数据库管理 → 新建」打开连接表单，依次测试连接、保存具名配置，再在 HTTP 接口的「预执行操作 → 添加操作项 → 数据库」选择配置。本次发送的 HTTP 请求只到本机合成服务。工作台从「字典 → 数据库管理 → 配置连接」测试、执行查询，分别核对界面回执与实际数据。
+最初在 Linux 上对照 Apipost 单机版 2.0.1 和本分支工作台，随后在 Windows 11 上补验原厂达梦 DM8。原版从「字典 → 数据库管理 → 新建」打开连接表单，依次测试连接、保存具名配置，再在 HTTP 接口的「预执行操作 → 添加操作项 → 数据库」选择配置。发送的 HTTP 请求只到本机合成服务。工作台从「字典 → 数据库管理 → 配置连接」执行查询，核对实际返回的行。
 
 原版下拉框列出九种数据库。表中另列工作台的 SQLite。MySQL 8.4、ClickHouse 25.8、Redis 7 和 MongoDB 7 使用只发布在本机回环地址的独立容器。PostgreSQL 与 SQLite 的结果来自本轮交接前已有的隔离环境测试。[前次执行记录](APIPOST-UX-ACCEPTANCE.md)
 
@@ -14,7 +14,7 @@
 | PostgreSQL | 保存本机配置，HTTP 前置操作执行 SQL，PostgreSQL 服务日志记录该语句。 | 配置页对同一本机 PostgreSQL 查得合成行。 |
 | SQL Server Developer 16.0.4225.2 | 保存具名配置，从 HTTP 接口的数据库预执行操作查询。展开控制台，读回 `workbench-sqlserver-real-gate` 和 `9007199254740993.123456789012345678`。 | 在同一官方实例、同一只读账号下用验证过证书的 TLS 查询，读回同一行及精确小数。实库门禁测试通过，拒绝在 READ_WRITE 数据库提交业务查询。 |
 | Oracle AI Database Free 23.26.1.0.0 | 默认启动报 `DPI-1047`。给隔离进程提供官方 Instant Client 后，以 `FREEPDB1` 服务名保存配置，从 HTTP 接口的数据库预执行操作读回 `9007199254740993.123456789012345678`。 | 在同一官方实例上通过 TCPS 读取同一行，保持 NUMBER 精度。实库测试通过，并核对授权表、项目会话撤销与错误证书 DN。 |
-| 达梦 DM8 | 核对新建连接入口。本轮访问四个官方 Linux 安装介质链接均返回 HTTP 403，未取得可供两侧连接的实例。 | 服务端报告可用时显示只读预览，要求 TLS 和授权表。厂商开发版的工作台历史结果见[企业数据库验证条件](../ENTERPRISE-DATABASE-PREVIEW.md)。 |
+| 达梦 DM8 | Windows 原版通过普通回环连接查询到测试行。控制台显示的原始 DECIMAL 丢失精度，SQL 中使用 `TO_CHAR` 后读回完整值。启用双向 TLS 时表单报缺少 `sslPath`。 | Windows 浏览器和打包版均通过双向 TLS 从同一实例读取精确小数与二进制，随后核对项目授权和撤销。[Windows DM8 实测](#windows-达梦-dm8-实测) |
 | SQLite | 原版此次观察的九种驱动中没有 SQLite。 | Linux 桌面实际选择隔离 SQLite 文件，授予本项目会话权限，重启后重新授权并执行。 |
 
 工作台的「测试连接」发送固定只读探测。Redis 使用 PING，MongoDB 使用 ping，其他已接入普通远程驱动使用常量 SELECT。测试时可取消，成功回执不新增会话授权。会话授权另有显式确认，凭据只在应用进程中使用。原版可持久保存具名配置及按环境设置，工作台的会话授权在重启时清除。当前两侧的连接配置生命周期仍有差异。
@@ -27,7 +27,22 @@ SQL Server、Oracle、DM8 的专用驱动和本地协议测试与真实产品实
 
 Oracle 原版在 Linux 明确尝试 `/usr/local/lib/libclntsh.so`。只设置 `LD_LIBRARY_PATH` 后仍得到相同错误。将校验过摘要的 Instant Client Basic Light 23.26.4.0.0 通过 PRoot 映射到该隔离进程所需路径后，原版经 TCP 查询成功。工作台使用同一服务器的 TCPS 监听。SQL Server 的原版连接测试产生了双向网络流量，随后在预执行操作和控制台取得查询回执。本机证据在 `dist/apipost-db-followup-2026-12-02`。[Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/linux-x86-64-downloads.html)
 
-GoldenDB 的公共入口提供「试用申请」。本轮可用的是 MySQL 协议兼容线路。原厂实测还需要厂商试用介质或可直连的隔离实例。[GoldenDB 官网](https://www.goldendb.com/)
+## Windows 达梦 DM8 实测
+
+2026-12-02 在 Windows 11 x64 运行工作台浏览器版、打包版 `LocalAPI.exe` 和 Apipost 单机版 2.0.1。DM8 服务与厂商 DISQL 在本机 WSL2 中运行，使用官方 Linux x86_64 开发镜像内的程序。824,758,272 字节的归档通过仓库固定的 SHA-256 校验。`V$VERSION` 返回 `DM Database Server 64 V8`，构建号为 `03134284336-20250117-257733-20132`。三个 Windows 客户端使用同一实例、同一只读账号和同一行数据。[达梦官方下载](https://eco.dameng.com/download/) · [镜像摘要与复验条件](../ENTERPRISE-DATABASE-PREVIEW.md)
+
+| 客户端与连接 | 实际结果 |
+| --- | --- |
+| 厂商 DISQL，双向 TLS | `WORKBENCH.READ_FIXTURE` 的 `ID` 为 1，`AMOUNT` 为 `12345678901234567890.125`，`RAWTOHEX(PAYLOAD)` 为 `0001FF`。 |
+| 工作台浏览器与 Windows 打包版，双向 TLS | 在数据库表单以逆序命名参数查询，两个界面均返回完整的小数字符串和 Base64 `AAH/`（字节 `00 01 FF`）。缺少客户端证书时查询失败。具名项目连接授权后可见，撤销后列表为空。Windows 实库回归另验证了错误 CA、不受信任的客户端证书、项目与 MCP 的授权隔离及各自撤权后拒绝读取。 |
+| Apipost 2.0.1，双向 TLS | 达梦表单有「常规」与「SSH」页签，未提供证书目录字段。点击「测试连接」到达同一服务后，驱动返回 `[20012] 初始化SSL环境失败` 和 `sslPath can not be empty`。厂商驱动将 `sslPath` 定义为客户端证书、私钥及 CA 所在目录。[达梦 Node.js 驱动手册](https://eco.dameng.com/document/dm/zh-cn/pm/nodejs-rogramming-guide.html) |
+| Apipost 2.0.1，普通回环 TCP | 在隔离实例临时关闭强制 TLS，连接测试返回 `success`。启用预执行操作的「控制台打印结果」后，展开结果数组，原始 `AMOUNT` 显示为 `12345678901234570000`。同一行的 `TO_CHAR(AMOUNT)` 返回 `12345678901234567890.125`，`RAWTOHEX(PAYLOAD)` 返回 `0001FF`。控制台还返回了只写入数据库的本轮随机标记。 |
+
+原版查询后恢复了 `ENABLE_ENCRYPT=1`，以 TLS 1.2 为最低版本，重新通过 Windows 实库回归和两种工作台界面测试。实库回归 1 项通过，数据库驱动与授权相关回归另有 86 项通过，均为零跳过。本机证据包为 `test-results/enterprise-vendor-mx65ip2a/windows-vendor-database-evidence.zip`，其中 `dm8-version-and-native-query.txt` 为厂商输出，`apipost-dm8-result.png` 为原版展开的查询行，`dm8-windows-final.tap` 为恢复双向 TLS 后的回执。
+
+## 原厂 GoldenDB 试用入口
+
+2026-12-02 从 Windows 浏览器打开集中式 GoldenDB 在线体验，在「连接与用户」点击「开始体验」后进入手机号验证码登录页。公开页面未提供可供 Windows 客户端直连的测试地址或账号。分布式 GoldenDB 另有云上实验室试用申请，需由厂商审核开通。当前缺少已获准使用的原厂介质或可直连的测试实例，双侧原厂 SQL 查询仍待验收。此前的 MySQL 8.4 结果仅覆盖兼容协议。入口截图为 `goldendb-experience-login.png` 和 `goldendb-trial-application.png`，保存在同一证据目录。[集中式在线体验](https://www.goldendb.com/#/onlineExperience) · [分布式试用申请](https://www.goldendb.com/#/ProbationaryApplication/top)
 
 ## SSH 隧道补验
 

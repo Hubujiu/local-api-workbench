@@ -26,7 +26,7 @@
 | Socket.IO 发送正文 | 两侧用回环服务核对 JSON 对象、数组、字符串、数字、布尔值和 null。有效 JSON 按解析后的类型发送，无效 JSON 和 Text 保留原文。空白正文禁用发送。Binary 的 Base64 和十六进制分别随具名消息保存，切换编码保留编辑器原文，两种样本实际发出相同的四个字节。 |
 | Socket.IO 回迁 | Apipost 2.0.1 手动导入自己导出的文件也会跳过 Socket.IO。工作台的导出预览提示该差异。目录接口列表勾选一条 Socket.IO 后，选择「Apipost 剪贴板」，可通过原版目标目录的「粘贴接口/文本」回迁。Linux 打包版已复验取消、原剪贴板、焦点和目标目录范围。 |
 | gRPC 与 GraphQL | 原版单文件 gRPC 的命名请求和 GraphQL 的命名查询、变量，经系统剪贴板保存并在回环服务验证。工作台可加载含子目录的 Proto 依赖，复制时可将同包、同语法的本地依赖合并。原版粘贴后打开方法、调用并读回请求。 |
-| 数据库实库与 SSH | Oracle Free 与 SQL Server Developer 在 Linux 两侧实际查询了同一厂商实例并读回精确小数。工作台接通 PostgreSQL、MySQL、GoldenDB 和 Redis 的 SSH 表单。GoldenDB 兼容线路完成密码和私钥认证，错指纹在转发前被拒绝。原版 MySQL 与 GoldenDB 在 SSH 接收端均送出空密码。原版 GoldenDB 选择私钥后也未发起公钥认证。[数据库专项](docs/visual/APIPOST-DATABASE-ACCEPTANCE.md) |
+| 数据库实库与 SSH | Oracle Free 与 SQL Server Developer 在 Linux 两侧实际查询了同一厂商实例并读回精确小数。Windows 两侧已查询原厂 DM8。工作台经双向 TLS 保留精度，原版走普通回环连接时用 `TO_CHAR` 读回完整小数。工作台接通 PostgreSQL、MySQL、GoldenDB 和 Redis 的 SSH 表单。GoldenDB 兼容线路完成密码和私钥认证，错指纹在转发前被拒绝。原版 MySQL 与 GoldenDB 在 SSH 接收端均送出空密码。原版 GoldenDB 选择私钥后也未发起公钥认证。[数据库专项](docs/visual/APIPOST-DATABASE-ACCEPTANCE.md) |
 | gRPC Metadata | 两侧复验了勾选、关闭时的三种选择和保存重开。原版拖动 `-bin` 行后，剪贴板保留顺序、名称、说明、勾选、Base64 及模板原文。原版在两个所选环境各调用一次，接收端均未收到自定义 Metadata。工作台的剪贴板迁移保留行结构，调用时填写临时值，`-bin` 行以 Base64 输入并发出字节。 |
 | gRPC 流 | 两侧服务端流均收到连续消息。第一条消息后取消时，两侧界面均保留已收消息。工作台的回环服务收到取消，原版这次调用在服务端继续到正常结束。工作台的客户端流、双向流及半关闭通过浏览器实测；原版点击这两种调用均显示「暂不支持」。 |
 | 同名目录文件 | 工作台选区导出后，原版作为新项目导入并读回独立 ID、说明与子接口。原版实际导出的文件也已在工作台预览、取消及导入。只选择第二条接口时，保存结果只包含它的目录、说明和上级目录。 |
@@ -43,7 +43,7 @@
 
 Windows 11 x64 已完成候选 MSI、0.1.0 升级与通知区域实测。Socket.IO 示例在会话刷新后仍可应用到当前编辑器，gRPC 的结果与取消提示已补英语。Windows 正式签名发行和 macOS 安装、托盘仍待验收。[Windows 实测记录](docs/visual/APIPOST-WINDOWS-ACCEPTANCE.md)
 
-原版和工作台的 Socket.IO 模型选择器均禁选本次以 `allOf` 为根节点的模型。原版可空、必填覆盖的保存条件和「发送数据 JSON 化」的转换条件仍需核对。原厂 GoldenDB 与达梦 DM8 需要可访问的隔离实例。其他页面仍有少数英语动态诊断待补。[剩余范围](docs/visual/APIPOST-UX-ACCEPTANCE.md#仍需的证据与兼容差异)
+原版和工作台的 Socket.IO 模型选择器均禁选本次以 `allOf` 为根节点的模型。原版可空、必填覆盖的保存条件和「发送数据 JSON 化」的转换条件仍需核对。原厂 GoldenDB 等待获准直连的隔离实例或试用介质。Windows 原版 Apipost 的达梦表单连接双向 TLS 实例时报缺少证书目录。其他页面仍有少数英语动态诊断待补。[剩余范围](docs/visual/APIPOST-UX-ACCEPTANCE.md#仍需的证据与兼容差异)
 
 gRPC 原版预览页显示「开发中」。设计页测试并保存后，方法的剪贴板仍只有空白的成功和失败响应示例，编辑入口待确认。原版直接载入本机多文件依赖时报「云端参数错误」。同包本地依赖可经工作台合并为单文件，再从剪贴板回迁。跨包、文件级选项及内置依赖可保存在工作台项目，独立 Apipost 导出仍待接入。原版保留剪贴板中的 `uint64` 精确文本，实际调用 `9223372036854775807` 时接收端读到 `9223372036854775808`。[gRPC 编辑器](public/grpc-unary-workbench.js) · [Proto 转换](src/apipost-grpc-source.mjs)
 
