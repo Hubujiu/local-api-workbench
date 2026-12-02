@@ -1,6 +1,6 @@
 // Read-only receipt selection. Never adopt project configuration, revisions,
 // fingerprints or write/reconciliation authority from this response.
-export function createPlanHistoryRefresh() {
+export function createPlanHistoryRefresh(clone = structuredClone) {
   let sequence = 0;
   return async function refresh({ owner, read, isCurrent }) {
     const request = ++sequence;
@@ -22,6 +22,6 @@ export function createPlanHistoryRefresh() {
         throw Error("执行记录响应格式无效，原记录已保留");
       ids.add(run.id);
     }
-    return structuredClone(latest.runs);
+    return clone(latest.runs);
   };
 }

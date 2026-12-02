@@ -312,7 +312,10 @@ const authChoices: Record<string, [string, string, string[]][]> = {
   ],
   apiKey: [["in", "API Key 位置", ["header", "query"]]],
 };
-function AuthScope(p: { value: RecordData; change: (v: RecordData) => void }) {
+export function AuthScope(p: {
+  value: RecordData;
+  change: (v: RecordData) => void;
+}) {
   const id = () => String(p.value.type || "none");
   const set = (key: string, value: any) =>
     p.change({ ...p.value, [key]: value });

@@ -26,6 +26,9 @@ import {
   row,
   textScale,
 } from "./controls";
+import { createPlanState, copyPlanData, type NativePlans } from "./plan-state";
+import { Plans } from "./Plans";
+import { ProjectDialog } from "./ProjectDialog";
 import { ShareEditor } from "./ShareEditor";
 import { Appearance } from "./Appearance";
 import { RequestEditor } from "./RequestEditor";
@@ -128,6 +131,19 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     p.session || globalThis.process?.env?.LOCAL_API_NATIVE_SESSION || "",
     p.desktop,
   );
+  const planWorkspaces = new Map<string, NativePlans>();
+  const planSeed = signal<RecordData | null>(null),
+    seedName = signal("业务流程验证");
+  function plans() {
+    const owner = w.project()!.id;
+    let state = planWorkspaces.get(owner);
+    if (!state) {
+      state = createPlanState(w, owner);
+      planWorkspaces.set(owner, state);
+    }
+    return state;
+  }
+  const planState = () => planWorkspaces.get(w.project()?.id);
   const width = () => windowSize().width,
     expanded = signal(false),
     split = signal(false),
@@ -472,7 +488,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       cleanup(
         keymap.bind(
           {
-            "mod+s": () => (activeWire() ? wireActions?.save() : w.act(w.save)),
+            "mod+s": () =>
+              w.pane() === "plans" && plans().current()
+                ? plans().act(() => plans().save())
+                : activeWire()
+                  ? wireActions?.save()
+                  : w.act(w.save),
           },
           { when: "always", scope: "app", overFocused: true },
         ),
@@ -510,6 +531,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     wires().filter((t) => t.project === w.project()?.id);
   const unsaved = () =>
     w.dirty() ||
+    !!planState()?.changed() ||
     Boolean(Object.keys(w.graphqlDrafts()).length) ||
     projectWires().some((t) => t.dirty());
   async function saveAll() {
@@ -517,6 +539,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     await w.save();
     for (const t of projectWires())
       if (t.dirty() && id === w.project()?.id) await saveWire(w, t);
+    const state = planState();
+    if (state)
+      for (const [key, d] of Object.entries(state.drafts()))
+        if (d.base || d.data.name || d.data.description || d.data.steps.length)
+          await state.save(key);
     if (id !== w.project()?.id || unsaved()) throw Error("仍有未保存的修改");
   }
   async function closeTabs(
@@ -698,6 +725,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     protocol.set("");
   }
   async function allowLeave() {
+    if (planState()?.activeRun() || planState()?.pending())
+      throw Error("请先结束计划操作");
     if (w.lifecycle()) throw Error("请等待当前项目操作完成");
     if (unsaved()) {
       const decision = await AlertDialog.show({
@@ -722,6 +751,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           )
         )
           throw Error("请先断开正在使用的协议连接");
+        planState()?.discard();
         wires.set(wires().filter((t) => !drafts.includes(t)));
       }
     }
@@ -819,7 +849,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         "tab-actions": "标签操作",
         env: "环境管理",
         status: "本地 MCP",
-        plan: "执行计划",
         curl: "从 cURL 导入接口",
         paste: "粘贴接口 / 文本",
         file: "其他文件导入",
@@ -949,16 +978,18 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             gap: 5,
           }}
         >
-          <If when={width() >= 1000}>
-            {() => (
-              <Button
-                label={caption("AI执行计划")}
-                icon="plan-play"
-                size={12}
-                onPress={() => show("plan")}
-              />
-            )}
-          </If>
+          <Button
+            id="top-plans"
+            title={caption("AI执行计划")}
+            label={width() >= 1000 ? caption("AI执行计划") : undefined}
+            icon="plan-play"
+            size={width() >= 1000 ? 12 : 15}
+            selected={w.pane() === "plans"}
+            style={
+              width() < 1000 ? { width: 28, paddingHorizontal: 0 } : undefined
+            }
+            onPress={() => enterPage("plans")}
+          />
           <If when={width() >= 860}>
             {() => (
               <Button
@@ -1067,7 +1098,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               when={
                 visibleSide() &&
                 !compact() &&
-                !["recent", "settings", "shares"].includes(w.pane())
+                !["recent", "settings", "shares", "plans"].includes(w.pane())
               }
             >
               {() => (
@@ -1449,7 +1480,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <View
                 style={{
                   ...row,
-                  display: ["recent", "settings", "shares"].includes(w.pane())
+                  display: ["recent", "settings", "shares", "plans"].includes(
+                    w.pane(),
+                  )
                     ? "none"
                     : "flex",
                   height: activeWire() ? 43 : 38,
@@ -1781,27 +1814,41 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <If
                     when={w.pane() === "settings"}
                     else={
-                      <Resources
-                        w={w}
-                        openProtocol={(kind, item) => {
-                          const owner = w.project()!;
-                          const pool =
-                            kind === "grpc"
-                              ? owner.settings?.grpcDefinitions
-                              : kind === "socketio"
-                                ? owner.settings?.socketioDefinitions
-                                : owner.protocols;
-                          const saved = pool?.find(
-                            (entry: RecordData) =>
-                              entry.id === item.id && !entry.deletedAt,
-                          );
-                          if (saved && protocolNames[kind])
-                            openProtocol(protocolNames[kind], saved);
-                        }}
-                        protocolBusy={() =>
-                          projectWires().some((t) => t.pending())
+                      <If
+                        when={w.pane() === "plans"}
+                        else={
+                          <Resources
+                            w={w}
+                            openProtocol={(kind, item) => {
+                              const owner = w.project()!;
+                              const pool =
+                                kind === "grpc"
+                                  ? owner.settings?.grpcDefinitions
+                                  : kind === "socketio"
+                                    ? owner.settings?.socketioDefinitions
+                                    : owner.protocols;
+                              const saved = pool?.find(
+                                (entry: RecordData) =>
+                                  entry.id === item.id && !entry.deletedAt,
+                              );
+                              if (saved && protocolNames[kind])
+                                openProtocol(protocolNames[kind], saved);
+                            }}
+                            protocolBusy={() =>
+                              projectWires().some((t) => t.pending())
+                            }
+                          />
                         }
-                      />
+                      >
+                        {() => (
+                          <Each
+                            of={w.project() ? [w.project()!.id] : []}
+                            key={(id) => id}
+                          >
+                            {() => <Plans w={w} s={plans()} />}
+                          </Each>
+                        )}
+                      </If>
                     }
                   >
                     {() => (
@@ -1930,7 +1977,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               {unsaved() ? "● 有未保存修改" : "✓ 已保存"}
             </Label>
             <View style={{ flex: 1 }} />
-            <If when={!["recent", "settings", "shares"].includes(w.pane())}>
+            <If
+              when={
+                !["recent", "settings", "shares", "plans"].includes(w.pane())
+              }
+            >
               {() => (
                 <Button
                   label={split() ? "上下布局" : "左右布局"}
@@ -2241,7 +2292,14 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 label={caption("创建执行计划")}
                                 onPress={() => {
                                   dismiss();
-                                  w.mode.set("接口用例");
+                                  const request = w.current();
+                                  if (request) {
+                                    seedName.set("业务流程验证");
+                                    planSeed.set({
+                                      project: w.project()!.id,
+                                      request: copyPlanData(request),
+                                    });
+                                  }
                                 }}
                               />
                             </View>
@@ -2423,15 +2481,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 />
                               )}
                             </Each>
-                          )}
-                        </If>
-                        <If when={popup() === "plan"}>
-                          {() => (
-                            <Label wrap>
-                              {(w.project()?.plans || [])
-                                .map((p: any) => p.name)
-                                .join("\n") || "暂无执行计划"}
-                            </Label>
                           )}
                         </If>
                         <If when={popup() === "curl" || popup() === "paste"}>
@@ -2636,6 +2685,35 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               </If>
             </View>
           </View>
+        )}
+      </If>
+      <If when={planSeed()?.project === w.project()?.id && !!planSeed()}>
+        {() => (
+          <ProjectDialog
+            title="新建执行计划"
+            close={() => planSeed.set(null)}
+            canSave={!!seedName().trim()}
+            save={async () => {
+              const seed = planSeed();
+              if (!seed || w.project()?.id !== seed.project)
+                throw Error("项目已变化");
+              const state = plans();
+              if (!seed.planId) {
+                state.create(seed.request);
+                seed.planId = state.selected();
+              }
+              state.select(seed.planId);
+              state.edit({ name: seedName().trim() });
+              await state.save();
+              enterPage("plans");
+            }}
+          >
+            <Label>计划名称</Label>
+            <Field label="计划名称" value={seedName()} change={seedName.set} />
+            <Label color={colors().muted} wrap>
+              保存当前接口快照，后续接口变更不会影响计划。
+            </Label>
+          </ProjectDialog>
         )}
       </If>
       <If

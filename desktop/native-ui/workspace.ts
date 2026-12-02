@@ -25,6 +25,7 @@ export type Pane =
   | "apis"
   | "directory"
   | "recent"
+  | "plans"
   | "shares"
   | "docs"
   | "dictionary"
@@ -708,6 +709,105 @@ export function createWorkspace(session: string, desktop?: any) {
       lifecycle.set(false);
     }
   }
+  function adoptPlanExecution(
+    before: RecordData,
+    after: RecordData,
+    runId: string,
+    recordId: string,
+  ) {
+    const live = project();
+    if (!live || running() !== runId || live.id !== before.id) return;
+    if (
+      after?.id !== before.id ||
+      typeof after._diskFingerprint !== "string" ||
+      live._diskFingerprint !== before._diskFingerprint ||
+      !Number.isSafeInteger(after.revision) ||
+      after.revision < before.revision ||
+      configVersion(after) < configVersion(before) ||
+      !Array.isArray(after.runs) ||
+      !after.runs.some((r: RecordData) => r.id === recordId)
+    )
+      throw Error("已保存的项目和执行记录不匹配");
+    const managed = new Set([
+      "revision",
+      "configRevision",
+      "_diskFingerprint",
+      "updatedAt",
+      "runs",
+      "history",
+    ]);
+    const next = { ...live };
+    for (const key of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after),
+    ])) {
+      const old = JSON.stringify(before[key]),
+        latest = JSON.stringify(after[key]);
+      if (old === latest) continue;
+      const local = JSON.stringify(live[key]);
+      if (!managed.has(key) && local !== old && local !== latest)
+        throw Error("项目字段「" + key + "」已有本地修改，请先核对草稿");
+      if (Object.hasOwn(after, key)) next[key] = after[key];
+      else delete next[key];
+    }
+    project.set(next);
+  }
+  async function savePlan(candidate: RecordData, before: RecordData | null) {
+    const owner = project(),
+      epoch = generation;
+    if (!owner || lifecycle() || running() || saving())
+      throw Error("请等待当前项目操作完成");
+    const path = projectPath(),
+      id = candidate.id;
+    lifecycle.set(true);
+    try {
+      const disk = await api(path);
+      if (
+        generation !== epoch ||
+        disk.id !== owner.id ||
+        configVersion(disk) !== configVersion(owner) ||
+        disk._diskFingerprint !== owner._diskFingerprint ||
+        JSON.stringify(
+          disk.plans.find((p: RecordData) => p.id === id) || null,
+        ) !== JSON.stringify(before)
+      ) {
+        throw Error("项目或计划已更新，请先核对已保存的计划");
+      }
+      const receipt = await api(path + "/plans", "POST", {
+        ...candidate,
+        projectConfigRevision: configVersion(disk),
+      });
+      const {
+        projectRevision,
+        projectConfigRevision,
+        projectFingerprint,
+        ...saved
+      } = receipt;
+      if (
+        generation !== epoch ||
+        saved.id !== id ||
+        !Array.isArray(saved.steps) ||
+        projectConfigRevision !== configVersion(disk) + 1 ||
+        !Number.isSafeInteger(projectRevision) ||
+        typeof projectFingerprint !== "string"
+      )
+        throw Error("计划保存回执不匹配，请刷新核对");
+      const live = project()!;
+      const plans = live.plans || [];
+      project.set({
+        ...live,
+        plans: plans.some((v: RecordData) => v.id === id)
+          ? plans.map((v: RecordData) => (v.id === id ? saved : v))
+          : [...plans, saved],
+        revision: projectRevision,
+        configRevision: projectConfigRevision,
+        _diskFingerprint: projectFingerprint,
+      });
+      return saved;
+    } finally {
+      lifecycle.set(false);
+    }
+  }
   async function saveMetadata(field: "name" | "description", value: string) {
     const next = field === "name" ? value.trim() : value;
     if (field === "name" && (!next || next.length > 100))
@@ -1212,6 +1312,8 @@ export function createWorkspace(session: string, desktop?: any) {
     openLocation,
     saveMetadata,
     commitProjectField,
+    savePlan,
+    adoptPlanExecution,
     archiveProject,
     localOrigin,
     recentActivityState,

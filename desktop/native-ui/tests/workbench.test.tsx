@@ -1477,3 +1477,105 @@ test("the selected protocol tab stays in view when the window narrows and the si
   await app.type("label:事件名 1", "sample-event");
   expect(app.value("label:事件名 1")).toBe("sample-event");
 });
+
+test("a lost native plan receipt survives restart, reading history and cancellation without replay", async () => {
+  const plan = {
+    id: "plan-private",
+    name: "一次执行",
+    environmentId: "dev",
+    statusPolicy: "strict200",
+    steps: [
+      {
+        id: "step-one",
+        name: "快照",
+        request: { ...request, body: "private-payload" },
+      },
+    ],
+  };
+  const endpoint = origin + "/api/projects/demo/run";
+  const net = {
+    ...server({
+      plans: [plan],
+      _diskFingerprint: "initial",
+      configRevision: 1,
+    }),
+    ["POST " + endpoint]: { status: 503, body: { error: "执行回执丢失" } },
+    ["POST " + origin + "/api/cancel"]: { body: { ok: true } },
+  };
+  async function show(storage = {}) {
+    const app = await open("./workbench-fixture.tsx", {
+      width: 1188,
+      height: 848,
+      platform: "linux",
+      network: net,
+      storage,
+      reducedMotion: true,
+    });
+    await app.waitFor("id:top-plans");
+    await app.press("id:top-plans");
+    await app.waitFor("label:选择计划 一次执行");
+    await app.press("label:选择计划 一次执行");
+    return app;
+  }
+  const first = await show();
+  await first.press("id:plan-run");
+  await first.waitFor("text:上一次执行的回执仍待核对");
+  const payload = JSON.parse(
+    first.requests().find((r) => r.url === endpoint)!.body!,
+  );
+  const store = first.storage(),
+    key = "native.plan.run.demo",
+    raw = store[key];
+  expect(JSON.parse(raw).id).toBe(payload.runId);
+  expect(raw.includes("private-payload")).toBe(false);
+  const next = await show(store);
+  await next.waitFor("label:核对执行记录");
+  expect(next.enabled("id:plan-run")).toBe(false);
+  await next.press("label:停止待核对的执行");
+  await next.waitFor("text:已请求停止");
+  expect(next.enabled("label:停止待核对的执行")).toBe(false);
+  const stops = next.requests().filter((r) => r.url.endsWith("/cancel"));
+  expect(stops.length).toBe(1);
+  expect(JSON.parse(stops[0].body!).id).toBe(payload.runId);
+  next.onDialog(() => "返回");
+  await next.press("label:核对执行记录");
+  await next.waitFor("text:暂无执行记录");
+  expect(next.storage()[key]).toBe(raw);
+  next.onDialog(() => "已核对");
+  await next.press("label:核对执行记录");
+  await next.waitUntil(() => !next.storage()[key]);
+  expect(next.requests().filter((r) => r.url === endpoint).length).toBe(0);
+});
+
+test("an execution whose evidence could not be saved keeps its receipt unconfirmed", async () => {
+  const plan = { id: "p", name: "存储验证", steps: [] };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server({ plans: [plan], _diskFingerprint: "a", configRevision: 1 }),
+      ["POST " + origin + "/api/projects/demo/run"]: {
+        body: {
+          id: "evidence-a",
+          planId: "p",
+          planName: plan.name,
+          results: [],
+          status: "passed",
+          recordSaved: false,
+          recordId: null,
+          persistenceError: "记录保存尚未确认",
+        },
+      },
+    },
+  });
+  await app.waitFor("id:top-plans");
+  await app.press("id:top-plans");
+  await app.press("label:选择计划 存储验证");
+  await app.press("id:plan-run");
+  await app.waitFor("text:记录保存尚未确认");
+  expect(JSON.parse(app.storage()["native.plan.run.demo"]).plan).toBe("p");
+  await app.press("id:plan-tab-plans");
+  expect(app.enabled("id:plan-run")).toBe(false);
+  expect(app.requests().filter((r) => r.url.endsWith("/run")).length).toBe(1);
+});

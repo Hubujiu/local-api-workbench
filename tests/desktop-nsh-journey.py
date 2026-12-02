@@ -130,6 +130,63 @@ def run_journey(package, profile, evidence, crash):
         click(24, 138)
         until(lambda: ready(win), "the HTTP editor after sharing")
 
+    def plan_records():
+        project_id = next(projects.glob("*/apis/*.json")).parents[1].name
+        return session_api("/projects/" + project_id)
+
+    def plan_journey(win):
+        def click(x, y):
+            keys("mousemove", "--window", win, str(x), str(y), "click", "1")
+
+        def blue(x, y):
+            r, _, b = pixel(win, x, y)
+            return b > 160 and b - r > 105
+
+        click(982, 20)
+        until(lambda: blue(250, 220), "the native plan page")
+        capture(win, "plans-empty")
+        click(286, 218)
+        until(lambda: blue(1045, 615), "the plan form")
+        # New plans put the caret in their name after GTK maps the text controls.
+        time.sleep(0.15)
+        keys("type", "--clearmodifiers", "Native clipboard plan")
+        capture(win, "plan-editor")
+        click(560, 541)
+        time.sleep(0.2)
+        capture(win, "plan-picker-open")
+        until(lambda: min(pixel(win, 400, 648)) > 250, "the native plan picker")
+        click(403, 649)
+        until(lambda: blue(400, 674), "the selected request snapshot")
+        capture(win, "plan-picker")
+        click(1090, 542)
+        until(lambda: min(pixel(win, 400, 648)) < 250, "the closed plan picker")
+        keys("key", "--clearmodifiers", "ctrl+s")
+        plan = until(lambda: next((p for p in plan_records()["plans"] if p["name"] == "Native clipboard plan"), None),
+                     "the named plan to be saved from the focused native input")
+        assert len(plan["steps"]) == 1 and plan["steps"][0]["request"]["name"].startswith("示例")
+        until(lambda: blue(935, 213), "the saved plan run button")
+        capture(win, "plan-saved")
+        click(981, 220)
+        def results():
+            return [r for r in plan_records()["runs"] if r["planId"] == plan["id"]]
+        until(lambda: len(results()) == 1 and results()[0]["status"] == "passed", "a single successful plan record")
+        until(lambda: not blue(250, 220), "the native execution history")
+        capture(win, "plan-record")
+        click(280, 149)
+        assert len(results()) == 1
+        click(1158, 22)
+        until(lambda: max(pixel(win, 200, 65)) < 90, "the dark execution history")
+        capture(win, "plan-dark")
+        keys("windowsize", win, "420", "490")
+        time.sleep(0.25)
+        keys("key", "Tab")
+        capture(win, "plan-minimum-keyboard")
+        keys("windowsize", win, "1188", "848")
+        time.sleep(0.25)
+        click(1158, 22)
+        click(24, 138)
+        until(lambda: ready(win), "the request workspace after the plan")
+
     def saved_body():
         files = list(projects.glob("*/apis/*.json"))
         return len(files) == 1 and json.loads(files[0].read_text())["body"] == sample_body
@@ -166,6 +223,7 @@ def run_journey(package, profile, evidence, crash):
 
     with launch() as (proc, win):
         capture(win, "light")
+        plan_journey(win)
         if not crash:
             share_journey(win)
         keys("mousemove", "--window", win, "1157", "835", "click", "1")
@@ -246,6 +304,9 @@ def run_journey(package, profile, evidence, crash):
         until(lambda: response_count() == 2, "the reopened draft to receive HTTP 200")
         time.sleep(0.3)
         capture(win, "after-restart")
+        saved = plan_records()
+        plan = next(p for p in saved["plans"] if p["name"] == "Native clipboard plan")
+        assert len([r for r in saved["runs"] if r["planId"] == plan["id"]]) == 1
 
 
 if __name__ == "__main__":

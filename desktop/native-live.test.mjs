@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 import * as grpc from "@grpc/grpc-js";
 import { Server as SocketIOServer } from "socket.io";
 import { WebSocketServer } from "ws";
+import { normalizeRequest } from "../src/core.mjs";
 import { createApp } from "../src/server.mjs";
 import { normalizeGrpcDefinition } from "../src/grpc.mjs";
 import { nativeCLI } from "./native-sdk.mjs";
@@ -41,7 +42,14 @@ test(
       sse: [],
       graphql: [],
     };
+    const planHits = [];
     const graphql = http.createServer(async (req, res) => {
+      if (req.url === "/native-plan-proof") {
+        planHits.push(req.headers["x-native-proof"]);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end('{"ok":true}');
+        return;
+      }
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const { query } = JSON.parse(Buffer.concat(chunks).toString());
@@ -243,6 +251,16 @@ test(
     };
     const seed = await service.store.create("协议工作台");
     seed.environments[0].variables.greeting = "本地环境";
+    seed.requests.push(
+      normalizeRequest({
+        id: "plan-native-proof",
+        name: "计划回显",
+        method: "GET",
+        folder: "计划样例",
+        url: "http://127.0.0.1:" + graphqlPort + "/native-plan-proof",
+        headers: [{ key: "X-Native-Proof", value: "example-only" }],
+      }),
+    );
     seed.settings.grpcDefinitions = streamMethods.map(([method]) =>
       normalizeGrpcDefinition({
         name: "本地 " + method,
@@ -275,12 +293,13 @@ test(
     const scenario = [
       'import {open,test} from "nsh/test";',
       'import {exerciseLocalTransports} from "../../tests/live-transports";',
+      'import {exercisePlans} from "../../tests/live-plans";',
       'import {exerciseDocumentShares} from "../../tests/live-shares";',
       'import {exerciseProjectSettings} from "../../tests/live-project-settings";',
       'const launch=()=>open("./App.tsx",{width:1188,height:848,platform:"linux",network:"live"});',
       'test("local peers and project settings",async()=>{await exerciseLocalTransports(await launch(),' +
         JSON.stringify(peers) +
-        " );await exerciseProjectSettings(await launch());await exerciseDocumentShares(await launch());});",
+        " );await exerciseProjectSettings(await launch());await exerciseDocumentShares(await launch());await exercisePlans(await launch());});",
     ].join("\n");
     await writeFile(path.join(fixture, "protocols.test.tsx"), scenario);
     try {
@@ -293,6 +312,7 @@ test(
     } catch (error) {
       assert.fail((error.stdout || "") + "\n" + (error.stderr || ""));
     }
+    assert.deepEqual(planHits, ["example-only"]);
     assert.deepEqual(hits.websocket, ["native-ws"]);
     assert.equal(Buffer.concat(hits.tcp).toString(), "native-tcp");
     assert.deepEqual(hits.socketio, ["native-io", "native-ack"]);
@@ -351,6 +371,30 @@ test(
       "http:" + project.requests.find((r) => r.name === "Native A").id,
     ]);
     assert(!JSON.stringify(project).includes("local-demo-passphrase"));
+    const savedPlan = project.plans.find(
+      (plan) => plan.name === "本机顺序验证",
+    );
+    assert.equal(savedPlan.steps.length, 1);
+    assert.equal(savedPlan.steps[0].request.name, "计划回显");
+    assert.equal(savedPlan.steps[0].request.beforeScript, "");
+    assert.equal(savedPlan.steps[0].request.timeout, 14000);
+    assert.deepEqual(
+      savedPlan.steps[0].request.assertions.map(({ target, op, value }) => ({
+        target,
+        op,
+        value,
+      })),
+      [{ target: "status", op: "eq", value: 200 }],
+    );
+    const original = project.requests.find((r) => r.id === "plan-native-proof");
+    assert.equal(original.assertions.length, 0);
+    assert.notEqual(original.timeout, 14000);
+    assert.equal(
+      project.runs.filter(
+        (r) => r.planId === savedPlan.id && r.status === "passed",
+      ).length,
+      1,
+    );
     const address = service.url + "/docs/share/" + project.id + "/" + share.id;
     const challenge = await fetch(address);
     assert.match(await challenge.text(), /share-challenge/);

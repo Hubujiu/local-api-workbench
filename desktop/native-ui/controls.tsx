@@ -139,6 +139,7 @@ export function Button(p: {
   primary?: boolean;
   selected?: boolean;
   role?: "button" | "tab";
+  expanded?: boolean;
   outline?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -177,7 +178,11 @@ export function Button(p: {
       }
       role={p.role || "button"}
       accessibilityState={
-        p.role === "tab" ? { selected: !!p.selected } : undefined
+        p.role === "tab"
+          ? { selected: !!p.selected }
+          : p.expanded === undefined
+            ? undefined
+            : { expanded: p.expanded }
       }
       focusable={!p.disabled}
       disabled={p.disabled}
