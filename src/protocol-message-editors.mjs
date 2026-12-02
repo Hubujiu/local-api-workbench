@@ -1,4 +1,5 @@
 import { validateSocketIOEvent } from "./socketio-event-name.mjs";
+import { grpcMetadataName } from "./grpc-metadata-requirements.mjs";
 import { validateSocketIOExampleSchema } from "../public/socketio-example-schema.js";
 
 const plain = (value) =>
@@ -15,7 +16,7 @@ export function validateExtendedProtocolEditor(kind, editor) {
   };
   const validateMessages = (messages, formats) => {
     const keys = formats
-      ? ["name", "body", "format", "response"]
+      ? ["name", "body", "format", "requestSchema", "response"]
       : ["name", "body"];
     if (!Array.isArray(messages) || messages.length > 100) fail();
     for (const message of messages) {
@@ -30,6 +31,8 @@ export function validateExtendedProtocolEditor(kind, editor) {
             !["Text", "JSON", "Binary"].includes(message.response.format)))
       )
         fail();
+      if (message.requestSchema !== undefined)
+        validateSocketIOExampleSchema(message.requestSchema);
       if (message.response?.schema !== undefined)
         validateSocketIOExampleSchema(message.response.schema);
     }
@@ -44,7 +47,7 @@ export function validateExtendedProtocolEditor(kind, editor) {
     const methods = new Set();
     for (const group of editor.grpcMessages) {
       if (
-        !fields(group, ["service", "method", "messages"]) ||
+        !fields(group, ["service", "method", "messages", "metadataRows"]) ||
         !text(group.service, 256) ||
         !text(group.method, 256) ||
         !group.service ||
@@ -55,6 +58,22 @@ export function validateExtendedProtocolEditor(kind, editor) {
       if (methods.has(key)) fail();
       methods.add(key);
       validateMessages(group.messages);
+      if (group.metadataRows !== undefined) {
+        if (
+          !Array.isArray(group.metadataRows) ||
+          group.metadataRows.length > 100
+        )
+          fail();
+        for (const row of group.metadataRows) {
+          if (
+            !fields(row, ["key", "description", "enabled"]) ||
+            !text(row.description, 8192) ||
+            typeof row.enabled !== "boolean"
+          )
+            fail();
+          grpcMetadataName(row.key);
+        }
+      }
     }
   } else if (kind === "socketio") {
     if (
@@ -70,7 +89,13 @@ export function validateExtendedProtocolEditor(kind, editor) {
     )
       fail();
     if (editor.event) validateSocketIOEvent(editor.event);
-    validateMessages(editor.messages, ["Text", "JSON", "参数数组"]);
+    validateMessages(editor.messages, [
+      "Text",
+      "JSON",
+      "Base64",
+      "Hexadecimal",
+      "参数数组",
+    ]);
     if (editor.listenerRows !== undefined) {
       if (
         !Array.isArray(editor.listenerRows) ||

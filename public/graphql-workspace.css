@@ -182,6 +182,36 @@
   color: var(--muted);
   white-space: nowrap;
 }
+.graphql-schema-fields ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
+}
+.graphql-schema-fields li:has(> ul),
+.graphql-schema-fields li:has(> details) {
+  display: block;
+}
+.graphql-schema-fields summary {
+  cursor: pointer;
+}
+.graphql-schema-fields summary small {
+  margin-inline-start: 0.45rem;
+}
+.graphql-schema-fields input[type="checkbox"] {
+  margin-inline: 0.3rem 0.45rem;
+}
+.graphql-field-arguments {
+  margin-inline-start: 0.4rem;
+  padding: 0.1rem 0.35rem;
+}
+.graphql-argument-fields {
+  display: grid;
+  gap: 0.55rem;
+}
+.graphql-example-modal [hidden] {
+  display: none;
+}
 .graphql-schema-filter {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

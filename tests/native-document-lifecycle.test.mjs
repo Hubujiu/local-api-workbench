@@ -192,7 +192,12 @@ test("bounded legacy/modern documents preserve source/body and reject semantic l
     parent_id: "a",
     request: {},
   });
-  assert.throws(() => importIntoProject(project(), sameName), /同一路径/);
+  sameName.apis.find((node) => node.target_id === "doc").parent_id = "same";
+  const separate = project();
+  importIntoProject(separate, sameName);
+  assert.equal(separate.settings.folderDisplayNames["A/Child (2)"], "Child");
+  assert.equal(separate.requests[0].folder, "A/Child");
+  assert.equal(separate.documents[0].folder, "A/Child (2)");
   const modern = modernApipostFixture();
   modern.apis.push({
     target_id: "md",

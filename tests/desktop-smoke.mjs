@@ -401,6 +401,7 @@ try {
   assert.equal(ntlmResult.status, 200, JSON.stringify(ntlmResult));
   assert.equal(JSON.parse(ntlmResult.body).ntlm, true);
   assert.equal(ntlmFixture.stats.sockets.size, 1);
+  await window.locator("#send:not([disabled])").waitFor();
   phase = "jwt";
   console.log("DESKTOP_PHASE", phase);
   const beforeJWTRequest = await window

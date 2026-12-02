@@ -42,7 +42,7 @@ export function sendSettingsMarkup() {
     <div class="workbench-setting-row"><label for="new-http-redirect">请求自动重定向（同源）</label><input type="checkbox" role="switch" class="setting-toggle" id="new-http-redirect"></div>
     <div class="workbench-setting-row"><label for="new-http-max-hops">最大自动重定向次数</label><input type="number" id="new-http-max-hops" min="1" max="5" step="1" inputmode="numeric"></div>
     <div class="workbench-setting-row"><label for="mock-variable-recognition">自动识别请求参数的 Mock 变量</label><input class="setting-toggle" type="checkbox" id="mock-variable-recognition" role="switch" checked></div>
-    <div class="workbench-setting-row"><div><label for="send-jsonify">发送数据 JSON 化</label><p id="send-jsonify-help">可保存偏好，发送转换待验证。</p></div><input class="setting-toggle" type="checkbox" id="send-jsonify" role="switch" aria-describedby="send-jsonify-help"></div>
+    <div class="workbench-setting-row"><div><label for="send-jsonify">发送数据 JSON 化</label><p id="send-jsonify-help">转换规则待验证。JSON 模式校验语法，Raw 模式发送原文。</p></div><input class="setting-toggle" type="checkbox" id="send-jsonify" role="switch" aria-describedby="send-jsonify-help"></div>
   </div>`;
 }
 

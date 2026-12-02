@@ -1,4 +1,7 @@
-import { normalizeRequiredMetadata } from "./grpc-metadata-requirements.mjs";
+import {
+  grpcMetadataName,
+  normalizeRequiredMetadata,
+} from "./grpc-metadata-requirements.mjs";
 const object = (x) => x && typeof x === "object" && !Array.isArray(x);
 export function redactNativeGrpcMetadata(source) {
   let count = 0;
@@ -16,10 +19,11 @@ export function redactNativeGrpcMetadata(source) {
           }
   return count;
 }
-export function nativeGrpcMetadata(rows = []) {
+export function readNativeGrpcMetadata(rows = [], { clipboard = false } = {}) {
   if (!Array.isArray(rows) || rows.length > 100)
     throw Error("原版gRPC metadata行无效或超限");
   const required = [];
+  const metadataRows = [];
   for (const row of rows) {
     if (
       !object(row) ||
@@ -63,12 +67,38 @@ export function nativeGrpcMetadata(rows = []) {
     )
       throw Error("原版gRPC metadata启用标志无效");
     const key = (row.key ?? "").trim();
-    if ((row.is_checked ?? 1) <= 0 || !key) continue;
-    if (key.includes("{{") || (row.value ?? "").includes("{{"))
-      throw Error("原版gRPC metadata模板尚未支持");
-    if (key.toLowerCase().endsWith("-bin"))
-      throw Error("原版二进制metadata语义尚未验证；请使用独立运行时配置");
-    required.push(key);
+    if (!key) continue;
+    const enabled = (row.is_checked ?? 1) > 0;
+    if (enabled) {
+      if (
+        key.includes("{{") ||
+        (!clipboard && (row.value ?? "").includes("{{"))
+      )
+        throw Error("原版gRPC metadata模板尚未支持");
+      if (!clipboard && key.toLowerCase().endsWith("-bin"))
+        throw Error("原版二进制metadata语义尚未验证；请使用独立运行时配置");
+      required.push(clipboard ? grpcMetadataName(key) : key);
+    }
+    if (clipboard) {
+      grpcMetadataName(key);
+      const description = row.description ?? "";
+      if (
+        typeof description !== "string" ||
+        !description.isWellFormed() ||
+        description.length > 8192
+      )
+        throw Error("原版gRPC metadata说明无效");
+      metadataRows.push({ key, description, enabled });
+    }
   }
-  return required.length ? normalizeRequiredMetadata(required) : undefined;
+  return {
+    requiredMetadata: required.length
+      ? normalizeRequiredMetadata(clipboard ? [...new Set(required)] : required)
+      : undefined,
+    metadataRows,
+  };
+}
+
+export function nativeGrpcMetadata(rows) {
+  return readNativeGrpcMetadata(rows).requiredMetadata;
 }

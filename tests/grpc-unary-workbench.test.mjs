@@ -88,6 +88,21 @@ test("render exposes unary, proto, explicit reflection and credential warnings w
   assert.match(html, /grpc-run\" disabled/);
   assert.equal(h.calls.length, 0);
 });
+test("the request tab shows received frames and status after cancelling a stream", () => {
+  const h = harness();
+  ready(h);
+  h.state.result = {
+    ...receipt,
+    messages: [{ text: "frame before cancellation" }],
+    status: { code: 1, details: "cancelled in the request tab" },
+  };
+  const html = renderGrpcUnary(h.state, [definition], {
+    tab: { param: "settings", response: "result" },
+  });
+  const response = html.match(/id="grpc-result">([\s\S]*?)<\/pre>/)?.[1];
+  assert.match(response, /cancelled in the request tab/);
+  assert.match(response, /frame before cancellation/);
+});
 test("schema inspect and explicit example use source only and apply matching receipt", async () => {
   const h = harness();
   h.controller.edit("proto", definition.proto);

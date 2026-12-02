@@ -330,8 +330,13 @@ export function prepareDefinitionExportScope(source, input) {
   ordinary(components);
   const schemas = read(components, "schemas") ?? {};
   ordinary(schemas);
-  const folderDisplayNames = read(settings, "folderDisplayNames") ?? {};
-  ordinary(folderDisplayNames);
+  const folderPresentation = ["folderDisplayNames", "folderDescriptions"].map(
+    (key) => {
+      const map = read(settings, key) ?? {};
+      ordinary(map);
+      return [key, map];
+    },
+  );
   const nodes = new Map(),
     identities = new Map(),
     lists = new Map(),
@@ -363,9 +368,9 @@ export function prepareDefinitionExportScope(source, input) {
     for (let i = 1; i <= parts.length; i++) {
       const id = parts.slice(0, i).join("/");
       if (!folders.has(id)) {
-        const paths = read(folderDisplayNames, id) === undefined
-          ? []
-          : [["settings", "folderDisplayNames", id]];
+        const paths = folderPresentation
+          .filter(([, map]) => read(map, id) !== undefined)
+          .map(([key]) => ["settings", key, id]);
         folders.set(id, add("folder", id, paths));
       }
     }
@@ -460,6 +465,7 @@ export function prepareDefinitionExportScope(source, input) {
       !protocolSettings.has(key) &&
       key !== "apipostDirectoryArtifacts" &&
       key !== "folderDisplayNames" &&
+      key !== "folderDescriptions" &&
       !(individualProtocols && workstationMaps.includes(key))
     )
       globalPaths.push(["settings", key]);

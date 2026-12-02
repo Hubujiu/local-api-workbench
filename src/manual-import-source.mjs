@@ -5,6 +5,10 @@ import {
   referenceChildMode,
   referenceModeIsAllowed,
 } from "./openapi-reference-context.mjs";
+import {
+  socketIOCombinations,
+  socketIOReferenceModelId,
+} from "../public/socketio-example-schema.js";
 
 const fail = (reason) => {
   throw Error("手动导入来源无效: " + reason);
@@ -39,6 +43,7 @@ const protocolSettings = new Set([
   "grpcDefinitions",
   "apipostProtocolSources",
 ]);
+const folderPresentation = ["folderDisplayNames", "folderDescriptions"];
 function sortedCopy(value) {
   if (Array.isArray(value)) return value.map(sortedCopy);
   if (!object(value)) return value;
@@ -52,6 +57,38 @@ function ordinaryCopy(value) {
   manualImportDigest(value); // Reject proxies/accessors/cycles/non-JSON before touching values.
   return sortedCopy(value);
 }
+
+function socketIOEditorModelReferences(project, add) {
+  let count = 0;
+  const visit = (owner, value, path, depth = 0) => {
+    if (!object(value)) return;
+    if (++count > 100000 || depth > 24) fail("Socket.IO 模型引用图过大");
+    for (const [slot, entry] of Object.entries(value["x-schema-refs"] ?? {})) {
+      const id = socketIOReferenceModelId(entry);
+      if (id) add(owner, id, [...path, "x-schema-refs", slot, "$ref"]);
+    }
+    for (const [name, child] of Object.entries(value.properties ?? {}))
+      visit(owner, child, [...path, "properties", name], depth + 1);
+    visit(owner, value.items, [...path, "items"], depth + 1);
+    for (const kind of socketIOCombinations)
+      if (Array.isArray(value[kind]))
+        value[kind].forEach((child, index) =>
+          visit(owner, child, [...path, kind, index], depth + 1),
+        );
+  };
+  for (const definition of project.settings?.socketioDefinitions ?? []) {
+    const id = definition.id;
+    const path = ["settings", "wireTabEditors", id, "messages"];
+    const messages = at(project, path);
+    if (definition.deletedAt || !Array.isArray(messages)) continue;
+    messages.forEach((message, index) => {
+      const row = [...path, index];
+      visit(id, message.requestSchema, [...row, "requestSchema"]);
+      visit(id, message.response?.schema, [...row, "response", "schema"]);
+    });
+  }
+}
+
 // Storage-equivalent projection applies only after conversion. Optional object
 // properties may be undefined, but arrays, accessors, toJSON and exotic values
 // cannot disappear into JSON.stringify or execute during projection.
@@ -331,6 +368,17 @@ export function buildManualImportSourceGraph(input, context) {
     const split = value.lastIndexOf("/");
     if (split >= 0) depend(node, folders.get(value.slice(0, split)));
   }
+  for (const field of folderPresentation) {
+    const values = project.settings?.[field];
+    if (values === undefined) continue;
+    if (!object(values)) fail("目录展示配置须为对象");
+    for (const [path, value] of Object.entries(values)) {
+      const node = folders.get(path);
+      if (!node || typeof value !== "string")
+        fail("目录展示配置缺少有效的所属目录");
+      (node.presentation ??= {})[field] = value;
+    }
+  }
 
   const primary = (field, kind, stable = false) =>
     array([field]).map((value, index) => {
@@ -448,6 +496,7 @@ export function buildManualImportSourceGraph(input, context) {
     if (
       !protocolSettings.has(key) &&
       key !== "apipostDirectoryArtifacts" &&
+      !folderPresentation.includes(key) &&
       populated(project.settings[key])
     )
       globalPaths.push(["settings", key]);
@@ -496,6 +545,18 @@ export function buildManualImportSourceGraph(input, context) {
           path,
           referenceChildMode("components", path[1], at(project, path)),
         );
+    socketIOEditorModelReferences(project, (_, id, path) => {
+      const target = modelByName.get(id);
+      if (!target) return;
+      depend(globals, target);
+      globals.references.push({
+        path,
+        targetKey: target.key,
+        targetId: target.id,
+        identityKind: "model",
+        kind: "schema",
+      });
+    });
   }
   const protocolPaths = [];
   if (project.protocols?.length) protocolPaths.push(["protocols"]);
@@ -865,6 +926,9 @@ function requestSchemaPositions(value, path, emit) {
 export function collectManualImportModelReferences(project) {
   const roots = [],
     result = [];
+  socketIOEditorModelReferences(project, (ownerId, modelId, path) => {
+    result.push({ ownerKind: "socketio", ownerId, modelId, path });
+  });
   const add = (ownerKind, ownerId, path, mode = "schema") => {
     if (at(project, path) !== undefined)
       roots.push({ ownerKind, ownerId, path, mode });

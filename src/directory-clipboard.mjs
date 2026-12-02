@@ -21,6 +21,7 @@ import {
   prepareGraphQLEdit,
 } from "../public/graphql-editor.js";
 import { GRAPHQL_NAMED_QUERY_LIMIT } from "../public/graphql-named-queries.js";
+import { readCachedGraphQLSchema } from "../public/graphql-schema-directory.js";
 import {
   interfaceDefaultStatus,
   interfaceStatuses,
@@ -62,13 +63,20 @@ function nativeClipboardGraphQL(request) {
     Object.keys(payload).some(
       (key) => !["query_schema", "query_list"].includes(key),
     ) ||
-    (payload.query_schema !== undefined &&
-      !isDeepStrictEqual(payload.query_schema, {})) ||
     !Array.isArray(payload.query_list) ||
     !payload.query_list.length ||
     payload.query_list.length > GRAPHQL_NAMED_QUERY_LIMIT
   )
     throw Error("原版剪贴板的 GraphQL 查询列表或 Schema 超出粘贴范围");
+  const cache = payload.query_schema;
+  const hasCache = cache !== undefined && !isDeepStrictEqual(cache, {});
+  if (hasCache) {
+    try {
+      readCachedGraphQLSchema(cache);
+    } catch {
+      throw Error("原版剪贴板的 GraphQL 查询列表或 Schema 超出粘贴范围");
+    }
+  }
   const emptyResponse = {
     mode: "json",
     raw: "",
@@ -84,11 +92,37 @@ function nativeClipboardGraphQL(request) {
           !["param_id", "name", "query", "variables", "response"].includes(key),
       ) ||
       typeof entry.query !== "string" ||
-      typeof entry.variables !== "string" ||
-      (entry.response !== undefined &&
-        !isDeepStrictEqual(entry.response, emptyResponse))
+      typeof entry.variables !== "string"
     )
       throw Error("原版剪贴板的 GraphQL 查询或响应示例超出粘贴范围");
+    let response;
+    if (
+      entry.response !== undefined &&
+      !isDeepStrictEqual(entry.response, emptyResponse)
+    ) {
+      const source = entry.response;
+      if (
+        !object(source) ||
+        Object.keys(source).some(
+          (key) =>
+            !["mode", "raw", "raw_parameter", "raw_schema"].includes(key),
+        ) ||
+        !["text", "json"].includes(source.mode) ||
+        typeof source.raw !== "string" ||
+        (source.raw_parameter !== undefined &&
+          !isDeepStrictEqual(source.raw_parameter, []))
+      )
+        throw Error("原版剪贴板的 GraphQL 响应示例超出粘贴范围");
+      const schema = source.raw_schema;
+      response = {
+        format: source.mode === "json" ? "JSON" : "Text",
+        body: source.raw,
+        ...(schema !== undefined &&
+        !isDeepStrictEqual(schema, emptyResponse.raw_schema)
+          ? { schema }
+          : {}),
+      };
+    }
     return {
       id: entry.param_id,
       name: entry.name,
@@ -96,16 +130,18 @@ function nativeClipboardGraphQL(request) {
         query: entry.query,
         ...(entry.variables.trim() ? { variablesSource: entry.variables } : {}),
       }),
+      ...(response ? { response } : {}),
     };
   });
-  const [{ id, name, body }, ...inactive] = entries;
+  const [{ body, ...active }, ...inactive] = entries;
   return {
     ...editor,
     body,
+    ...(hasCache ? { graphqlSchemaCache: cache } : {}),
     graphqlNamedQueries: {
       version: 1,
-      activeId: id,
-      items: [{ id, name }, ...inactive],
+      activeId: active.id,
+      items: [active, ...inactive],
     },
   };
 }
@@ -230,6 +266,9 @@ function fromApipost(nodes, project) {
         (!Array.isArray(children) || children.length)
       )
         throw Error("剪贴板含嵌套协议资源，请使用完整项目导入");
+      if (protocol.target_type === "grpc")
+        for (const flag of ["is_force", "is_deleted", "is_conflicted"])
+          if (protocol[flag] === -1) delete protocol[flag];
       return { ...protocol, parent_id: parentId, project_id: "clipboard" };
     }
     return { ...node, parent_id: parentId };

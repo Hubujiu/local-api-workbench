@@ -152,16 +152,25 @@ export function buildManualImportPlan(
     if (!selected.has(key)) fail("MANUAL_IMPORT_SELECTION_INVALID");
 
   const items = new Map(
-    nodes.map((node) => [
-      node.key,
-      {
-        key: node.key,
-        kind: node.kind,
-        action: "skip",
-        reason: "not_selected",
-        dependencies: [...node.dependencies],
-      },
-    ]),
+    nodes.map((node) => {
+      const name =
+        node.kind === "folder"
+          ? (node.presentation?.folderDisplayNames ?? node.id.split("/").at(-1))
+          : node.value?.name;
+      return [
+        node.key,
+        {
+          key: node.key,
+          kind: node.kind,
+          action: "skip",
+          reason: "not_selected",
+          dependencies: [...node.dependencies],
+          ...(input.format === "apipost" && typeof name === "string"
+            ? { sourceName: name }
+            : {}),
+        },
+      ];
+    }),
   );
   const blockers = [],
     warnings = [];
@@ -689,6 +698,13 @@ export function buildManualImportPlan(
         next.folders ??= [];
         if (!next.folders.includes(item.targetFolder))
           next.folders.push(item.targetFolder);
+        for (const [key, value] of Object.entries(node.presentation ?? {})) {
+          const path = ["settings", key, item.targetFolder];
+          const current = at(next, path);
+          const merged = safeMerge(current, value, path);
+          if (!isDeepStrictEqual(current, merged)) item.action = "create";
+          put(next, path, merged);
+        }
       } else if (own(primaryArrays, node.kind)) {
         const field = primaryArrays[node.kind],
           value = copy(at(source, node.paths[0]));

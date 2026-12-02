@@ -539,6 +539,152 @@
   grid-template-columns: minmax(9rem, 1fr) minmax(0, 4fr);
   gap: 1rem;
 }
+.grpc-metadata-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.grpc-metadata-table {
+  width: 100%;
+  min-width: 29rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.grpc-metadata-table th,
+.grpc-metadata-table td {
+  padding: 0.28rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+.grpc-metadata-table th {
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  font-weight: 500;
+}
+.grpc-metadata-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.grpc-metadata-table th:nth-child(1),
+.grpc-metadata-table th:nth-child(2),
+.grpc-metadata-table th:last-child {
+  width: 2.15rem;
+}
+.grpc-metadata-table td > input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+}
+.grpc-metadata-table button {
+  padding: 0.2rem;
+}
+#grpc-metadata-editor > p {
+  margin: 0.55rem 0 0;
+}
+.socketio-schema-modal [hidden] {
+  display: none;
+}
+.socketio-schema-table-scroll {
+  max-height: 45vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.socketio-schema-table {
+  width: 100%;
+  min-width: 31rem;
+  border-collapse: collapse;
+  text-align: start;
+}
+.socketio-schema-table :is(th, td) {
+  padding: 0.38rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+}
+.socketio-schema-table th {
+  background: var(--surface-subtle);
+}
+.socketio-schema-table :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+}
+.socketio-schema-actions {
+  display: flex;
+  align-items: center;
+}
+.socketio-schema-actions button {
+  padding: 0.25rem;
+}
+#socketio-payload-encoding-label[hidden] {
+  display: none;
+}
+.socketio-new-field,
+.socketio-linked-model {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.socketio-new-field button,
+.socketio-linked-model .socketio-schema-actions {
+  flex: none;
+}
+.socketio-linked-model {
+  justify-content: space-between;
+}
+.socketio-linked-model ul {
+  margin-block: 0.4rem;
+  padding-inline-start: 1.2rem;
+}
+.socketio-linked-model li {
+  padding-block: 0.15rem;
+}
+.socketio-linked-model li .socketio-schema-actions {
+  display: inline-flex;
+}
+.socketio-linked-model li button {
+  margin-inline-start: 0.4rem;
+  padding: 0.2rem;
+}
+.socketio-model-picker {
+  width: min(25rem, calc(100vw - 1.5rem));
+  padding: 1rem;
+}
+.socketio-model-picker > .wire-code textarea {
+  width: 100%;
+  min-height: 5rem;
+}
+.socketio-model-advanced {
+  margin-block: 0.65rem;
+}
+.socketio-model-advanced .wire-code textarea {
+  min-height: 3rem;
+}
+.socketio-model-picker > input {
+  width: 100%;
+}
+.socketio-model-options {
+  display: grid;
+  max-height: 35vh;
+  overflow: auto;
+  margin-block: 0.65rem;
+}
+.socketio-model-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem;
+}
+.socketio-model-options small {
+  color: var(--muted);
+}
+.socketio-model-picker > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.socketio-schema-modal .wire-panel-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: 0 2px currentColor;
+}
 .wire-grpc-layout > nav {
   border-right: 1px solid var(--line);
   padding-right: 0.6rem;

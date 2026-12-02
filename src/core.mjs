@@ -266,6 +266,8 @@ import { validateModelFolders } from "../public/model-folders.js";
 import { normalizeScriptDialect } from "../public/script-dialect.js";
 import { scriptStages } from "../public/shared-scripts.js";
 import { isModernApipost, importModernApipost } from "./apipost-modern.mjs";
+import { activeFolderPaths, folderDisplayName } from "../public/folder-tree.js";
+import { readCachedGraphQLSchema } from "../public/graphql-schema-directory.js";
 import { builtinVariable } from "./builtin-variables.mjs";
 import { apipostDocument, importApipost } from "./apipost-import.mjs";
 import { normalizeInterfaceTags } from "../public/resource-view.js";
@@ -393,6 +395,13 @@ export function normalizeRequest(r = {}) {
   const rawPolicy = postmanRawBodyPolicy(r);
   const editorVersion = graphQLEditorVersion(r);
   const namedQueries = normalizeGraphQLNamedQueries(r);
+  const cache = Object.getOwnPropertyDescriptor(r, "graphqlSchemaCache");
+  if (cache) {
+    if (!cache.enumerable || !Object.hasOwn(cache, "value") || editorVersion !== 1)
+      throw Error("GraphQL Schema 缓存无效");
+    validateResourceJSON(cache.value);
+    readCachedGraphQLSchema(cache.value);
+  }
   rejectHTTPProtocolScripts(r);
   validatePostmanOAuth2Project({ requests: [r] });
   validatePathSerialization(r);
@@ -537,6 +546,7 @@ export function normalizeRequest(r = {}) {
     ...(namedQueries === undefined
       ? {}
       : { graphqlNamedQueries: namedQueries }),
+    ...(cache ? { graphqlSchemaCache: structuredClone(cache.value) } : {}),
     ...(rawPolicy ? { postmanRawBody: rawPolicy } : {}),
     body:
       typeof r.body === "string"
@@ -3394,6 +3404,18 @@ export function importIntoProject(
     modern.metadata.plans = plans;
   }
   const legacy = modern || (source ? importApipost(original) : null);
+  let importedFolderSettings;
+  if (legacy?.folderSettings) {
+    const occupied = activeFolderPaths(project);
+    for (const [path, name] of Object.entries(legacy.folderSettings.folderDisplayNames ?? {})) {
+      if (occupied.has(path) && folderDisplayName(path, project.settings) !== name)
+        throw Error("Apipost 同名目录的内部路径与当前目录冲突，请导入新项目");
+    }
+    importedFolderSettings = { ...(modern?.metadata.settings ?? project.settings) };
+    for (const [key, items] of Object.entries(legacy.folderSettings)) {
+      importedFolderSettings[key] = { ...importedFolderSettings[key], ...items };
+    }
+  }
   const importedDocuments = mergeImportedDocuments(project, legacy?.documents, {
     sync,
   });
@@ -3526,6 +3548,7 @@ export function importIntoProject(
     output.push(value);
   }
   if (modern) Object.assign(project, modern.metadata);
+  if (importedFolderSettings) project.settings = importedFolderSettings;
   if (directoryPlans.length)
     project.plans = [...(project.plans || []), ...directoryPlans];
   if (directoryArtifacts?.length) {

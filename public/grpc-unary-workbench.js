@@ -1,5 +1,9 @@
 import { uiHTML, uiText } from "./workbench-language.js";
 import { protocolMessageListHTML } from "./protocol-message-list.js";
+import {
+  bindGrpcMetadataEditor,
+  grpcMetadataEditorHTML,
+} from "./grpc-metadata-editor.js";
 const esc = (x) =>
   String(x ?? "").replace(
     /[&<>"']/g,
@@ -85,6 +89,7 @@ export function createGrpcUnaryState() {
     schemaReady: false,
     message: "{}",
     metadata: "[]",
+    metadataRows: null,
     ca: "",
     cert: "",
     key: "",
@@ -126,6 +131,10 @@ export function selectGrpcUnary(state, definition) {
 export function invalidateGrpcUnary(state) {
   state.revision++;
   state.metadata = "[]";
+  if (state.metadataRows)
+    state.metadataRows = state.metadataRows.map(
+      ({ key, description, enabled }) => ({ key, description, enabled }),
+    );
   for (const key of ["ca", "cert", "key"]) state[key] = "";
   if (state.pending?.runId) {
     if (state.pending.kind === "run") state.uncertain = true;
@@ -136,6 +145,15 @@ export function invalidateGrpcUnary(state) {
 
 function definitionOf(state) {
   const d = state.definition;
+  const requiredMetadata = state.metadataRows
+    ? [
+        ...new Set(
+          state.metadataRows
+            .filter(({ key, enabled }) => enabled && key.trim())
+            .map(({ key }) => key.trim().toLowerCase()),
+        ),
+      ].sort()
+    : d.requiredMetadata;
   return {
     ...(d.id ? { id: d.id } : {}),
     name: d.name,
@@ -144,8 +162,8 @@ function definitionOf(state) {
     service: d.service,
     method: d.method,
     timeoutMs: Number(d.timeoutMs),
-    ...(d.requiredMetadata
-      ? { requiredMetadata: clone(d.requiredMetadata) }
+    ...(requiredMetadata?.length || d.requiredMetadata !== undefined
+      ? { requiredMetadata: clone(requiredMetadata) }
       : {}),
   };
 }
@@ -176,7 +194,15 @@ function assertSchema(value) {
   return value.services;
 }
 function runtime(state) {
-  const metadata = JSON.parse(state.metadata);
+  const metadata = state.metadataRows
+    ? state.metadataRows
+        .filter(({ enabled }) => enabled)
+        .map(({ key, value }) => {
+          if (!key.trim() || value === undefined)
+            throw Error("请为启用的 Metadata 填写参数名和临时值");
+          return { key: key.trim(), value };
+        })
+    : JSON.parse(state.metadata);
   if (!Array.isArray(metadata)) throw Error("metadata必须为JSON数组");
   const tls = Object.fromEntries(
     ["ca", "cert", "key"].filter((k) => state[k]).map((k) => [k, state[k]]),
@@ -243,6 +269,20 @@ export function createGrpcUnaryController(options) {
       }
       if (field === "service") state.definition.method = "";
     }
+  }
+  function editMetadataRows(rows, stored) {
+    check();
+    if (state.pending) throw Error("当前gRPC操作尚未结束");
+    state.metadataRows = rows;
+    touch();
+    if (stored)
+      options.onMetadataEdit?.(
+        rows.map(({ key, description, enabled }) => ({
+          key: key.trim(),
+          description,
+          enabled,
+        })),
+      );
   }
   async function operation(kind, work, network = false) {
     check();
@@ -402,9 +442,10 @@ export function createGrpcUnaryController(options) {
     const saved =
       state.saved && JSON.stringify(definition) === JSON.stringify(state.saved);
     if (!saved && !options.allowDraft) throw Error("请先保存当前定义，再调用");
-    const message = options.allowDraft && !method.requestStream && !state.message.trim()
-      ? {}
-      : JSON.parse(state.message);
+    const message =
+      options.allowDraft && !method.requestStream && !state.message.trim()
+        ? {}
+        : JSON.parse(state.message);
     const messages =
       method.requestStream && Array.isArray(message) ? message : [message];
     if (!messages.length || messages.some((item) => !plain(item)))
@@ -494,6 +535,7 @@ export function createGrpcUnaryController(options) {
   return {
     select,
     edit,
+    editMetadataRows,
     inspect,
     reflect,
     example,
@@ -520,13 +562,16 @@ function grpcRequestTab(state, tab) {
     ["metadata", "Metadata"],
     ["settings", "设置"],
   ];
+  const { messages, status } = state.result ?? {};
   const result =
     state.result &&
     (tab.response === "metadata"
       ? { headers: state.result.metadata, trailers: state.result.trailers }
-      : state.result.status?.code === 0
-        ? state.result.messages
-        : state.result.status);
+      : status?.code === 0
+        ? messages
+        : messages?.length
+          ? { status, messages }
+          : status);
   return uiHTML`<section id="grpc-unary-workbench" class="api-wire-tab" aria-label="gRPC 请求">
     <header class="wire-title">${input("name", "gRPC 名称", d.name)}<button id="grpc-save" type="button" ${!method || pending ? "disabled" : ""}>保存</button></header>
     <div class="wire-grpc-layout">
@@ -536,7 +581,7 @@ function grpcRequestTab(state, tab) {
     <label>方法<select id="grpc-method" ${disabled}><option value="">请选择</option>${methods.map((entry) => `<option value="${esc(entry.name)}" ${entry.name === d.method ? "selected" : ""}>${esc(entry.name)}${entry.requestStream || entry.responseStream ? "（流式）" : ""}</option>`).join("")}</select></label>
     ${pending && state.pending.runId ? uiHTML`<button type="button" id="grpc-cancel" ${state.pending.cancelRequested ? "disabled" : ""}>取消</button>` : uiHTML`<button id="grpc-run" class="primary" type="button" ${pending || !sendable || state.uncertain ? "disabled" : ""}>调用</button>`}</div>
     <div class="wire-request"><div class="wire-panel-tabs" role="group" aria-label="请求参数">${tabs.map(([key, label]) => `<button class="ghost ${tab.param === key ? "active" : ""}" type="button" aria-pressed="${tab.param === key}" data-tabbed-protocol-panel="${key}">${label}</button>`).join("")}</div>
-    ${tab.param === "metadata" ? text("metadata", "Metadata（JSON 数组）", state.metadata) : tab.param === "settings" ? `${input("timeoutMs", "超时（毫秒）", d.timeoutMs)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>` : uiHTML`<div class="wire-message">${protocolMessageListHTML(tab, esc, pending || !method)}<div>${text("message", "请求 JSON", state.message)}<button id="grpc-example" type="button" ${!method || pending ? "disabled" : ""}>生成请求示例</button></div></div>`}
+    ${tab.param === "metadata" ? grpcMetadataEditorHTML(state.metadataRows ?? [], esc, disabled || !method) : tab.param === "settings" ? `${input("timeoutMs", "超时（毫秒）", d.timeoutMs)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>` : uiHTML`<div class="wire-message">${protocolMessageListHTML(tab, esc, pending || !method)}<div>${text("message", "请求 JSON", state.message)}<button id="grpc-example" type="button" ${!method || pending ? "disabled" : ""}>生成请求示例</button></div></div>`}
     </div>
     <section class="wire-response"><div class="wire-panel-tabs" role="group" aria-label="响应视图">${[
       ["result", "Response"],
@@ -581,6 +626,10 @@ export function bindGrpcUnary(root, options) {
       options.onChange?.();
     } catch {}
   };
+  bindGrpcMetadataEditor(root, options.state, controller.editMetadataRows, {
+    error: showError,
+    onChange: options.onChange,
+  });
   const action = (id, fn) => {
     const el = q(id);
     if (el) el.onclick = () => Promise.resolve().then(fn).catch(showError);

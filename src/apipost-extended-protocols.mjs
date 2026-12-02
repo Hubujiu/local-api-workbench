@@ -1,6 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
-import { validateSocketIOExampleSchema } from "../public/socketio-example-schema.js";
-import { nativeGrpcMetadata } from "./apipost-grpc-metadata.mjs";
+import {
+  socketIOCombinations,
+  socketIOModelReference,
+  socketIOReferenceModelId,
+  validateSocketIOExampleSchema,
+} from "../public/socketio-example-schema.js";
+import {
+  socketIOBinaryFormat,
+  socketIOMessageArguments,
+} from "../public/socketio-payload.js";
+import { readNativeGrpcMetadata } from "./apipost-grpc-metadata.mjs";
 import {
   normalizeSocketIODefinition,
   validateSocketIOEvent,
@@ -8,6 +17,13 @@ import {
 import { snapshotSocketIOStep } from "./socketio-plan.mjs";
 import { normalizeGrpcDefinition, inspectGrpcSchema } from "./grpc.mjs";
 import { snapshotGrpcStep } from "./grpc-plan.mjs";
+
+const socketIOMessageFormats = {
+  text: "Text",
+  json: "JSON",
+  base64: "Base64",
+  hexadecimal: "Hexadecimal",
+};
 
 function defaultGrpcClipboardResponses(response) {
   if (response === undefined || isDeepStrictEqual(response, { example: [] }))
@@ -38,7 +54,103 @@ function defaultGrpcClipboardResponses(response) {
   return isDeepStrictEqual(response, expected);
 }
 
-function socketIOResponseExample(response) {
+export function parseNativeGrpcMessage(raw, fail) {
+  if (raw.includes("{{")) fail("gRPC消息模板");
+  if (!raw.trim()) return null;
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    fail("gRPC消息JSON");
+  }
+  let count = 0;
+  const check = (x, depth = 0) => {
+    if (++count > 10000 || depth > 32) fail("gRPC消息结构");
+    if (
+      typeof x === "number" &&
+      (!Number.isFinite(x) || (Number.isInteger(x) && !Number.isSafeInteger(x)))
+    )
+      fail("gRPC消息精确数字");
+    if (x && typeof x === "object")
+      for (const [k, v] of Object.entries(x)) {
+        if (["__proto__", "prototype", "constructor"].includes(k))
+          fail("gRPC消息保留字段");
+        check(v, depth + 1);
+      }
+  };
+  check(value);
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    fail("gRPC消息对象");
+  return value;
+}
+
+function normalizeNativeSocketIOSchema(schema, resolveModelId, depth = 0) {
+  if (
+    !schema ||
+    typeof schema !== "object" ||
+    Array.isArray(schema) ||
+    depth > 24
+  )
+    return schema;
+  const next = { ...schema };
+  if (
+    schema.properties &&
+    typeof schema.properties === "object" &&
+    !Array.isArray(schema.properties)
+  ) {
+    const placeholders = new Set();
+    const fields = [];
+    for (const [key, field] of Object.entries(schema.properties)) {
+      if (
+        /^[a-f0-9]{10,24}$/.test(key) &&
+        isDeepStrictEqual(field, { "x-tmp-properties": true })
+      )
+        placeholders.add(key);
+      else
+        fields.push([
+          key,
+          normalizeNativeSocketIOSchema(field, resolveModelId, depth + 1),
+        ]);
+    }
+    next.properties = Object.fromEntries(fields);
+    for (const key of ["required", "x-schema-orders"])
+      if (Array.isArray(schema[key]) && placeholders.size)
+        next[key] = schema[key].filter((name) => !placeholders.has(name));
+  }
+  const refs = schema["x-schema-refs"];
+  if (
+    resolveModelId &&
+    refs &&
+    typeof refs === "object" &&
+    !Array.isArray(refs)
+  )
+    next["x-schema-refs"] = Object.fromEntries(
+      Object.entries(refs).map(([slot, reference]) => {
+        const sourceId = socketIOReferenceModelId(reference);
+        const targetId = sourceId && resolveModelId(sourceId);
+        return [
+          slot,
+          targetId
+            ? { ...reference, ...socketIOModelReference(targetId) }
+            : reference,
+        ];
+      }),
+    );
+  if (schema.items !== undefined)
+    next.items = normalizeNativeSocketIOSchema(
+      schema.items,
+      resolveModelId,
+      depth + 1,
+    );
+  for (const key of socketIOCombinations)
+    if (Array.isArray(schema[key]))
+      next[key] = schema[key].map((branch) =>
+        normalizeNativeSocketIOSchema(branch, resolveModelId, depth + 1),
+      );
+  return next;
+}
+
+function socketIOResponseExample(response, resolveModelId) {
   if (
     !response ||
     typeof response !== "object" ||
@@ -54,7 +166,10 @@ function socketIOResponseExample(response) {
   const body = response.raw ?? "";
   if (typeof body !== "string" || !body.isWellFormed() || body.includes("{{"))
     return null;
-  const schema = response.raw_schema;
+  const schema = normalizeNativeSocketIOSchema(
+    response.raw_schema,
+    resolveModelId,
+  );
   if (schema !== undefined) {
     try {
       validateSocketIOExampleSchema(schema);
@@ -84,6 +199,7 @@ export function prepareExtendedProtocol(
     rawBody,
     handshake,
     clipboard,
+    resolveSocketIOModelId,
   },
 ) {
   if (Buffer.byteLength(JSON.stringify(node)) > 1024 * 1024)
@@ -133,8 +249,7 @@ export function prepareExtendedProtocol(
       fail("Socket.IO消息设置");
     if (node.active_id !== undefined)
       text(node.active_id, "Socket.IO所选消息", 200);
-    if (node.msg_data.includes("{{") || node.url?.includes("{{"))
-      fail("Socket.IO事件/地址模板");
+    if (node.url?.includes("{{")) fail("Socket.IO地址模板");
     if (node.msg_data) validateSocketIOEvent(node.msg_data);
     const listeners = node.request.event ?? {};
     keys(listeners, ["parameter"], "Socket.IO监听事件");
@@ -170,7 +285,6 @@ export function prepareExtendedProtocol(
         fail(label);
       listenerIds.add(id);
       const name = text(row.key, label + "名称", 512);
-      if (name.includes("{{")) fail(label + "模板");
       validateSocketIOEvent(name);
       return {
         name,
@@ -199,27 +313,43 @@ export function prepareExtendedProtocol(
       if (typeof m.param_id !== "string" || ids.has(m.param_id))
         fail(label + " ID");
       ids.add(m.param_id);
-      if (!["text", "json"].includes(m.request?.mode))
+      if (!Object.hasOwn(socketIOMessageFormats, m.request?.mode))
         fail("Socket.IO正文模式");
-      const body = rawBody(m.request, "Socket.IO正文") ?? "";
+      const format = socketIOMessageFormats[m.request.mode];
+      const wireBody = socketIOBinaryFormat(format)
+        ? { ...m.request, mode: "text" }
+        : m.request;
+      const body = rawBody(wireBody, "Socket.IO正文") ?? "";
       const name = text(m.name, "消息名称", 200);
       if (clipboard) {
         keys(m.request, ["mode", "raw", "raw_parameter", "raw_schema"], label);
         no(m.request.raw_parameter, label + "参数生成规则");
-        const schema = m.request.raw_schema;
-        if (
-          schema !== undefined &&
-          !isDeepStrictEqual(schema, { type: "object" })
-        )
-          fail(label + " Schema");
       }
-      const response = socketIOResponseExample(m.response);
+      let requestSchema = normalizeNativeSocketIOSchema(
+        m.request.raw_schema,
+        resolveSocketIOModelId,
+      );
+      if (requestSchema !== undefined) {
+        try {
+          validateSocketIOExampleSchema(requestSchema);
+        } catch {
+          if (clipboard) fail(label + " Schema");
+          requestSchema = undefined;
+        }
+        if (isDeepStrictEqual(requestSchema, { type: "object" }))
+          requestSchema = undefined;
+      }
+      const response = socketIOResponseExample(
+        m.response,
+        resolveSocketIOModelId,
+      );
       if (clipboard && !response && m.response !== undefined)
         fail(label + "响应示例");
       messages.push({
         name,
-        format: m.request.mode === "json" ? "JSON" : "Text",
+        format,
         body,
+        ...(requestSchema ? { requestSchema } : {}),
         ...(response &&
         (response.body || response.format !== "Text" || response.schema)
           ? { response }
@@ -236,7 +366,7 @@ export function prepareExtendedProtocol(
             {
               type: "emit",
               event: node.msg_data || "message",
-              args: [body],
+              args: socketIOMessageArguments(format, body),
               ...(node.ack === 1 ? { ackTimeoutMs: 3000 } : {}),
             },
           ],
@@ -246,7 +376,7 @@ export function prepareExtendedProtocol(
     }
     if (
       listenerRows.length ||
-      messages.some((message) => message.response) ||
+      messages.some((message) => message.requestSchema || message.response) ||
       (clipboard && (messages.length || node.msg_data || node.ack === 1))
     )
       editor = {
@@ -371,8 +501,9 @@ export function prepareExtendedProtocol(
           );
         keys(method.request ?? {}, ["message", "metadata"], "gRPC方法请求");
         keys(method.request.metadata ?? {}, ["parameter"], "gRPC Metadata");
-        const requiredMetadata = nativeGrpcMetadata(
+        const { requiredMetadata, metadataRows } = readNativeGrpcMetadata(
           method.request.metadata.parameter,
+          { clipboard },
         );
         const messages = method.request.message;
         if (!Array.isArray(messages) || messages.length > 100)
@@ -394,38 +525,9 @@ export function prepareExtendedProtocol(
             fail("gRPC消息ID");
           messageIds.add(message.param_id);
           no(message.raw_parameter, "gRPC参数生成规则");
-          const raw = text(message.raw, "gRPC消息");
-          if (raw.includes("{{")) fail("gRPC消息模板");
-          if (!raw.trim()) {
-            parsed.push(null);
-            continue;
-          }
-          let value;
-          try {
-            value = JSON.parse(raw);
-          } catch {
-            fail("gRPC消息JSON");
-          }
-          let count = 0;
-          const check = (x, depth = 0) => {
-            if (++count > 10000 || depth > 32) fail("gRPC消息结构");
-            if (
-              typeof x === "number" &&
-              (!Number.isFinite(x) ||
-                (Number.isInteger(x) && !Number.isSafeInteger(x)))
-            )
-              fail("gRPC消息精确数字");
-            if (x && typeof x === "object")
-              for (const [k, v] of Object.entries(x)) {
-                if (["__proto__", "prototype", "constructor"].includes(k))
-                  fail("gRPC消息保留字段");
-                check(v, depth + 1);
-              }
-          };
-          check(value);
-          if (!value || typeof value !== "object" || Array.isArray(value))
-            fail("gRPC消息对象");
-          parsed.push(value);
+          parsed.push(
+            parseNativeGrpcMessage(text(message.raw, "gRPC消息"), fail),
+          );
         }
         const endpoint = text(method.url, "gRPC端点", 8192);
         if (!endpoint) {
@@ -447,7 +549,7 @@ export function prepareExtendedProtocol(
         });
         definitions.push(definition);
         if (clipboard) {
-          if (messages.length)
+          if (messages.length || metadataRows.length)
             editor = {
               grpcMessages: [
                 {
@@ -457,6 +559,7 @@ export function prepareExtendedProtocol(
                     name: text(name, "gRPC消息名称", 200),
                     body: raw,
                   })),
+                  ...(metadataRows.length ? { metadataRows } : {}),
                 },
               ],
             };

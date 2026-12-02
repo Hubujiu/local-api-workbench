@@ -728,14 +728,14 @@ export function bindDirectoryPicker(root, onSelect) {
   filter();
 }
 
-export function directoryExportHTML(httpCount, selectedCount, copySocketIO) {
+export function directoryExportHTML(httpCount, selectedCount, copyToApipost) {
   return uiHTML`<section class="directory-export">
     <p class="notice">导出文件可包含接口中保存的凭据。使用最新版 Apipost 导入可减少版本兼容问题。</p>
     <fieldset><legend>导出类型</legend><div class="directory-export-formats">
       <label>${icon("folder-badge")}<span>Apipost</span><input type="radio" name="directory-export-format" value="apipost" checked></label>
       <label>${icon("protocol-http")}<span>Swagger</span><input type="radio" name="directory-export-format" value="openapi"${httpCount ? "" : " disabled"}></label>
       <label title="批量导出暂不可用">${icon("protocol-graphql")}<span>Postman 2.1</span><input type="radio" name="directory-export-format" value="postman" disabled></label>
-      ${copySocketIO ? uiHTML`<label>${icon("copy-request")}<span>Apipost 剪贴板</span><input type="radio" name="directory-export-format" value="apipost-clipboard"></label>` : ""}
+      ${copyToApipost ? uiHTML`<label>${icon("copy-request")}<span>Apipost 剪贴板</span><input type="radio" name="directory-export-format" value="apipost-clipboard"></label>` : ""}
     </div></fieldset><fieldset id="directory-swagger-options" hidden><legend>Swagger 版本</legend>
       <label><input type="radio" name="directory-swagger-version" value="openapi31"> OpenAPI 3.1</label>
       <label><input type="radio" name="directory-swagger-version" value="openapi" checked> OpenAPI 3.0</label>

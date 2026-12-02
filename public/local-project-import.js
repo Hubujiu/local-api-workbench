@@ -52,7 +52,7 @@ const fileModes = [
     title: "Apipost",
     hint: "项目 JSON",
     accept: ".json",
-    help: "选择 Apipost 导出的接口或项目 JSON。",
+    help: "选择 Apipost 导出的接口或项目 JSON，预览范围后确认导入。",
   },
   {
     ...modes[0],
@@ -95,7 +95,7 @@ export function localProjectImportMarkup({ filesOnly = false } = {}) {
     <div data-local-import-panel="file">
       ${filesOnly ? uiHTML('<p class="manual-import-file-heading">上传文件</p>') : ""}
       <label class="local-import-chooser" for="import-file">${upload}<strong id="local-import-file-label">${first.fileLabel}</strong><small id="local-import-file-name">未选择文件</small><input id="import-file" type="file" accept=".json,.yaml,.yml,.txt" aria-labelledby="local-import-file-label" aria-describedby="local-import-file-name local-import-mode-help"></label>
-      <div class="local-import-review-tools" hidden><button id="local-import-preview-file" type="button">预览 Swagger / OpenAPI</button><p id="local-import-preview-status" role="status"></p></div>
+      <div class="local-import-review-tools" hidden><button id="local-import-preview-file" type="button">预览 Swagger / OpenAPI</button><button id="local-import-preview-apipost" type="button"${filesOnly ? " hidden" : ""}>预览 Apipost</button><p id="local-import-preview-status" role="status"></p></div>
       <div class="local-import-paste"${filesOnly ? " hidden" : ""}><label for="import-text" id="local-import-paste-label">或粘贴 JSON、YAML 或 cURL</label><textarea id="import-text" placeholder="粘贴 JSON、YAML 或 cURL" spellcheck="false"></textarea><small class="muted">同时选择文件和粘贴时，使用所选文件。</small></div>
     </div>
     <div data-local-import-panel="directory" hidden>
@@ -118,7 +118,14 @@ export function bindLocalProjectImport(root) {
   const review = pick(".local-import-review-tools");
   const status = pick("#local-import-preview-status");
   const syncReview = () => {
-    review.hidden = mode.value !== "interfaces" || !file.files.length;
+    review.hidden =
+      !["interfaces", "apipost-file"].includes(mode.value) ||
+      !file.files.length;
+    pick("#local-import-preview-file").hidden = mode.value !== "interfaces";
+    if (!root.hasAttribute("data-import-files-only"))
+      pick("#local-import-preview-apipost").hidden = !/\.json$/i.test(
+        file.files[0]?.name || "",
+      );
     status.textContent = "";
   };
   const sync = () => {
@@ -135,7 +142,9 @@ export function bindLocalProjectImport(root) {
     pick("#local-import-file-label").textContent = fileLabel;
     file.accept =
       config.accept || (restore ? ".json" : ".json,.yaml,.yml,.txt");
-    paste.placeholder = uiText(restore ? "粘贴备份 JSON" : "粘贴 JSON、YAML 或 cURL");
+    paste.placeholder = uiText(
+      restore ? "粘贴备份 JSON" : "粘贴 JSON、YAML 或 cURL",
+    );
     pick("#local-import-paste-label").textContent = "或" + paste.placeholder;
     syncReview();
   };

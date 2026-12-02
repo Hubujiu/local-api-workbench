@@ -21,6 +21,7 @@ export function graphqlNamedRailHTML(request, esc) {
     <div id="graphql-named-query-menu" role="menu" aria-label="查询操作" popover>
       <button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="rename">重命名</button>
       ${data.items.length > 1 ? uiHTML('<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="delete">删除</button>') : ""}
+      ${request.graphqlNamedQueries?.items.some(({ response }) => response) ? uiHTML('<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="response">编辑响应示例</button>') : ""}
     </div>
     <div id="graphql-named-delete-confirm" role="alertdialog" aria-labelledby="graphql-named-delete-title" aria-describedby="graphql-named-delete-target" popover>
       <strong id="graphql-named-delete-title"><span aria-hidden="true">!</span>删除</strong>
@@ -194,7 +195,7 @@ function bindGraphQLRename(active, prepareRename) {
 
 export function bindGraphQLNamedRail(
   rail,
-  { active, select, add, prepareRename, prepareDelete },
+  { active, select, add, prepareRename, prepareDelete, editExample },
 ) {
   const menu = rail.querySelector("#graphql-named-query-menu");
   const items = [...menu.querySelectorAll("[role=menuitem]")];
@@ -282,7 +283,10 @@ export function bindGraphQLNamedRail(
     if (!item || !active() || !trigger?.isConnected || !open()) return;
     const button = trigger;
     dismiss(true);
-    if (item.dataset.graphqlQueryAction === "delete") confirmDelete(button);
+    if (item.dataset.graphqlQueryAction === "response")
+      editExample(button.dataset.graphqlQueryMenu, button);
+    else if (item.dataset.graphqlQueryAction === "delete")
+      confirmDelete(button);
     else renameInline(button);
   });
 }

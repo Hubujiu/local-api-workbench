@@ -1,4 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import { apipostExportId, exportApipost } from "./apipost-export.mjs";
+import { parseNativeGrpcMessage } from "./apipost-extended-protocols.mjs";
+import { readNativeGrpcMetadata } from "./apipost-grpc-metadata.mjs";
+import { apipostGrpcSource } from "./apipost-grpc-source.mjs";
 import { grpcSource, inspectGrpcSchema } from "./grpc-schema.mjs";
 import { socketIOListenerRows } from "../public/socketio-listeners.js";
 import { validateExtendedProtocolEditor } from "./protocol-message-editors.mjs";
@@ -17,14 +21,10 @@ const nativeConfig = {
   shake_hands_timeout: 0,
 };
 
-function grpcNode(definition) {
-  const source = grpcSource(definition);
-  unsupported(
-    !source.proto ||
-      Object.keys(source.files || {}).length ||
-      source.schema ||
-      definition.requiredMetadata?.length,
-  );
+function grpcNode(definition, editor) {
+  const input = grpcSource(definition);
+  unsupported(!input.proto || input.schema);
+  const source = apipostGrpcSource(input);
   const schema = inspectGrpcSchema(source);
   const service = schema.services.find(
     (item) => item.name === definition.service,
@@ -33,6 +33,46 @@ function grpcNode(definition) {
     (item) => item.name === definition.method,
   );
   unsupported(!method || definition.timeoutMs !== 5000);
+  validateExtendedProtocolEditor("grpc", editor);
+  const group = editor?.grpcMessages.find(
+    (item) =>
+      item.service === definition.service && item.method === definition.method,
+  );
+  unsupported(editor?.grpcMessages.some((item) => item !== group));
+  const metadataRows =
+    group?.metadataRows ??
+    (definition.requiredMetadata || []).map((key) => ({
+      key,
+      description: "",
+      enabled: true,
+    }));
+  const metadata = metadataRows.map(({ key, description, enabled }, index) => ({
+    key,
+    description,
+    value: "",
+    param_id: nativeId(definition, "metadata-" + index),
+    field_type: "string",
+    not_null: 1,
+    is_checked: enabled ? 1 : -1,
+    schema: { type: "string" },
+  }));
+  const required = readNativeGrpcMetadata(metadata, {
+    clipboard: true,
+  }).requiredMetadata;
+  unsupported(
+    !isDeepStrictEqual(required || [], definition.requiredMetadata || []),
+  );
+  const message = (group?.messages ?? []).map(({ name, body }, index) => {
+    parseNativeGrpcMessage(body, (reason) => {
+      throw Error(reason);
+    });
+    return {
+      name,
+      param_id: nativeId(definition, "message-" + index),
+      raw: body,
+      raw_parameter: [],
+    };
+  });
   const endpoint = new URL(definition.target);
   const secure = endpoint.protocol === "grpcs:" ? 1 : -1;
   const m = {
@@ -44,7 +84,7 @@ function grpcNode(definition) {
     ssl: secure,
     tls: secure,
     reconnect_num: 0,
-    request: { metadata: rows(), message: [] },
+    request: { metadata: { parameter: metadata }, message },
   };
   return {
     target_type: "grpc",
@@ -79,11 +119,7 @@ function socketIONode(item, editor) {
   const listeners = socketIOListenerRows(item.events, editor?.listenerRows);
   unsupported(
     listeners.length > 100 ||
-      listeners.some(
-        (row) =>
-          row.name.includes("{{") || Buffer.byteLength(row.description) > 8192,
-      ) ||
-      editor?.event.includes("{{") ||
+      listeners.some((row) => Buffer.byteLength(row.description) > 8192) ||
       editor?.messages.some(
         (row) =>
           row.format === "参数数组" ||
@@ -100,7 +136,7 @@ function socketIONode(item, editor) {
   const message = (editor?.messages ?? []).map((row, index) => ({
     name: row.name,
     param_id: nativeId(item, "message-" + index),
-    request: body(row.format === "JSON" ? "json" : "text", row.body),
+    request: body(row.format.toLowerCase(), row.body, row.requestSchema),
     response: body(
       row.response?.format.toLowerCase() ?? "text",
       row.response?.body ?? "",
@@ -142,7 +178,13 @@ function exportProtocol(kind, item, project, base) {
   unsupported(
     item.handshake || item.templateMode || (item.duration && kind !== "tcp"),
   );
-  if (kind === "grpc") return [{ ...base, ...grpcNode(item) }];
+  if (kind === "grpc")
+    return [
+      {
+        ...base,
+        ...grpcNode(item, project.settings.wireTabEditors?.[item.id]),
+      },
+    ];
   if (kind === "socketio")
     return [
       {
@@ -317,6 +359,7 @@ export function exportDirectoryProtocols(project, options) {
     );
     unsupported(
       kind !== "socketio" &&
+        kind !== "grpc" &&
         Object.keys(wireTabEditors[item.id] || {}).some(
           (key) => kind !== "websocket" || key !== "messages",
         ),

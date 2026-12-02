@@ -1,4 +1,6 @@
 import { expandManualMockParameters, interpolateManualParameters } from "./manual-send-parameters.mjs";
+import { graphQLSchemaRequestBody, schemaCacheFromResponse } from "./graphql-schema-introspection.mjs";
+import { sampleSocketIOExample } from "./socketio-example-sample.mjs";
 import { captureTextPreviewBytes, manualTextPreviewBytes, decodeResponseText } from "./http-response-encoding.mjs";
 import { checkedProductVersion } from "../public/product-version.js";
 import { readWorkbenchPort, saveWorkbenchPort } from "./data-root-files.mjs";
@@ -27,6 +29,7 @@ import { postmanRawExportDefinition } from "./postman-raw-body.mjs";
 import { manualImportError } from "./manual-import.mjs";
 import { projectOwnerResponse } from "./project-owner-projection.mjs";
 import { copyDirectoryClipboard } from "./directory-clipboard.mjs";
+import { copyGraphQLApipostClipboard } from "./apipost-graphql-clipboard.mjs";
 import { nativeOAuth2GrantInput } from "./native-oauth2-grant.mjs";
 import {
   writeDebugVariables,
@@ -1264,6 +1267,10 @@ export async function createApp({
           const p = evidenceOnly ? { id: parts[2] } : await store.get(parts[2]);
           ownerPutOutcome?.validatedRead();
           if (action === "directory-clipboard" && parts.length === 4) {
+            if (req.method === "GET" && u.searchParams.size === 1 && u.searchParams.has("graphql"))
+              return json(res, 200, {
+                text: copyGraphQLApipostClipboard(p, u.searchParams.get("graphql")),
+              });
             if (
               req.method === "GET" &&
               u.searchParams.size === 1 &&
@@ -1851,6 +1858,32 @@ export async function createApp({
                     : p,
               { completeProject: true },
             );
+          }
+          if (action === "graphql-schema" && req.method === "POST") {
+            const input = await body(req);
+            if (input.request?.graphqlEditorVersion !== 1)
+              throw Error("请选择 GraphQL 接口后获取 Schema");
+            const context = debugEnvironment(p, input.environmentId, debugEnvironments, input.request.postmanCollectionId);
+            const inherited = resolveNativeInheritance(p, input.request);
+            const resolved = resolveServiceRequest(p,
+              interpolateManualParameters(applySharedAuth(p, applyGlobalParameters(p, inherited)), context.variables),
+              context.environment.id,
+            );
+            const transport = Object.fromEntries(
+              ["url", "query", "queryAddEqual", "path", "cookies", "cookieEncoding", "auth", "proxy", "tls", "timeout"].map((key) => [key, resolved[key]]),
+            );
+            const controller = new AbortController();
+            const abort = () => controller.abort();
+            res.once("close", abort);
+            try {
+              const headers = (resolved.headers || []).filter(({ key }) => String(key).toLowerCase() !== "content-type");
+              const result = await manualHttpRequest({
+                ...transport, headers, method: "POST", bodyType: "json", body: graphQLSchemaRequestBody,
+              }, controller.signal);
+              return json(res, 200, { cache: schemaCacheFromResponse(result) });
+            } finally {
+              res.off("close", abort);
+            }
           }
           if (action === "grpc-reflection" && req.method === "POST") {
             const { runId, ...input } = await body(req);
@@ -2596,7 +2629,9 @@ export async function createApp({
           if (action === "sample" && req.method === "POST") {
             const b = await body(req);
             return json(res, 200, {
-              sample: sampleProjectSchema(p, b.schema ?? {}),
+              sample: b.socketioExample === true
+                ? sampleSocketIOExample(p, b.schema ?? {})
+                : sampleProjectSchema(p, b.schema ?? {}),
             });
           }
           if (action === "environments" && req.method === "POST") {

@@ -401,7 +401,9 @@ export function importModernApipost(
   }));
   const marks = new Set((global.marks ?? []).map((m) => String(m.mark_id)));
   list(source.apis, "apis");
-  const nativeProtocols = prepareNativeProtocols(source, resource);
+  const nativeProtocols = prepareNativeProtocols(source, resource, {
+    resolveSocketIOModelId: models.workbenchId,
+  });
   assertNativeProtocolIdentities(
     source,
     project.settings?.apipostProtocolSources,
@@ -774,6 +776,11 @@ export function importModernApipost(
     { apis: mapped.map((x) => x.legacy) },
     { preserveEmptyExamples: true, documentProjectId: source.project_id },
   );
+  if (
+    legacy.folderSettings?.folderDisplayNames &&
+    nativeProtocols.sources.length
+  )
+    throw Error("包含同名目录的原版协议项目请先使用目录剪贴板迁移");
   for (const document of legacy.documents) {
     const markId = document.apipostSource.mark_id;
     if (markId) document.statusId = resource("mark", markId);

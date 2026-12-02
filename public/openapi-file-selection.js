@@ -59,13 +59,15 @@ function directGetLabels(document) {
   return rows;
 }
 
-function inventoryFor(items) {
+function inventoryFor(items, apipost) {
   if (!Array.isArray(items) || items.length > 5000) return null;
   const map = new Map();
   for (const row of items) {
     if (
       !row ||
-      !knownKind(row.kind) ||
+      !(apipost
+        ? Object.hasOwn(apipostImportKinds, row.kind)
+        : knownKind(row.kind)) ||
       typeof row.key !== "string" ||
       !row.key ||
       map.has(row.key) ||
@@ -80,17 +82,12 @@ function inventoryFor(items) {
   return map;
 }
 
-export function openAPISelectionScope(document, preview) {
-  const labels = directGetLabels(document);
-  const inventory = inventoryFor(preview.items);
+function selectionScope(labels, inventory, preview, apipost = false) {
   if (
-    !labels ||
+    !labels?.size ||
     !inventory ||
     typeof preview.sourceDigest !== "string" ||
-    !preview.sourceDigest ||
-    [...inventory.values()].filter(({ kind }) => kind === "api").length !==
-      labels.size ||
-    [...labels.keys()].some((key) => inventory.get(key)?.kind !== "api")
+    !preview.sourceDigest
   )
     return null;
   const selectedClosure = (keys) => {
@@ -98,7 +95,11 @@ export function openAPISelectionScope(document, preview) {
       new Set(keys).size !== keys.length ||
       keys.some((key) => !labels.has(key))
     )
-      throw Error("所选接口并非当前文件中的接口");
+      throw Error(
+        apipost
+          ? "所选资源并非当前文件中的资源"
+          : "所选接口并非当前文件中的接口",
+      );
     const queue = [...keys];
     const selected = new Set();
     while (queue.length) {
@@ -114,7 +115,49 @@ export function openAPISelectionScope(document, preview) {
     inventory,
     selectedClosure,
     sourceDigest: preview.sourceDigest,
+    apipost,
   };
+}
+
+export function openAPISelectionScope(document, preview) {
+  const labels = directGetLabels(document);
+  const inventory = inventoryFor(preview.items);
+  if (
+    !labels ||
+    !inventory ||
+    [...inventory.values()].filter(({ kind }) => kind === "api").length !==
+      labels.size ||
+    [...labels.keys()].some((key) => inventory.get(key)?.kind !== "api")
+  )
+    return null;
+  return selectionScope(labels, inventory, preview);
+}
+
+export function apipostFileSelectionScope(preview) {
+  const inventory = inventoryFor(preview.items, true);
+  if (!inventory) return null;
+  const required = new Set(
+    [...inventory.values()].flatMap(({ dependencies }) => dependencies),
+  );
+  const selectable = [...inventory.values()].filter(
+    ({ key, kind }) => kind !== "folder" || !required.has(key),
+  );
+  const names = new Map();
+  for (const { sourceName, kind } of selectable) {
+    const name = sourceName || kind;
+    names.set(name, (names.get(name) || 0) + 1);
+  }
+  const labels = new Map(
+    selectable.map(({ key, sourceName, kind, targetFolder }, index) => {
+      const name = sourceName || uiText(apipostImportKinds[kind]);
+      const label =
+        names.get(sourceName || kind) > 1
+          ? name + " · " + (targetFolder || index + 1)
+          : name;
+      return [key, { label }];
+    }),
+  );
+  return selectionScope(labels, inventory, preview, true);
 }
 
 export function scopedOpenAPIInput(input, keys) {
@@ -130,7 +173,7 @@ export function scopedOpenAPIInput(input, keys) {
 export function assertOpenAPISubsetPlan(scope, keys, preview) {
   if (!keys.length) throw Error("请选择至少一个接口");
   const selected = scope.selectedClosure(keys);
-  const map = inventoryFor(preview.items);
+  const map = inventoryFor(preview.items, scope.apipost);
   const fail = () => {
     throw Error("所选接口及其依赖与预览回执不一致，请重新预览");
   };
@@ -168,6 +211,14 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
   const actions = [...root.querySelectorAll("[data-openapi-review-action]")];
   const read = () =>
     checks.filter((check) => check.checked).map((check) => check.value);
+  const matchesSelection = (keys) => {
+    const remaining = new Set(keys);
+    return (
+      remaining.size === keys.length &&
+      read().every((key) => remaining.delete(key)) &&
+      remaining.size === 0
+    );
+  };
   let generation = 0,
     loading = false,
     locked = false,
@@ -176,7 +227,13 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
     const selected = read().length;
     all.checked = selected === checks.length;
     all.indeterminate = selected > 0 && selected < checks.length;
-    count.textContent = "接口（" + selected + "/" + checks.length + "）";
+    count.textContent =
+      uiText(hooks.apipost ? "资源" : "接口") +
+      "（" +
+      selected +
+      "/" +
+      checks.length +
+      "）";
     refresh.disabled = locked || loading || fresh || selected === 0;
   };
   const invalidate = () => {
@@ -184,9 +241,13 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
     fresh = false;
     hooks.invalidate();
     for (const element of actions) element.textContent = "待更新";
-    message.textContent = read().length
-      ? "选择已变化，更新预览后才能确认。"
-      : "未选中接口，不会导入任何内容。";
+    message.textContent = uiText(
+      read().length
+        ? "选择已变化，更新预览后才能确认。"
+        : hooks.apipost
+          ? "未选中资源，不会导入任何内容。"
+          : "未选中接口，不会导入任何内容。",
+    );
     sync();
   };
   for (const check of checks) check.addEventListener("change", invalidate);
@@ -199,10 +260,9 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
     const keys = read();
     if (!keys.length) return;
     const requested = generation;
-    const matches = () =>
-      generation === requested && read().join("\0") === keys.join("\0");
+    const matches = () => generation === requested && matchesSelection(keys);
     loading = true;
-    message.textContent = "正在更新所选范围的预览…";
+    message.textContent = uiText("正在更新所选范围的预览…");
     sync();
     try {
       const accepted = await hooks.preview(keys);
@@ -211,14 +271,19 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
         accepted.preview.items.map((row) => [row.key, row.action]),
       );
       for (const element of actions)
-        element.textContent =
-          actionText[byKey.get(element.dataset.openapiReviewAction)];
+        element.textContent = uiText(
+          actionText[byKey.get(element.dataset.openapiReviewAction)],
+        );
       fresh = true;
       hooks.accept(accepted);
-      message.textContent = "预览已更新。所选接口及必要依赖可确认导入。";
+      message.textContent = uiText(
+        hooks.apipost
+          ? "预览已更新。所选资源及必要依赖可确认导入。"
+          : "预览已更新。所选接口及必要依赖可确认导入。",
+      );
     } catch (error) {
       if (!locked && root.isConnected && matches())
-        message.textContent = error.message;
+        message.textContent = uiText(error.message);
     } finally {
       loading = false;
       if (!locked && root.isConnected) sync();
@@ -226,10 +291,12 @@ export function bindOpenAPISelection(root, initialFresh, hooks) {
   });
   sync();
   return {
-    matches: (keys) => read().join("\0") === keys.join("\0"),
+    matches: matchesSelection,
     lock() {
       locked = true;
       for (const control of [all, ...checks, refresh]) control.disabled = true;
     },
   };
 }
+import { apipostImportKinds } from "./openapi-file-review.js";
+import { uiText } from "./workbench-language.js";

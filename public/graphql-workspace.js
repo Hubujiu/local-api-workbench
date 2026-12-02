@@ -104,7 +104,9 @@ export function graphqlWorkspaceHTML(request, drafts, esc, ownerId) {
   const data = drafts.read(request);
   const fallback = request.graphqlNamedQueries
     ? `<span class="muted">${rawCollectionNotice}</span>`
-    : uiHTML('<button type="button" id="graphql-detach" class="ghost">使用原始 HTTP 正文</button>');
+    : uiHTML(
+        '<button type="button" id="graphql-detach" class="ghost">使用原始 HTTP 正文</button>',
+      );
   const opened = data && drafts.variablesOpen(request);
   const pending = data && drafts.pending(request);
   const operation =
@@ -156,14 +158,49 @@ ${esc(value("variablesSource"))}</textarea>
 
 export function bindGraphQLWorkspace(
   root,
-  { request, drafts, directory, named, owns, revised, redraw, changed, detach },
+  {
+    request,
+    drafts,
+    directory,
+    named,
+    owns,
+    revised,
+    redraw,
+    changed,
+    detach,
+    fetchSchema,
+    editArguments,
+  },
 ) {
   const query = root.querySelector("#graphql-query");
   const error = root.querySelector(".graphql-error");
   const active = () => root.isConnected && owns();
   const schema = root.querySelector(".graphql-schema-directory");
   if (schema)
-    bindGraphQLSchemaDirectory(schema, { request, directory, owns: active });
+    bindGraphQLSchemaDirectory(schema, {
+      request,
+      directory,
+      owns: active,
+      changed,
+      fetchSchema,
+      query: () => query.value,
+      updateQuery: (value) => {
+        stage("query", value);
+        query.value = value;
+        if (includeOperation?.checked && operation && value) {
+          const names = [
+            ...value.matchAll(
+              /^(?:query|mutation|subscription) ([_A-Za-z][_0-9A-Za-z]*)/gm,
+            ),
+          ].map((match) => match[1]);
+          if (!names.includes(operation.value) && names.length) {
+            operation.value = operationCandidate = names[0];
+            stage("operationName", operation.value);
+          }
+        }
+      },
+      editArguments,
+    });
   const attempt = (fn) => {
     if (!active()) return;
     try {
@@ -179,6 +216,7 @@ export function bindGraphQLWorkspace(
       active,
       add: (keyboard) => attempt(() => named.add(keyboard)),
       select: (id, keyboard) => attempt(() => named.select(id, keyboard)),
+      editExample: (id, opener) => attempt(() => named.editExample(id, opener)),
       prepareRename: (id) => {
         const action = attempt(() => named.prepareRename(id));
         return (
@@ -257,6 +295,7 @@ export function bindGraphQLWorkspace(
   root.querySelector("#graphql-discard")?.addEventListener("click", () =>
     attempt(() => {
       if (drafts.discard(request)) revised();
+      directory.clearSelection(request);
       redraw();
     }),
   );

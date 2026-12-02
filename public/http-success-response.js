@@ -123,7 +123,10 @@ const esc = (value) =>
 const tagPattern =
   /<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<\/?[A-Za-z][^<>]{0,2000}>/g;
 
-export function httpSuccessResponseHTML(exampleChoices = []) {
+export function httpSuccessResponseHTML(
+  exampleChoices = [],
+  { named = false } = {},
+) {
   return uiHTML`<section class="http-success-response" aria-label="实时响应正文">
   <div class="http-success-response-toolbar" role="group" aria-label="响应显示格式">
     <div class="http-response-mode-group">
@@ -138,8 +141,8 @@ export function httpSuccessResponseHTML(exampleChoices = []) {
     <button class="ghost response-code-tool" type="button" data-wrap-http-body aria-pressed="false" aria-label="自动换行" title="自动换行">${icon("⇄")}</button>
     <details class="http-response-to-example"><summary>保存为响应示例</summary>
       <div class="http-response-example-menu">
-        ${exampleChoices.map(({ key, name, status }) => `<button type="button" data-capture-example="${esc(key)}"><span>${esc(name)}</span><small>(${esc(status)})</small></button>`).join("")}
-        <button type="button" data-capture-example="new">${icon("add")}新增响应示例</button>
+        ${exampleChoices.map(({ key, name, status }) => `<button type="button" data-capture-example="${esc(key)}"><span>${esc(name)}</span>${status === undefined ? "" : `<small>(${esc(status)})</small>`}</button>`).join("")}
+        ${named ? "" : uiHTML`<button type="button" data-capture-example="new">${icon("add")}新增响应示例</button>`}
       </div>
     </details>
   </div>

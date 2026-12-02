@@ -69,6 +69,7 @@ import { newGraphQLEditorRequest } from "./graphql-editor.js";
 import {
   prepareGraphQLNamedQueryChange,
   readGraphQLNamedQueries,
+  readGraphQLNamedResponse,
 } from "./graphql-named-queries.js";
 import {
   createGraphQLResponseFence,
@@ -99,7 +100,12 @@ import {
   selectableProjects,
 } from "./project-switcher.js";
 import { openRecycleBin, recycleBinEntries } from "./empty-trash.js";
-import { databaseConnectionHTML } from "./database-connection-view.js";
+import {
+  databaseConnectionHTML,
+  loadDatabaseSSHKey,
+  readDatabaseSSH,
+  updateDatabaseSSH,
+} from "./database-connection-view.js";
 import {
   databaseManagerHTML,
   bindDatabaseManager,
@@ -290,13 +296,19 @@ import {
   createSocketIOState,
   createSocketIOController,
   selectSocketIO,
+  socketIOCanSendTabMessage,
+  syncSocketIOTabPayloadControls,
   invalidateSocketIO,
   socketIOResponseExampleBody,
   renderSocketIO,
   bindSocketIO,
 } from "./socketio-workbench.js";
 import { socketIOListenerRows } from "./socketio-listeners.js";
-import { validateSocketIOExampleSchema } from "./socketio-example-schema.js";
+import {
+  socketIOSchemaHasModels,
+  validateSocketIOExampleSchema,
+} from "./socketio-example-schema.js";
+import { bindSocketIOSchemaTable } from "./socketio-schema-table.js";
 import {
   createGrpcUnaryState,
   createGrpcUnaryController,
@@ -348,11 +360,12 @@ import {
   assertOpenAPIApplyReceipt,
   assertOpenAPIReview,
   openAPIReviewMarkup,
-  readOpenAPIReviewInput,
+  readDefinitionFileReviewInput,
 } from "./openapi-file-review.js";
 import {
   assertOpenAPISubsetPlan,
   bindOpenAPISelection,
+  apipostFileSelectionScope,
   openAPISelectionScope,
   scopedOpenAPIInput,
 } from "./openapi-file-selection.js";
@@ -963,7 +976,7 @@ function bindSocketIOWorkbench() {
         socketioNavigationGeneration === navigation
       ) {
         const active = tab ? document.activeElement : null;
-        const editorFocus = active?.closest("#socketio-listeners,#socketio-example-editor") ? active.id : "";
+        const editorFocus = active?.closest("#socketio-listeners,#socketio-example-editor,#socketio-payload-schema,#socketio-payload-generate") ? active.id : "";
         render(preserveEditingFocus);
         if (editorFocus && document.activeElement === document.body)
           document.getElementById(editorFocus)?.focus({ preventScroll: true });
@@ -1153,15 +1166,19 @@ function bindGrpcWorkbench() {
       tab.messages[tab.messageIndex].body = state.message;
       markProtocolMessageDraft(tab);
     } : undefined,
+    onMetadataEdit: tab ? (rows) => {
+      tab.grpcMessageGroup.metadataRows = rows;
+      markProtocolMessageDraft(tab);
+    } : undefined,
     confirmDiscard: () => confirm("当前gRPC定义草稿未保存，确定切换定义？"),
     assertCurrent: current,
-    onChange: () => {
+    onChange: (preserveEditingFocus = false) => {
       if (
         page === "grpc" &&
         grpcWorkbenchState === state &&
         grpcNavigationGeneration === navigation
       )
-        render();
+        render(preserveEditingFocus);
     },
     setBusy: (value) => {
       if (value) {
@@ -1275,6 +1292,15 @@ function showGrpcMessageGroup(tab) {
   }
   if (tab.grpcMessageGroup === group) return;
   tab.grpcMessageGroup = group;
+  const saved = tab.state.saved;
+  if (
+    !group.metadataRows && saved?.requiredMetadata?.length &&
+    saved.service === service && saved.method === method
+  ) {
+    group.metadataRows = saved.requiredMetadata.map((key) => ({ key, description: "", enabled: true }));
+    group.stored = true;
+  }
+  tab.state.metadataRows = structuredClone(group.metadataRows ?? []);
   tab.messages = group.messages;
   selectProtocolMessage(tab, group.activeMessage);
 }
@@ -1294,7 +1320,9 @@ function protocolMessageEditor(tab) {
         item.name === service && item.methods.some((entry) => entry.name === method),
       ),
     )
-    .map(({ service, method, messages }) => ({ service, method, messages }));
+    .map(({ service, method, messages, metadataRows }) => ({
+      service, method, messages, ...(metadataRows !== undefined ? { metadataRows } : {}),
+    }));
   return structuredClone({ grpcMessages });
 }
 
@@ -1311,6 +1339,17 @@ function bindProtocolMessageList(tab, root) {
   const exampleFormat = root.querySelector("#socketio-example-format");
   const exampleBody = root.querySelector("#socketio-example-body");
   const exampleSchema = root.querySelector("#socketio-example-schema");
+  const exampleGenerate = root.querySelector("#socketio-example-generate");
+  const payload = root.querySelector("#socketio-payload");
+  const payloadFormat = root.querySelector("#socketio-payload-format");
+  const payloadSchema = root.querySelector("#socketio-payload-schema");
+  const payloadGenerate = root.querySelector("#socketio-payload-generate");
+  const payloadSend = root.querySelector("#socketio-send");
+  const updateRequestActions = () => {
+    payloadSchema.disabled = payloadGenerate.disabled = payloadFormat.value !== "JSON";
+    payloadSend.disabled = !socketIOCanSendTabMessage(tab.state);
+  };
+  payloadFormat?.addEventListener("change", updateRequestActions);
   if (exampleEditor) {
     exampleEditor.ontoggle = () => {
       if (exampleEditor.isConnected) tab.responseExampleOpen = exampleEditor.open;
@@ -1327,6 +1366,7 @@ function bindProtocolMessageList(tab, root) {
       if (changingFormat) {
         exampleBody.value = socketIOResponseExampleBody(message.response);
         exampleSchema.disabled = format !== "JSON";
+        exampleGenerate.disabled = format !== "JSON";
       }
       markProtocolMessageDraft(tab);
     };
@@ -1338,38 +1378,138 @@ function bindProtocolMessageList(tab, root) {
   const focus = (selector) => {
     if (owns()) $(".api-wire-tab")?.querySelector(selector)?.focus();
   };
-  if (exampleSchema) {
-    exampleSchema.onclick = () => {
+  for (const request of [true, false]) {
+    const schemaButton = request ? payloadSchema : exampleSchema;
+    const generateButton = request ? payloadGenerate : exampleGenerate;
+    if (!schemaButton || !generateButton) continue;
+    const format = request ? payloadFormat : exampleFormat;
+    const read = (message) => request
+      ? { format: message.format, body: message.body, schema: message.requestSchema }
+      : message.response;
+    let generating = false;
+    generateButton.onclick = async () => {
+      const message = tab.messages[tab.messageIndex], previous = read(message);
+      if (previous?.format !== "JSON" || generating) return;
+      const schema = structuredClone(previous.schema ?? { type: "object" });
+      const receipt = JSON.stringify(previous);
+      const current = () => owns() && tab.messages[tab.messageIndex] === message && JSON.stringify(read(message)) === receipt;
+      generating = true;
+      generateButton.disabled = true;
+      try {
+        const { sample } = await api("/projects/" + owner + "/sample", "POST", { schema, socketioExample: true });
+        if (!current() || !root.isConnected || $("#dialog").open) return;
+        const body = JSON.stringify(sample, null, 4);
+        if (request) {
+          message.body = tab.state.tabPayload = payload.value = body;
+          payloadSend.disabled = !socketIOCanSendTabMessage(tab.state);
+          markProtocolMessageDraft(tab);
+          return;
+        }
+        modal(
+          "生成响应示例",
+          uiHTML`<p>应用后替换当前消息的响应示例。</p><pre>${esc(body)}</pre>`,
+          () => {
+            if (!current()) throw Error("消息已变化，请重新选择");
+            message.response = { ...previous, body };
+            exampleBody.value = body;
+            markProtocolMessageDraft(tab);
+          },
+          "应用到示例",
+          () => focus("#socketio-example-generate"),
+        );
+      } catch (error) {
+        if (current()) toast(uiText(error.message));
+      } finally {
+        generating = false;
+        if (generateButton.isConnected) {
+          generateButton.disabled = format.value !== "JSON";
+          if (request && owns() && document.activeElement === document.body)
+            focus("#socketio-payload-generate");
+        }
+      }
+    };
+    schemaButton.onclick = () => {
       const message = tab.messages[tab.messageIndex];
-      const initial = message.response?.schema ?? { type: "object" };
+      const initial = read(message)?.schema ?? { type: "object" };
+      let view = "fields", readFields;
+      const feedback = (message) => {
+        const error = $("#socketio-example-schema-error");
+        error.textContent = uiText(message);
+        error.hidden = !message;
+      };
+      const readRaw = () => {
+        let schema;
+        try { schema = JSON.parse($("#socketio-example-schema-raw").value); }
+        catch { throw Error("请输入有效的 JSON 数据结构"); }
+        validateSocketIOExampleSchema(schema);
+        return schema;
+      };
       modal(
-        "响应数据结构",
-        uiHTML`<label class="wire-code">响应数据结构 JSON<textarea id="socketio-example-schema-raw" spellcheck="false">\n${esc(JSON.stringify(initial, null, 4))}</textarea></label><p class="muted">支持普通字段、数组和必填设置。模型引用和生成规则待接入。</p><p id="socketio-example-schema-error" class="field-error" role="alert" hidden></p>`,
+        request ? "请求数据结构" : "响应数据结构",
+        uiHTML`<section class="socketio-schema-modal">
+          <div class="wire-panel-tabs" role="group" aria-label="${esc(uiText(request ? "请求结构视图" : "响应结构视图"))}">
+            <button type="button" id="socketio-schema-fields-view" class="ghost">字段表</button>
+            <button type="button" id="socketio-schema-raw-view" class="ghost">Raw 编辑</button>
+          </div>
+          <div id="socketio-schema-fields"></div>
+          <label id="socketio-schema-raw-pane" class="wire-code" hidden>${esc(uiText(request ? "请求数据结构 JSON" : "响应数据结构 JSON"))}<textarea id="socketio-example-schema-raw" spellcheck="false">\n${esc(JSON.stringify(initial, null, 4))}</textarea></label>
+          <p class="muted">支持当前项目的基础对象模型。Mock 支持 JSON 字面量和内置函数。</p>
+          <p id="socketio-example-schema-error" class="field-error" role="alert" hidden></p>
+        </section>`,
         () => {
-          if (!owns() || tab.messages[tab.messageIndex] !== message || message.response?.format !== "JSON")
+          if (!owns() || tab.messages[tab.messageIndex] !== message || read(message)?.format !== "JSON")
             throw Error("消息已变化，请重新选择");
-          let schema;
-          try {
-            schema = JSON.parse($("#socketio-example-schema-raw").value);
-          } catch {
-            throw Error("请输入有效的 JSON 数据结构");
-          }
+          const schema = view === "fields" ? readFields() : readRaw();
           validateSocketIOExampleSchema(schema);
+          const editable = request ? message : message.response;
+          const key = request ? "requestSchema" : "schema";
           if (schema.type === "object" && Object.keys(schema).length === 1)
-            delete message.response.schema;
-          else message.response.schema = schema;
+            delete editable[key];
+          else editable[key] = schema;
           markProtocolMessageDraft(tab);
         },
         "确定",
-        () => focus("#socketio-example-schema"),
+        () => focus("#" + schemaButton.id),
         (message) => {
-          const error = $("#socketio-example-schema-error");
-          error.textContent = uiText(message);
-          error.hidden = false;
-          $("#socketio-example-schema-raw")?.focus({ preventScroll: true });
+          feedback(message);
+          if (view === "raw") $("#socketio-example-schema-raw").focus({ preventScroll: true });
         },
       );
-      $("#socketio-example-schema-raw")?.focus({ preventScroll: true });
+      const fieldPanel = $("#socketio-schema-fields"), rawPanel = $("#socketio-schema-raw-pane");
+      const fieldsView = $("#socketio-schema-fields-view"), rawView = $("#socketio-schema-raw-view");
+      const rawInput = $("#socketio-example-schema-raw");
+      const show = (next) => {
+        view = next;
+        fieldPanel.hidden = view !== "fields";
+        rawPanel.hidden = view !== "raw";
+        fieldsView.setAttribute("aria-pressed", String(view === "fields"));
+        rawView.setAttribute("aria-pressed", String(view === "raw"));
+        (view === "fields" ? fieldsView : rawInput).focus({ preventScroll: true });
+      };
+      const showFields = (schema) => {
+        readFields = bindSocketIOSchemaTable(fieldPanel, schema, {
+          esc,
+          feedback,
+          tableLabel: request ? "请求字段" : "响应字段",
+          models: new Map((project.dictionary ?? []).map((model) => [model.id, model])),
+        });
+        show("fields");
+      };
+      fieldsView.onclick = () => {
+        if (view === "fields") return;
+        try { showFields(readRaw()); feedback(""); }
+        catch (error) { feedback(error.message); }
+      };
+      rawView.onclick = () => {
+        if (view === "raw") return;
+        try {
+          rawInput.value = JSON.stringify(readFields(), null, 4);
+          show("raw");
+          feedback("");
+        } catch (error) { feedback(error.message); }
+      };
+      try { showFields(initial); }
+      catch (error) { show("raw"); feedback(error.message); }
     };
   }
   const choose = (index) => {
@@ -1381,13 +1521,16 @@ function bindProtocolMessageList(tab, root) {
     }
     const body = root.querySelector(tab.type === "grpc" ? "#grpc-message" : "#socketio-payload");
     body.value = tab.messages[index].body;
-    if (tab.type === "socketio")
-      root.querySelector("#socketio-payload-format").value = tab.state.tabPayloadFormat;
+    if (payloadFormat) {
+      syncSocketIOTabPayloadControls(root, tab.state);
+      updateRequestActions();
+    }
     if (exampleEditor) {
       const example = tab.messages[index].response;
       exampleFormat.value = example?.format || "Text";
       exampleBody.value = socketIOResponseExampleBody(example);
       exampleSchema.disabled = exampleFormat.value !== "JSON";
+      exampleGenerate.disabled = exampleFormat.value !== "JSON";
     }
   };
   const rename = (button) => {
@@ -1986,11 +2129,16 @@ function makeExtraTab(type, definition, fields = {}) {
     } else {
       tab.grpcMessageGroups = new Map(
         (editor?.grpcMessages || [])
-          .filter((group) => group.messages.length)
-          .map((group) => [
-            JSON.stringify([group.service, group.method]),
-            { ...structuredClone(group), activeMessage: 0, stored: true },
-          ]),
+          .filter((group) => group.messages.length || group.metadataRows?.length)
+          .map((saved) => {
+            const group = structuredClone(saved);
+            if (!group.messages.length)
+              group.messages.push({ name: uiText("自定义参数"), body: "" });
+            return [
+              JSON.stringify([group.service, group.method]),
+              { ...group, activeMessage: 0, stored: true },
+            ];
+          }),
       );
       showGrpcMessageGroup(tab);
     }
@@ -3101,10 +3249,11 @@ function previewDraftOwner() {
     },
   };
 }
-// The classic import modes stay independent. This review lane only consumes the
-// explicitly selected OpenAPI file, never the paste buffer or another project.
-function bindOpenAPIFileReview(shell) {
-  const button = shell.querySelector("#local-import-preview-file");
+// A review consumes the chosen file and keeps the source and destination bound
+// until confirmation. The classic import modes remain independent.
+function bindDefinitionFileReview(shell) {
+  const openapiButton = shell.querySelector("#local-import-preview-file");
+  const apipostButton = shell.querySelector("#local-import-preview-apipost");
   const file = shell.querySelector("#import-file");
   const mode = shell.querySelector("#import-mode");
   const status = shell.querySelector("#local-import-preview-status");
@@ -3112,15 +3261,16 @@ function bindOpenAPIFileReview(shell) {
   let sourceGeneration = 0;
   for (const name of ["input", "change"])
     shell.addEventListener(name, () => sourceGeneration++);
-  button.addEventListener("click", async () => {
+  const previewFile = async (format, button) => {
     const selected = file.files[0];
-    if (button.disabled || mode.value !== "interfaces" || !selected) return;
+    const inputMode = mode.value, apipost = format === "apipost";
+    if (button.disabled || !selected || (inputMode !== "interfaces" && !(apipost && inputMode === "apipost-file"))) return;
     const source = sourceGeneration;
     const originalRevision = modalRevision;
     const classicApply = $(inDialog ? "#dialog-save" : "#manual-import-submit");
     button.disabled = true;
     classicApply.disabled = true;
-    status.textContent = "正在读取并预览所选文件…";
+    status.textContent = uiText("正在读取并预览所选文件…");
     const isOriginal = () =>
       shell.isConnected &&
       $("#dialog").open === inDialog &&
@@ -3161,19 +3311,21 @@ function bindOpenAPIFileReview(shell) {
         if (
           !isOriginal() ||
           source !== sourceGeneration ||
-          mode.value !== "interfaces" ||
+          mode.value !== inputMode ||
           file.files[0] !== selected
         )
           throw Error("所选文件或导入方式已变化，请重新预览");
       };
       assertSource();
-      const input = await readOpenAPIReviewInput(selected);
+      const input = await readDefinitionFileReviewInput(selected, format);
       assertSource();
       const route = "/projects/" + owner.id;
       const preview = await api(route + "/import-preview", "POST", input);
       assertSource();
-      const allowed = assertOpenAPIReview(preview, configRevision);
-      const scope = allowed
+      const allowed = assertOpenAPIReview(preview, configRevision, undefined, apipost);
+      const scope = apipost
+        ? apipostFileSelectionScope(preview)
+        : allowed
         ? openAPISelectionScope(input.document, preview)
         : null;
       const initialKeys = scope ? [...scope.labels.keys()] : null;
@@ -3184,7 +3336,7 @@ function bindOpenAPIFileReview(shell) {
       let pending = canApply ? { input, preview, keys: initialKeys } : null;
       let reviewRevision, choices;
       modal(
-        "预览 Swagger / OpenAPI",
+        apipost ? "预览 Apipost" : "预览 Swagger / OpenAPI",
         openAPIReviewMarkup({
           projectName: owner.name,
           fileName: selected.name,
@@ -3244,7 +3396,7 @@ function bindOpenAPIFileReview(shell) {
               modalRevision === reviewRevision &&
               alert?.isConnected
             ) {
-              alert.textContent = error.message;
+              alert.textContent = uiText(error.message);
               // The shared modal resets the button after its callback rejects.
               setTimeout(() => {
                 if (
@@ -3274,6 +3426,7 @@ function bindOpenAPIFileReview(shell) {
       $("#dialog-save").disabled = !canApply;
       if (scope) {
         choices = bindOpenAPISelection($(".openapi-file-review"), canApply, {
+          apipost,
           invalidate() {
             pending = null;
             $("#dialog-save").disabled = true;
@@ -3284,7 +3437,7 @@ function bindOpenAPIFileReview(shell) {
             const plan = await api(route + "/import-preview", "POST", scoped);
             assertOwner(reviewRevision);
             const excluded = assertOpenAPISubsetPlan(scope, keys, plan);
-            if (!assertOpenAPIReview(plan, configRevision, excluded))
+            if (!assertOpenAPIReview(plan, configRevision, excluded, apipost))
               throw Error("所选范围包含不可导入的变更；未导入任何内容");
             return { input: scoped, preview: plan, keys };
           },
@@ -3296,14 +3449,17 @@ function bindOpenAPIFileReview(shell) {
       }
       $(".openapi-file-review").focus();
     } catch (error) {
-      if (isOriginal()) status.textContent = error.message;
+      if (isOriginal()) status.textContent = uiText(error.message);
     } finally {
       if (isOriginal()) {
         button.disabled = false;
         classicApply.disabled = false;
       }
     }
-  });
+  };
+  openapiButton.onclick = () => previewFile("openapi", openapiButton);
+  apipostButton.onclick = () => previewFile("apipost", apipostButton);
+  return () => previewFile("apipost", $("#manual-import-submit"));
 }
 function openScopedDefinitionExport() {
   const context = previewDraftOwner();
@@ -3389,6 +3545,7 @@ function modal(
   label = "确定",
   afterClose,
   onError = toast,
+  alternate,
 ) {
   curlPreview.dismiss();
   const d = $("#dialog"),
@@ -3413,7 +3570,7 @@ function modal(
       "cancel",
       (event) => {
         event.preventDefault();
-        closeThisModal();
+        if (!alternate || !submitting) closeThisModal();
       },
       options,
     );
@@ -3421,33 +3578,43 @@ function modal(
       "submit",
       (event) => {
         event.preventDefault();
-        closeThisModal(event.submitter?.value);
+        if (!alternate || !submitting) closeThisModal(event.submitter?.value);
       },
       options,
     );
   }
-  $("#dialog-save").disabled = false;
+  const saveButton = $("#dialog-save"), alternateButton = $("#dialog-alternate");
+  saveButton.disabled = false;
+  alternateButton.hidden = !alternate;
+  alternateButton.disabled = false;
+  alternateButton.textContent = alternate ? uiText(alternate.label) : "";
   $("#dialog-title").textContent = uiText(title);
   $("#dialog-content").innerHTML = html;
   for (const button of $("#dialog-content").querySelectorAll("button"))
     button.type = "button";
-  $("#dialog-save").textContent = uiText(label);
+  saveButton.textContent = uiText(label);
   d.querySelector('footer [value="cancel"]').textContent = uiText("取消");
   d.querySelector('header [value="cancel"]').setAttribute("aria-label", uiText("关闭"));
-  $("#dialog-save").onclick = async () => {
+  const submit = async (action) => {
     if (submitting) return;
     submitting = true;
-    $("#dialog-save").disabled = true;
+    saveButton.disabled = true;
+    alternateButton.disabled = true;
     try {
-      await onSave();
+      await action();
       closeThisModal();
     } catch (e) {
       if (modalRevision === revision) onError(e.message);
     } finally {
       submitting = false;
-      if (modalRevision === revision) $("#dialog-save").disabled = false;
+      if (modalRevision === revision) {
+        saveButton.disabled = false;
+        alternateButton.disabled = false;
+      }
     }
   };
+  saveButton.onclick = () => submit(onSave);
+  alternateButton.onclick = alternate ? () => submit(alternate.action) : null;
   d.showModal();
   $("#dialog-content input")?.focus();
 }
@@ -3568,7 +3735,7 @@ async function writeProjectPreference(projectId, key, produce, { adopt, verify, 
   } catch (error) {
     if (committing && error.projectCommitOutcome?.commit_outcome !== "not_committed") {
       operation.requireReconciliation();
-      throw Error("设置保存结果未确认，请刷新项目核对。 " + error.message);
+      throw Error(uiText("设置保存结果未确认，请刷新项目核对。 {detail}", { detail: uiText(error.message) }));
     }
     throw error;
   } finally {
@@ -4297,7 +4464,10 @@ function openDirectoryExport(items, restoreFocus) {
       : format;
   };
   const http = items.filter(({ kind }) => kind === "http");
-  const canCopySocketIO = items.length === 1 && items[0].kind === "socketio";
+  const only = items.length === 1 ? items[0] : undefined;
+  const clipboardKind = only && context.owner.requests.some((request) => request.id === only.id && request.graphqlEditorVersion === 1)
+    ? "graphql"
+    : ["grpc", "socketio"].includes(only?.kind) ? only.kind : null;
   const exportKind = (row) =>
     row.kind === "http"
       ? "api"
@@ -4320,12 +4490,41 @@ function openDirectoryExport(items, restoreFocus) {
   };
   modal(
     "导出",
-    directoryExportHTML(http.length, items.length, canCopySocketIO),
+    directoryExportHTML(http.length, items.length, Boolean(clipboardKind)),
     async () => {
       report("");
       assertCurrent();
       const selected = selectedFormat();
       const copy = selected === "apipost-clipboard";
+      const path = "/projects/" + context.owner.id;
+      if (copy && clipboardKind === "graphql") {
+        const read = async () => {
+          const { text } = await api(path + "/directory-clipboard?" + new URLSearchParams({ graphql: only.id }));
+          const node = JSON.parse(text);
+          if (node?.target_type !== "graphql" || node.name !== only.name)
+            throw Error("剪贴板内容与所选接口不一致");
+          return text;
+        };
+        const text = await read();
+        assertCurrent();
+        modal(
+          "复制 GraphQL 接口",
+          uiHTML`<p>${esc(uiText("将 {name} 的查询、变量、响应示例及 Schema 复制到系统剪贴板。", { name: only.name }))}</p><p class="muted">在 Apipost 中打开目标目录，选择「粘贴接口/文本」。</p>` + errorRegion,
+          async () => {
+            assertCurrent();
+            const current = await read();
+            assertCurrent();
+            if (current !== text) throw Error("所选定义已经变化，请重新打开导出确认");
+            await writeWorkbenchClipboard(current);
+            toast("复制成功");
+          },
+          "确定复制",
+          restoreFocus,
+          report,
+        );
+        context.bindDialog();
+        return;
+      }
       const format = copy ? "apipost" : selected;
       const input = {
         format,
@@ -4337,7 +4536,6 @@ function openDirectoryExport(items, restoreFocus) {
           })),
         },
       };
-      const path = "/projects/" + context.owner.id;
       const preview = assertScopedExportPreview(
         await api(path + "/export-preview", "POST", input),
         input,
@@ -4359,10 +4557,10 @@ function openDirectoryExport(items, restoreFocus) {
         const document = assertScopedExportResult(result, preview);
         if (copy) {
           const nodes = Array.isArray(document.apis)
-            ? document.apis.filter((node) => node?.target_type === "socketio")
+            ? document.apis.filter((node) => node?.target_type === clipboardKind)
             : [];
-          if (!canCopySocketIO || nodes.length !== 1 || nodes[0].name !== items[0].name)
-            throw Error("剪贴板内容与所选 Socket.IO 接口不一致");
+          if (!clipboardKind || nodes.length !== 1 || nodes[0].name !== items[0].name)
+            throw Error("剪贴板内容与所选接口不一致");
           await writeWorkbenchClipboard(JSON.stringify(nodes[0]));
           toast("复制成功");
         } else {
@@ -4370,9 +4568,31 @@ function openDirectoryExport(items, restoreFocus) {
         }
       };
       if (copy) {
+        const grpc = clipboardKind === "grpc";
+        const grpcDefinition = grpc
+          ? context.owner.settings?.grpcDefinitions?.find(({ id }) => id === only.id)
+          : undefined;
+        const grpcBundle = Object.keys(grpcDefinition?.files ?? {}).length > 0;
+        const messageSchemas = grpc
+          ? []
+          : (context.owner.settings?.wireTabEditors?.[only.id]?.messages.flatMap(
+              (message) => [message.requestSchema, message.response?.schema],
+            ) ?? []);
+        const socketIOModels = messageSchemas.some((schema) =>
+          socketIOSchemaHasModels(schema),
+        );
+        const socketIOOverrides = messageSchemas.some((schema) =>
+          socketIOSchemaHasModels(schema, true),
+        );
+        const summary = uiText(
+          grpc
+            ? "将 {name} 所选方法的 Proto、请求示例及 Metadata 行复制到系统剪贴板。Metadata 值留空。"
+            : "将 {name} 的已保存定义复制到系统剪贴板，包含监听事件、消息与响应示例，以及 Ack 设置。",
+          { name: items[0].name },
+        );
         modal(
-          "复制 Socket.IO 接口",
-          uiHTML`<p>${esc(uiText("将 {name} 的已保存定义复制到系统剪贴板，包含监听事件、消息与响应示例，以及 Ack 设置。", { name: items[0].name }))}</p><p class="muted">在 Apipost 中打开目标目录，选择「粘贴接口/文本」。</p>` + errorRegion,
+          grpc ? "复制 gRPC 接口" : "复制 Socket.IO 接口",
+          uiHTML`<p>${esc(summary)}</p><p class="muted">在 Apipost 中打开目标目录，选择「粘贴接口/文本」。</p>${grpcBundle ? uiHTML`<p class="muted">支持把同包、同语法的本地依赖合并为一个 Proto。</p>` : ""}${socketIOModels ? uiHTML`<p class="muted">剪贴板只携带模型引用。目标项目需要同 ID 的模型。</p>` : ""}${socketIOOverrides ? uiHTML`<p class="muted">Apipost 2.0.1 重新粘贴后可能隐藏有覆盖设置的字段。定义仍保留覆盖数据。</p>` : ""}` + errorRegion,
           finish,
           "确定复制",
           restoreFocus,
@@ -5412,10 +5632,16 @@ function responseContent(responseHeaders) {
     mode === "debug" &&
     responseTab === "body" &&
     isPopulatedHTTPResponse(response)
-  )
+  ) {
+    const named = request()?.graphqlEditorVersion === 1 && readGraphQLNamedQueries(request());
+    if (named) return httpSuccessResponseHTML(
+      named.items.map(({ id, name }) => ({ key: id, name })),
+      { named: true },
+    );
     return httpSuccessResponseHTML(
       debugExampleChoices(request()).choices.map(({ key, name, row, status }) => ({ key, name, status: row?.status ?? status })),
     );
+  }
   if (responseTab === "scriptResponse") {
     if (!response.scriptResponse)
       return uiHTML('<div class="notice">后置脚本可用 pm.response.setBody(value) / setCode(code) 创建处理视图；不改写原始网络证据。</div>');
@@ -5914,7 +6140,11 @@ function bind() {
         decode: (encoding, base64) => api("/http-response/decode", "POST", {encoding, base64}),
         change: (view) => HTTPResponseFormats.set(key, view),
         notify: toast,
-        capture: (choiceKey) => captureHTTPExample(choiceKey, ownedResponse),
+        capture: (choiceKey) => {
+          if (request()?.graphqlEditorVersion === 1 && readGraphQLNamedQueries(request()))
+            editGraphQLNamedExample(choiceKey, ownedResponse.body, $(".http-response-to-example > summary"));
+          else captureHTTPExample(choiceKey, ownedResponse);
+        },
         showAssertions: readAfterSendPresentation(workbenchStorage, "assertions"),
       },
     );
@@ -6046,6 +6276,7 @@ function bind() {
   });
   on("[data-close-extra-tab]", "click", async (event, button) => {
     const owner = project.id;
+    const sequence = projectOpenSequence;
     const tabs = projectExtraTabs();
     const tab = tabs.get(button.dataset.closeExtraTab);
     if (!tab) return;
@@ -6056,35 +6287,63 @@ function bind() {
       ["open", "connecting"].includes(tab.state.session.state)
     )
       throw Error("请先断开当前会话再关闭标签");
-    if (
-      (tab.state?.draftDirty || tab.dirty) &&
-      !confirm("关闭这个未保存的标签？")
-    )
-      return;
-    if (tab.session?.canStop) await tab.controller.stop();
-    if (tab.session?.canStop || tab.session?.phase?.startsWith("uncertain"))
-      throw Error("连接状态待核对，请断开后再关闭标签");
-    sessionStorage.removeItem(
-      "local-api-workspace-session:" + owner + ":" + tab.id,
-    );
-    tabs.delete(tab.id);
-    if (project.id !== owner) return;
-    if (activeExtraTab === tab) {
-      const index = workspaceTabOrder.indexOf("extra:" + tab.id);
-      const fallback =
-        workspaceTabOrder[index + 1] || workspaceTabOrder[index - 1];
-      activeExtraTab = null;
-      page = "apis";
-      if (fallback?.startsWith("extra:")) {
-        selectExtraTab(tabs.get(fallback.slice(6)));
-      } else if (fallback?.startsWith("doc:")) {
-        activeDocumentId = fallback.slice(4);
-      } else if (fallback?.startsWith("http:")) {
-        current = fallback.slice(5);
-        response = responses.get(project.id + ":" + current) || null;
+    const assertOpen = () => {
+      if (project.id !== owner || projectOpenSequence !== sequence || tabs.get(tab.id) !== tab)
+        throw Error("项目或标签已变化，请重新操作");
+    };
+    const close = async () => {
+      assertOpen();
+      if (tab.session?.canStop) await tab.controller.stop();
+      if (tab.session?.canStop || tab.session?.phase?.startsWith("uncertain"))
+        throw Error("连接状态待核对，请断开后再关闭标签");
+      sessionStorage.removeItem(
+        "local-api-workspace-session:" + owner + ":" + tab.id,
+      );
+      tabs.delete(tab.id);
+      if (project.id !== owner) return;
+      if (activeExtraTab === tab) {
+        const index = workspaceTabOrder.indexOf("extra:" + tab.id);
+        const fallback =
+          workspaceTabOrder[index + 1] || workspaceTabOrder[index - 1];
+        activeExtraTab = null;
+        page = "apis";
+        if (fallback?.startsWith("extra:")) {
+          selectExtraTab(tabs.get(fallback.slice(6)));
+        } else if (fallback?.startsWith("doc:")) {
+          activeDocumentId = fallback.slice(4);
+        } else if (fallback?.startsWith("http:")) {
+          current = fallback.slice(5);
+          response = responses.get(project.id + ":" + current) || null;
+        }
       }
+      render();
+    };
+    if (tab.state?.draftDirty || tab.dirty) {
+      if (tab.type === "grpc") {
+        modal(
+          "关闭未保存的标签",
+          uiHTML`<p><strong>${esc(tab.state.definition.name || tab.name)}</strong></p><p>修改尚未保存。要在关闭前保存吗？</p><p role="alert" id="tab-close-error"></p>`,
+          async () => {
+            await saveProtocolDraft(tab.type, tab.state, tab, assertOpen);
+            await close();
+          },
+          "保存并关闭",
+          () => {
+            if (project.id !== owner || projectOpenSequence !== sequence) return;
+            const focus = tabs.get(tab.id) === tab
+              ? $(`[data-close-extra-tab="${CSS.escape(tab.id)}"]`)
+              : $(".tab.selected .tab-switch") || $("#tab-add");
+            focus?.focus({ preventScroll: true });
+          },
+          (message) => { $("#tab-close-error").textContent = uiText(message); },
+          { label: "不保存", action: close },
+        );
+        $("#dialog footer [value=cancel]").focus();
+        return;
+      }
+      if (!confirm("关闭这个未保存的标签？")) return;
     }
-    render();
+    await close();
     if (event.detail === 0)
       ($(".tab.selected .tab-switch") || $("#tab-add"))?.focus();
   });
@@ -6467,8 +6726,19 @@ function bind() {
     const panel = $(".settings-import-page");
     const apply = $("#manual-import-submit");
     bindLocalProjectImport(manualImport);
-    bindOpenAPIFileReview(manualImport);
+    const previewApipost = bindDefinitionFileReview(manualImport);
+    const importMode = manualImport.querySelector("#import-mode");
+    const updateAction = () => {
+      apply.textContent = uiText(importMode.value === "apipost-file" ? "预览 Apipost" : "导入");
+    };
+    manualImport.addEventListener("change", updateAction);
+    updateAction();
     apply.addEventListener("click", async () => {
+      if (importMode.value === "apipost-file") {
+        if (!manualImport.querySelector("#import-file").files.length)
+          return toast("请先选择导入文件");
+        return previewApipost();
+      }
       apply.disabled = true;
       const revision = modalRevision;
       const intent = projectOpenRequestSequence;
@@ -8412,7 +8682,7 @@ function bind() {
       projectLocations.set(id, directory || path);
       storagePath.textContent = directory || path;
     }).catch(() => {
-      if (storagePath.isConnected) storagePath.textContent = "暂时无法读取位置";
+      if (storagePath.isConnected) storagePath.textContent = uiText("暂时无法读取位置");
     });
   }
   const statusSettings = $(".interface-status-page");
@@ -8635,6 +8905,33 @@ function bind() {
       request: target,
       drafts: graphqlDrafts,
       directory: graphqlSchemaDirectory,
+      fetchSchema: async (signal) => {
+        if (!owns() || busy || saving) throw Error("请先结束请求或保存，再获取 Schema");
+        collect();
+        const version = editVersion, environmentId = env();
+        const { cache } = await api("/projects/" + owner.id + "/graphql-schema", "POST", {
+          request: structuredClone(target), environmentId,
+        }, { signal });
+        if (!owns() || !graphqlEditor.isConnected || editVersion !== version || env() !== environmentId)
+          throw Error("请求或环境已变化，请重新获取 Schema");
+        return cache;
+      },
+      editArguments: (field, values, apply, opener) => {
+        if (!owns() || busy || saving || $("#dialog").open) return;
+        const version = editVersion;
+        modal(
+          "GraphQL 字段参数",
+          uiHTML`<p><strong>${esc(field.name)}</strong></p><div class="graphql-argument-fields">${field.args.map(({ name, label }, index) => `<label>${esc(name)} <small>${esc(label)}</small><input data-graphql-schema-argument="${index}" value="${esc(values[name] || "")}" spellcheck="false" autocomplete="off"></label>`).join("")}</div><p class="muted">输入 GraphQL 字面量或变量名，例如 $id。</p>`,
+          () => {
+            if (!owns() || version !== editVersion) throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+            apply(Object.fromEntries(field.args.map(({ name }, index) => [
+              name, $(`[data-graphql-schema-argument="${index}"]`).value.trim(),
+            ])));
+          },
+          "确定",
+          () => { if (owns() && opener.isConnected) opener.focus({ preventScroll: true }); },
+        );
+      },
       named: {
         add: (keyboard) =>
           changeNamed(
@@ -8654,6 +8951,10 @@ function bind() {
           ),
         prepareRename: prepareNamedRename,
         prepareDelete: prepareNamedDelete,
+        editExample: (id, opener) => {
+          namedState();
+          editGraphQLNamedExample(id, undefined, opener);
+        },
       },
       owns,
       revised: () => editVersion++,
@@ -8667,6 +8968,7 @@ function bind() {
           throw Error("请将所需查询复制到独立 HTTP 接口。");
         collect();
         delete target.graphqlEditorVersion;
+        delete target.graphqlSchemaCache;
         graphqlSchemaDirectory.clear(target);
         param = "body";
         mark();
@@ -9937,7 +10239,7 @@ function bind() {
     const shell = $("#dialog-content .local-project-import");
     if (shell) {
       bindLocalProjectImport(shell);
-      bindOpenAPIFileReview(shell);
+      bindDefinitionFileReview(shell);
     }
   });
   async function submitProjectImport({
@@ -10025,12 +10327,10 @@ function bind() {
     } catch (error) {
       if (posted && !error.importRejected) {
         operation.requireReconciliation();
-        throw Error(
-          error.message +
-            (importMode === "restore"
-              ? "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。"
-              : "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。"),
-        );
+        const guidance = importMode === "restore"
+          ? "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。"
+          : "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。";
+        throw Error(uiText(error.message) + uiText(guidance));
       }
       throw error;
     } finally {
@@ -10264,6 +10564,7 @@ function bind() {
     }
   });
   function databaseConnectionInput(type) {
+    const ssh = readDatabaseSSH($, type);
     return isPreviewDatabase(type)
       ? readDatabasePreviewConnection($("#db-type"), $, type)
       : {
@@ -10282,35 +10583,36 @@ function bind() {
           ssl: $("#db-tls").checked,
           ca: $("#db-tls").checked ? $("#db-ca").value : "",
           authSource: $("#db-auth-source").value,
+          ...(ssh ? { ssh } : {}),
         };
   }
   let connectionTest;
   on(".database-connection-config", "input", () => {
     connectionTest?.abort();
     connectionTest = undefined;
-    $("#db-test").textContent = "测试连接";
+    $("#db-test").textContent = uiText("测试连接");
     $("#db-test-status").textContent = "";
   });
   on("#db-test", "click", async (_, button) => {
     if (connectionTest) return connectionTest.abort();
     const type = $("#db-type").value;
-    const connection = databaseConnectionInput(type);
     const state = $("#db-test-status");
     const controller = new AbortController();
     connectionTest = controller;
-    state.textContent = "正在测试连接…";
-    button.textContent = "取消测试";
+    state.textContent = uiText("正在测试连接…");
+    button.textContent = uiText("取消测试");
     try {
+      const connection = databaseConnectionInput(type);
       const result = await api("/projects/" + project.id + "/database-test", "POST", connection, { signal: controller.signal });
       if (state.isConnected && connectionTest === controller && !controller.signal.aborted)
-        state.textContent = result.connected ? "连接成功" : "连接失败";
+        state.textContent = uiText(result.connected ? "连接成功" : "连接失败");
     } catch (error) {
       if (state.isConnected && connectionTest === controller)
-        state.textContent = controller.signal.aborted ? "测试已取消" : error.message;
+        state.textContent = uiText(controller.signal.aborted ? "测试已取消" : error.message);
     } finally {
       if (connectionTest === controller) {
         connectionTest = undefined;
-        button.textContent = "测试连接";
+        button.textContent = uiText("测试连接");
       }
     }
   });
@@ -10563,6 +10865,12 @@ function bind() {
     render();
   });
   on("#db-type,#db-tls", "change", updateDatabaseFields);
+  on("#db-ssh-enabled,#db-ssh-auth", "change", () =>
+    updateDatabaseSSH($, $("#db-type").value),
+  );
+  on("#db-ssh-key-file", "change", (_, input) =>
+    loadDatabaseSSHKey(input, $("#db-ssh-key")),
+  );
   on("#db-write", "change", (_, element) => {
     $("#db-query").textContent = uiText(element.checked
       ? "确认并执行写入"
@@ -10575,7 +10883,7 @@ function bind() {
       button = $("#db-query"),
       type = $("#db-type").value;
     if (button.disabled) return;
-    const connectionControls = [$("#db-type"), $("#db-tls")];
+    const connectionControls = [$("#db-type"), $("#db-tls"), $("#db-ssh-enabled"), $("#db-ssh-auth")];
     const input = isPreviewDatabase(type)
       ? {
           ...readDatabasePreviewConnection($("#db-type"), $, type),
@@ -10583,24 +10891,11 @@ function bind() {
           parameters: parseDatabaseParameterJSON($("#db-params").value),
         }
       : {
-          type,
-          host: $("#db-host").value,
-          port:
-            ["mysql", "goldendb"].includes(type)
-              ? mysqlPortInput($("#db-port").value)
-              : type === "mongodb"
-                ? mongoPortInput($("#db-port").value)
-                : Number($("#db-port").value),
-          user: $("#db-user").value,
-          password: $("#db-password").value,
-          database: $("#db-name").value,
-          ssl: $("#db-tls").checked,
+          ...databaseConnectionInput(type),
           ca: $("#db-tls").checked ? $("#db-ca").value || undefined : undefined,
-          authSource: $("#db-auth-source").value,
           allowWrite:
             ["sqlite", "postgres", "redis"].includes(type) &&
             $("#db-write").checked,
-          filename: $("#db-path").value,
           sql: $("#db-sql").value,
           parameters: ["redis", "mongodb"].includes(type)
             ? []
@@ -10748,11 +11043,12 @@ function bind() {
     const field = opener.dataset.editProjectField;
     const nameField = field === "name";
     const title = nameField ? "项目名称" : "项目描述";
+    const label = esc(uiText(title));
     const value = esc(owner[field] || "");
     const id = nameField ? "project-name" : "project-description";
     const control = nameField
-      ? uiHTML`<input id="${id}" aria-label="${title}" value="${value}" maxlength="100" placeholder="请输入项目名称" required>`
-      : `<textarea id="${id}" aria-label="${title}" maxlength="2000" placeholder="请输入项目描述">${value}</textarea>`;
+      ? uiHTML`<input id="${id}" aria-label="${label}" value="${value}" maxlength="100" placeholder="请输入项目名称" required>`
+      : `<textarea id="${id}" aria-label="${label}" maxlength="2000" placeholder="${esc(uiText("请输入项目描述"))}">${value}</textarea>`;
     modal(title, `<div class="project-metadata-edit">${control}<p class="field-error" role="alert" hidden></p></div>`, async () => {
       if (project !== owner || saving || page !== "settings" || settingsSection !== "settings-basic")
         throw Error("当前项目已变化，请重新打开设置");
@@ -10764,7 +11060,7 @@ function bind() {
     }, "确定", () => $("[data-edit-project-field='" + field + "']")?.focus({ preventScroll: true }), (message) => {
       const feedback = $(".project-metadata-edit .field-error");
       feedback.hidden = false;
-      feedback.textContent = message;
+      feedback.textContent = uiText(message);
     });
     $("#" + id).focus();
     if (nameField) $("#" + id).select();
@@ -10834,11 +11130,17 @@ function bind() {
     ),
   );
   function editService(id) {
-    const server = (project.servers || []).find((item) => item.id === id);
+    const owner = project;
+    const server = (owner.servers || []).find((item) => item.id === id);
+    if (id && !server) throw Error("服务不存在");
     modal(
       server ? "编辑共享服务" : "新建共享服务",
-      uiHTML`<label>服务名称</label><input id="service-name" value="${esc(server?.name || "")}">${project.environments.map((environment) => uiHTML`<label>${esc(environment.name)} 地址</label><input data-service-url="${environment.id}" value="${esc(environment.serverUrls?.[id] || "")}" placeholder="https://api.example.com">`).join("")}`,
+      uiHTML`<label for="service-name">服务名称</label><input id="service-name" value="${esc(server?.name || "")}">${owner.environments.map((environment) => {
+        const key = esc(environment.id);
+        return `<label for="service-url-${key}">${esc(uiText("{name} 地址", { name: environment.name }))}</label><input id="service-url-${key}" data-service-url="${key}" value="${esc(environment.serverUrls?.[id] || "")}" placeholder="https://api.example.com">`;
+      }).join("")}<p class="field-error" id="service-form-error" role="alert" hidden></p>`,
       () => {
+        if (project !== owner) throw Error("当前项目已变化，请重新打开设置");
         const name = $("#service-name").value.trim();
         if (!name) throw Error("服务名称不能为空");
         const urls = [...document.querySelectorAll("[data-service-url]")].map(
@@ -10873,7 +11175,19 @@ function bind() {
         mark();
         render();
       },
+      "确定",
+      () => {
+        if (project !== owner) return;
+        const opener = server ? `[data-edit-service="${CSS.escape(id)}"]` : "#add-service";
+        $(opener)?.focus({ preventScroll: true });
+      },
+      (message) => {
+        const error = $("#service-form-error");
+        error.textContent = uiText(message);
+        error.hidden = false;
+      },
     );
+    $("#service-name").focus();
   }
   on("#add-service", "click", () => editService());
   on("[data-edit-service]", "click", (_, e) =>
@@ -12869,6 +13183,73 @@ function bindDebugExamples(pane, owner, target) {
   );
 }
 
+function editGraphQLNamedExample(id, captured, opener) {
+  const owner = project, target = request();
+  const version = editVersion;
+  const current = () => project === owner && request() === target && page === "apis" && mode === "debug";
+  const item = readGraphQLNamedQueries(target)?.items.find((entry) => entry.id === id);
+  if (!item || !current() || busy || saving || graphqlDrafts.pending(target))
+    throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+  const saved = readGraphQLNamedResponse(target, id);
+  const text = captured ?? saved?.body ?? "";
+  let kind = saved?.format ?? "JSON";
+  if (captured !== undefined) {
+    try { JSON.parse(captured); kind = "JSON"; }
+    catch { kind = "Text"; }
+  }
+  const restore = () => {
+    if (!current()) return;
+    const button = opener?.isConnected ? opener : captured === undefined
+      ? $(`[data-graphql-query-menu="${CSS.escape(id)}"]`)
+      : $(".http-response-to-example > summary");
+    button?.focus({ preventScroll: true });
+  };
+  modal(
+    "GraphQL 响应示例",
+    uiHTML`<section class="response-capture-modal graphql-example-modal">
+      <p><strong>${esc(item.name)}</strong></p>
+      <label>格式<select id="graphql-example-format"><option ${kind === "JSON" ? "selected" : ""}>JSON</option><option ${kind === "Text" ? "selected" : ""}>Text</option></select></label>
+      <div class="response-capture-tabs" role="group" aria-label="响应体配置"><button type="button" id="graphql-example-show-schema">数据结构</button><button type="button" id="graphql-example-show-body">示例</button></div>
+      <label id="graphql-example-schema-pane">数据结构<textarea id="graphql-example-schema" spellcheck="false" rows="7">${esc(JSON.stringify(saved?.schema ?? { type: "object" }, null, 2))}</textarea></label>
+      <label id="graphql-example-body-pane">示例正文<textarea id="graphql-example-body" spellcheck="false" rows="9">${esc(text)}</textarea></label>
+      <p id="graphql-example-error" class="field-error" role="alert"></p>
+    </section>`,
+    () => {
+      if (!current() || version !== editVersion || busy || saving)
+        throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+      const format = $("#graphql-example-format").value;
+      const schemaSource = $("#graphql-example-schema").value;
+      const schema = format === "JSON"
+        ? (schemaSource.trim() ? JSON.parse(schemaSource) : undefined)
+        : saved?.schema;
+      const edited = $("#graphql-example-body").value;
+      const body = edited === text.replace(/\r\n?/g, "\n") ? text : edited;
+      Object.assign(target, prepareGraphQLNamedQueryChange(target, {
+        type: "response", id, response: { format, body, ...(schema ? { schema } : {}) },
+      }));
+      mark();
+      render();
+    },
+    "确定",
+    restore,
+    (message) => { $("#graphql-example-error").textContent = message; },
+  );
+  const format = $("#graphql-example-format"), structure = $("#graphql-example-show-schema"), example = $("#graphql-example-show-body");
+  const show = (pane) => {
+    structure.disabled = format.value === "Text";
+    structure.setAttribute("aria-pressed", String(pane === "schema"));
+    example.setAttribute("aria-pressed", String(pane === "body"));
+    $("#graphql-example-schema-pane").hidden = pane !== "schema";
+    $("#graphql-example-body-pane").hidden = pane !== "body";
+    $("#graphql-example-error").textContent = "";
+  };
+  structure.onclick = () => show("schema");
+  example.onclick = () => show("body");
+  format.onchange = () => show(format.value === "JSON" ? "schema" : "body");
+  show(kind === "JSON" ? "schema" : "body");
+  format.focus({ preventScroll: true });
+}
+
 function captureHTTPExample(key, source) {
   const target = request();
   const choice = debugExampleChoices(target).choices.find((item) => item.key === key);
@@ -13354,9 +13735,32 @@ document.addEventListener("keydown", (e) => {
     send().catch((error) => toast(error.message));
   }
 });
-// Saving from the close dialog must not navigate to an inactive tab: opening a
-// protocol editor can start reflection or session polling. The same controllers
-// validate the stored draft and receipt with only a definition writer attached.
+async function saveProtocolDraft(type, state, tab, assertCurrent) {
+  assertCurrent();
+  const projectId = project.id;
+  const grpc = type === "grpc";
+  const controller = (grpc ? createGrpcUnaryController : createSocketIOController)({
+    state, uid, draftId: tab?.id,
+    assertCurrent,
+    setBusy(value) {
+      if (value) {
+        if (busy || saving) throw Error("请等待当前请求或保存完成");
+        nativeRequestLifecycle.assertCanSave(projectId);
+        projectImports.assertCanSave(projectId);
+      }
+      busy = value;
+    },
+    saveDefinition: (definition) => persistProtocolDefinition(
+      project, tab, grpc ? "grpcDefinitions" : "socketioDefinitions", definition,
+    ),
+  });
+  await controller.save();
+  assertCurrent();
+  if (state.draftDirty || tab?.dirty)
+    throw Error(state.notice || "定义尚未保存，请检查协议编辑器");
+}
+
+// Save inactive tabs without opening their reflection or session UI.
 async function saveDesktopProtocolDrafts() {
   const projectId = project.id;
   const sequence = projectOpenSequence;
@@ -13386,26 +13790,7 @@ async function saveDesktopProtocolDrafts() {
     for (const [state, { type, tab }] of drafts) {
       assertCurrent();
       if (tab && projectExtraTabs().get(tab.id) !== tab) throw Error("协议标签已变化");
-      const grpc = type === "grpc";
-      const controller = (grpc ? createGrpcUnaryController : createSocketIOController)({
-        state, uid, draftId: tab?.id,
-        assertCurrent,
-        setBusy(value) {
-          if (value) {
-            if (busy || saving) throw Error("请等待当前请求或保存完成");
-            nativeRequestLifecycle.assertCanSave(projectId);
-            projectImports.assertCanSave(projectId);
-          }
-          busy = value;
-        },
-        saveDefinition: (definition) => persistProtocolDefinition(
-          project, tab, grpc ? "grpcDefinitions" : "socketioDefinitions", definition,
-        ),
-      });
-      await controller.save();
-      assertCurrent();
-      if (state.draftDirty || tab?.dirty)
-        throw Error(state.notice || "定义尚未保存，请检查协议编辑器");
+      await saveProtocolDraft(type, state, tab, assertCurrent);
     }
   } finally {
     render();
@@ -14462,6 +14847,7 @@ function updateDatabaseFields() {
     mongodb: '{"collection":"items","filter":{},"limit":100}',
   };
   const previous = selector.dataset.previousType;
+  updateDatabaseSSH($, type, Boolean(previous && previous !== type));
   const tls = String($("#db-tls").checked);
   if (previous && (previous !== type || selector.dataset.previousTLS !== tls)) {
     $("#db-client-key").value = "";

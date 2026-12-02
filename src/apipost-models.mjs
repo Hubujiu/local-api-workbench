@@ -225,5 +225,11 @@ export function prepareApipostModels(
       schema,
     });
   }
-  return { schemas, dictionary, folders, rewrite: (schema) => convert(schema) };
+  return {
+    schemas,
+    dictionary,
+    folders,
+    workbenchId: (nativeId) => ids.get(nativeId),
+    rewrite: (schema) => convert(schema),
+  };
 }

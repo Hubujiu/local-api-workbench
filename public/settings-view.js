@@ -1,4 +1,4 @@
-import { uiHTML } from "./workbench-language.js";
+import { uiHTML, uiText } from "./workbench-language.js";
 import { parameterDescriptionsPanel } from "./parameter-descriptions.js";
 import { mcpSettingsPanel } from "./mcp-settings-view.js";
 import { globalParametersPanel } from "./global-parameters-view.js";
@@ -103,11 +103,11 @@ export function settingsPanel(
     '<div class="page settings-content ' +
     (active === "settings-mcp" ? "settings-mcp-page" : "") +
     '"><div class="page-head"><div><h1>' +
-    title +
+    uiText(title) +
     '</h1><span class="muted">' +
     (active === "settings-mcp"
-      ? "让本机 AI 工具读取已授权的项目与接口，权限由你独立控制。"
-      : "项目配置 · " + esc(project.name)) +
+      ? uiText("让本机 AI 工具读取已授权的项目与接口，权限由你独立控制。")
+      : uiText("项目配置") + " · " + esc(project.name)) +
     "</span></div>" +
     (active === "settings-mcp"
       ? ""

@@ -2,6 +2,7 @@ import { importExtendedApipostAuth } from "./apipost-auth-import.mjs";
 import { importJwtConfig } from "../public/jwt-auth-model.js";
 import { importApipostDocument } from "./apipost-documents.mjs";
 import { randomUUID } from "node:crypto";
+import { allocateFolderPath } from "../public/folder-tree.js";
 const truth = (value) => value === true || value === 1 || value === "1";
 const checked = (value) => value === undefined || truth(value);
 export function apipostDocument(document) {
@@ -158,11 +159,7 @@ export function importApipost(
     }
   };
   visit(source.apis, null, 0);
-  const location = (node, seen = new Set()) => {
-    if (!node) return "";
-    if (seen.has(node)) throw Error("Apipost目录引用成环");
-    if (seen.size > 30) throw Error("Apipost目录引用过深");
-    seen.add(node);
+  const parentOf = (node) => {
     let ancestor = parent.get(node);
     if (
       node.parent_id !== undefined &&
@@ -172,22 +169,56 @@ export function importApipost(
       if (!ancestor || ancestor.target_type !== "folder")
         throw Error("Apipost目录引用不存在");
     }
-    const prefix = location(ancestor, seen);
-    return node.target_type === "folder"
-      ? [prefix, String(node.name || "未命名目录")].filter(Boolean).join("/")
-      : prefix;
+    return ancestor;
   };
-  // Path-based Workbench identity cannot represent two distinct source folders
-  // at the same path. Reject before any project mutation, never silently merge.
-  const folderPaths = new Set();
-  for (const node of entries.filter(
-    (entry) => entry.target_type === "folder",
-  )) {
-    const path = location(node);
-    if (folderPaths.has(path))
-      throw Error("Apipost不同来源目录映射到同一路径，不会合并目录");
-    folderPaths.add(path);
+  const folders = entries.filter((node) => node.target_type === "folder");
+  const displayName = (node) => String(node.name || "未命名目录");
+  const siblingNames = new Map();
+  for (const node of folders) {
+    const ancestor = parentOf(node);
+    if (!siblingNames.has(ancestor)) siblingNames.set(ancestor, new Set());
+    siblingNames.get(ancestor).add(displayName(node));
   }
+  const folderAtPath = new Map(),
+    locations = new Map();
+  const folderDisplayNames = new Map(),
+    folderDescriptions = new Map();
+  const location = (node, seen = new Set()) => {
+    if (!node) return "";
+    if (seen.has(node)) throw Error("Apipost目录引用成环");
+    if (seen.size > 30) throw Error("Apipost目录引用过深");
+    seen.add(node);
+    const ancestor = parentOf(node);
+    const prefix = location(ancestor, seen);
+    if (node.target_type !== "folder") return prefix;
+    if (locations.has(node)) return locations.get(node);
+    const name = displayName(node);
+    let path = prefix ? prefix + "/" + name : name;
+    const previous = folderAtPath.get(path);
+    if (previous) {
+      if (parentOf(previous) !== ancestor || displayName(previous) !== name)
+        throw Error("Apipost不同来源目录映射到同一路径，不会合并目录");
+      path = allocateFolderPath(
+        folderAtPath,
+        prefix,
+        name,
+        siblingNames.get(ancestor),
+      );
+      folderDisplayNames.set(path, name);
+    }
+    if (typeof node.description === "string" && node.description) {
+      if (
+        !node.description.isWellFormed() ||
+        Buffer.byteLength(node.description) > 4 * 1024 * 1024
+      )
+        throw Error("Apipost目录说明过长或编码无效");
+      folderDescriptions.set(path, node.description);
+    }
+    folderAtPath.set(path, node);
+    locations.set(node, path);
+    return path;
+  };
+  const paths = folders.map((node) => location(node));
   const output = [],
     documents = [];
   for (const node of entries) {
@@ -347,8 +378,18 @@ export function importApipost(
   return {
     requests: output,
     documents,
-    folders: entries
-      .filter((node) => node.target_type === "folder")
-      .map((node) => location(node)),
+    folders: paths,
+    ...(folderDisplayNames.size || folderDescriptions.size
+      ? {
+          folderSettings: {
+            ...(folderDisplayNames.size
+              ? { folderDisplayNames: Object.fromEntries(folderDisplayNames) }
+              : {}),
+            ...(folderDescriptions.size
+              ? { folderDescriptions: Object.fromEntries(folderDescriptions) }
+              : {}),
+          },
+        }
+      : {}),
   };
 }

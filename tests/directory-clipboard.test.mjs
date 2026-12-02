@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { normalizeRequest } from "../src/core.mjs";
 import { folderDisplayPath } from "../public/folder-tree.js";
+import { prepareGraphQLNamedQueryChange } from "../public/graphql-named-queries.js";
 import { createApp } from "../src/server.mjs";
 import {
   copyDirectoryClipboard,
@@ -272,9 +273,20 @@ test("mixed desktop clipboard preserves protocol editors and copies TCP links wi
     ["reply", "当前连接的通知", "1"],
     ["disabled-event", "保存但不监听", "-1"],
   ].map(([key, description, value], index) => ({
-    key, description, value, field_type: "string", not_null: 1, is_checked: 1,
-    schema: { type: "string" }, param_id: "listener-" + index,
+    key,
+    description,
+    value,
+    field_type: "string",
+    not_null: 1,
+    is_checked: 1,
+    schema: { type: "string" },
+    param_id: "listener-" + index,
   }));
+  const requestSchema = {
+    type: "object",
+    properties: { value: { type: "integer", default: 3 } },
+    "x-schema-orders": ["value"],
+  };
   socketIO.message = [
     {
       name: "Text payload",
@@ -284,7 +296,7 @@ test("mixed desktop clipboard preserves protocol editors and copies TCP links wi
     {
       name: "Literal JSON payload",
       param_id: "json",
-      request: { mode: "json", raw: '{"value":3}' },
+      request: { mode: "json", raw: '{"value":3}', raw_schema: requestSchema },
       response: {
         mode: "json",
         raw: '{ "received": 4 }',
@@ -331,6 +343,7 @@ test("mixed desktop clipboard preserves protocol editors and copies TCP links wi
         name: "Literal JSON payload",
         format: "JSON",
         body: '{"value":3}',
+        requestSchema,
         response: { format: "JSON", body: '{ "received": 4 }' },
       },
     ],
@@ -366,13 +379,21 @@ test("mixed desktop clipboard preserves protocol editors and copies TCP links wi
     /Socket.IO 消息响应示例/,
   );
   assert.deepEqual(project, persisted);
+  socketIO.message[1].response.raw_schema = { type: "object" };
+  socketIO.message[1].request.raw_schema = { if: {} };
+  assert.throws(
+    () => pasteDirectoryClipboard(project, "Target", JSON.stringify(nodes)),
+    /Socket.IO 消息 Schema/,
+  );
+  assert.deepEqual(project, persisted);
 });
 
-test("direct Apipost gRPC copy keeps named messages and guards unsupported response examples", async () => {
+test("direct Apipost gRPC copy keeps named messages and metadata layout without binding values", async () => {
   const { extendedProtocolFixture } = await import(
     "./fixtures/apipost-extended-protocols.mjs"
   );
   const [, source] = extendedProtocolFixture().apis;
+  Object.assign(source, { is_force: -1, is_deleted: -1, is_conflicted: -1 });
   const proto = source.protos[0];
   const [method] = proto.services[0].methods;
   proto.services[0].methods = [method];
@@ -432,12 +453,36 @@ test("direct Apipost gRPC copy keeps named messages and guards unsupported respo
     raw: '{ "sequence": "18446744073709551615" }',
     raw_parameter: [],
   });
+  method.request.metadata.parameter = [
+    { key: "X-Trace", description: "First", is_checked: 1, value: "SOURCE-ON" },
+    {
+      key: "x-optional",
+      description: "Second",
+      is_checked: -1,
+      value: "SOURCE-OFF",
+    },
+  ].map((row, index) => ({
+    ...row,
+    param_id: "metadata-" + index,
+    field_type: "string",
+    not_null: 1,
+    schema: { type: "string" },
+  }));
   const result = pasteDirectoryClipboard(
     project,
     "Target",
     JSON.stringify(source),
   );
   const editor = project.settings.wireTabEditors[result.grpcDefinitions[0]];
+  const definition = project.settings.grpcDefinitions.find(
+    ({ id }) => id === result.grpcDefinitions[0],
+  );
+  assert.deepEqual(definition.requiredMetadata, ["x-trace"]);
+  assert.deepEqual(editor.grpcMessages[0].metadataRows, [
+    { key: "X-Trace", description: "First", enabled: true },
+    { key: "x-optional", description: "Second", enabled: false },
+  ]);
+  assert.doesNotMatch(JSON.stringify(project), /SOURCE-(ON|OFF)/);
   assert.deepEqual(editor.grpcMessages[0].messages, [
     { name: "自定义参数", body: '{"text":"keep this"}' },
     {
@@ -455,6 +500,16 @@ test("direct Apipost gRPC copy keeps named messages and guards unsupported respo
     editor,
   );
   const before = structuredClone(project);
+  assert.throws(
+    () =>
+      pasteDirectoryClipboard(
+        project,
+        "Target",
+        JSON.stringify({ ...source, is_deleted: 1 }),
+      ),
+    /资源字段/,
+  );
+  assert.deepEqual(project, before);
   method.request.message[0].raw = '{ "sequence": 18446744073709551615 }';
   assert.throws(
     () => pasteDirectoryClipboard(project, "Target", JSON.stringify(source)),
@@ -534,6 +589,48 @@ test("native GraphQL clipboard keeps named queries and variables within the dest
     /GraphQL 查询列表或 Schema/,
   );
   assert.deepEqual(project, saved);
+  source.request.body.query_schema = {
+    directives: {},
+    enums: {},
+    inputObjects: {},
+    interfaces: {},
+    mutations: {},
+    objects: {},
+    scalars: { ID: { kind: "SCALAR", name: "ID" } },
+    subscriptions: {},
+    unions: {},
+    queries: {
+      kind: "OBJECT",
+      name: "Query",
+      fields: [{ name: "id", type: { kind: "SCALAR", name: "ID" } }],
+    },
+  };
+  const raw = '{ "data": { "id": "example" } }';
+  source.request.body.query_list[0].response = {
+    mode: "json",
+    raw,
+    raw_parameter: [],
+    raw_schema: { type: "object" },
+  };
+  const cached = pasteDirectoryClipboard(
+    project,
+    "Destination",
+    JSON.stringify(source),
+  );
+  const imported = project.requests.find(({ id }) => id === cached.requests[0]);
+  assert.deepEqual(
+    imported.graphqlSchemaCache,
+    source.request.body.query_schema,
+  );
+  Object.assign(
+    imported,
+    prepareGraphQLNamedQueryChange(imported, { type: "select", id: "second" }),
+  );
+  assert.deepEqual(imported.graphqlNamedQueries.items[0].response, {
+    format: "JSON",
+    body: raw,
+  });
+  assert.equal(imported.graphqlNamedQueries.items[1].response, undefined);
 });
 
 test("desktop clipboard preserves the live folder chain without changing inheritance outside the pasted subtree", async () => {

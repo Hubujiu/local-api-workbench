@@ -71,8 +71,13 @@ try {
       name: "gRPC",
       folder,
       target: "grpc://localhost:1234",
+      protoName: "bundle.proto",
       proto:
-        'syntax="proto3"; package sample; message A{} service Echo{rpc Ask(A) returns(A);}',
+        'syntax="proto3"; package sample; import "parts/data.proto"; service Echo{rpc Ask(A) returns(A);}',
+      files: {
+        "parts/data.proto":
+          'syntax="proto3"; package sample; message A{uint64 value=1;}',
+      },
       service: "sample.Echo",
       method: "Ask",
     },
@@ -82,6 +87,7 @@ try {
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
   const page = await browser.newPage({
+    permissions: ["clipboard-read", "clipboard-write"],
     viewport: { width: 1250, height: 850 },
   });
   page.setDefaultTimeout(15000);
@@ -112,6 +118,51 @@ try {
     ...p.settings.socketioDefinitions,
     ...p.settings.grpcDefinitions,
   ];
+  const grpcSelection = list.getByLabel("选择 gRPC", { exact: true });
+  const copyDialog = page.getByRole("dialog", {
+    name: "复制 gRPC 接口",
+    exact: true,
+  });
+  const reviewGrpcCopy = async () => {
+    await click("导出选中接口");
+    await dialog.getByRole("radio", { name: "Apipost 剪贴板" }).check();
+    await confirm.click();
+    await copyDialog.getByText(/同包、同语法的本地依赖/).waitFor();
+  };
+  const readClipboard = () =>
+    page.evaluate(() => navigator.clipboard.readText());
+  await page.evaluate(() =>
+    navigator.clipboard.writeText("Scoped clipboard fixture"),
+  );
+  await grpcSelection.check();
+  await reviewGrpcCopy();
+  await page.keyboard.press("Escape");
+  await copyDialog.waitFor({ state: "hidden" });
+  assert.equal(await readClipboard(), "Scoped clipboard fixture");
+  assert(await grpcSelection.isChecked());
+  assert.equal(await list.locator("tbody input:checked").count(), 1);
+  assert(
+    await list
+      .getByRole("button", { name: "导出选中接口", exact: true })
+      .evaluate((button) => button === document.activeElement),
+  );
+  await reviewGrpcCopy();
+  await copyDialog
+    .getByRole("button", { name: "确定复制", exact: true })
+    .click();
+  await copyDialog.waitFor({ state: "hidden" });
+  const copiedGrpc = JSON.parse(await readClipboard());
+  assert.equal(copiedGrpc.name, "gRPC");
+  const [proto] = copiedGrpc.protos;
+  assert.equal(proto.proto_name, "bundle.proto");
+  assert.deepEqual(proto.include_files, []);
+  assert.doesNotMatch(proto.proto_content, /\bimport\b/);
+  assert.match(proto.proto_content, /message A/);
+  assert.deepEqual(
+    (await read()).settings.grpcDefinitions[0].files,
+    p.settings.grpcDefinitions[0].files,
+  );
+  await grpcSelection.uncheck();
   await check();
   await list.getByLabel("选择 GraphQL", { exact: true }).uncheck();
   await list.getByLabel("选择 未选接口", { exact: true }).check();

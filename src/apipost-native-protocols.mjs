@@ -171,7 +171,11 @@ function textTemplateMode(raw, label) {
   }
   return { templateMode: "variables" };
 }
-export function prepareNativeProtocols(source, resource, { clipboard } = {}) {
+export function prepareNativeProtocols(
+  source,
+  resource,
+  { clipboard, resolveSocketIOModelId } = {},
+) {
   const nodes = source.apis,
     native = nodes.filter((n) => types.has(n?.target_type));
   const wireTabEditors = {},
@@ -251,10 +255,15 @@ export function prepareNativeProtocols(source, resource, { clipboard } = {}) {
         "ack",
         "msg_data",
         "protos",
-        ...(node.target_type === "socketio" ? ["active_id"] : []),
+        ...(node.target_type === "socketio"
+          ? ["active_id", "children", "is_changed", "has_changed"]
+          : []),
       ],
       "资源字段",
     );
+    for (const flag of ["is_changed", "has_changed"])
+      if (node[flag] !== undefined && node[flag] !== -1) fail("资源变更状态");
+    no(node.children, "资源子项");
     if (node.project_id !== undefined && node.project_id !== source.project_id)
       fail("项目身份");
     no(node.tags, "标签");
@@ -307,6 +316,7 @@ export function prepareNativeProtocols(source, resource, { clipboard } = {}) {
         noInherited,
         noHTTPExtras,
         rawBody,
+        resolveSocketIOModelId,
         ...(clipboard ? { clipboard: true } : {}),
       });
       if (clipboard) {
@@ -314,7 +324,6 @@ export function prepareNativeProtocols(source, resource, { clipboard } = {}) {
         const definitions = [...extended.socketio, ...extended.grpc];
         if (definitions.length !== 1) fail("剪贴板协议须包含一个已配置的端点");
         const definition = { ...definitions[0], ...organization, name };
-        no(definition.requiredMetadata, "剪贴板 gRPC Metadata 绑定");
         if (extended.editor) wireTabEditors[definition.id] = extended.editor;
         (node.target_type === "socketio" ? socketio : grpc).push(definition);
       } else {

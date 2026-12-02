@@ -73,6 +73,74 @@ test("pure plan imports all typed resources with final sample/model/environment 
   assert.deepEqual(buildManualImportPlan(p, g, input(), context), result);
 });
 
+test("selecting Socket.IO definitions includes and rebinds the editor's referenced model", () => {
+  const source = manualImportCanonicalFixture();
+  const model = {
+    id: "socketio-model",
+    name: "Socket.IO payload model",
+    schema: { type: "object", properties: { code: { type: "string" } } },
+  };
+  source.dictionary.push(model);
+  source.openapiComponents.schemas[model.id] = model.schema;
+  const id = "socketio-editor-fixture";
+  source.settings.socketioDefinitions = [
+    {
+      id,
+      name: "Socket.IO with a model",
+      url: "http://127.0.0.1:1",
+      events: [],
+    },
+  ];
+  const patch = { code: { default: "per message" } };
+  source.settings.wireTabEditors = {
+    [id]: {
+      messages: [
+        {
+          name: "Message",
+          format: "JSON",
+          body: "{}",
+          response: {
+            format: "JSON",
+            body: "{}",
+            schema: {
+              type: "object",
+              "x-schema-refs": {
+                slot: {
+                  $ref: "#/components/schemas/socketio-model",
+                  "x-schema-overrides": patch,
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+  };
+  const g = buildManualImportSourceGraph(source, context);
+  const result = buildManualImportPlan(
+    target(),
+    g,
+    input({
+      selection: { mode: "explicit", keys: [firstKey(g, "protocol-bundle")] },
+    }),
+    context,
+  );
+  assert.deepEqual(result.blockers, []);
+  assert.deepEqual(
+    result.project.dictionary.map(({ name }) => name),
+    [model.name],
+  );
+  assert.deepEqual(
+    result.project.settings.wireTabEditors[id].messages[0].response.schema[
+      "x-schema-refs"
+    ].slot,
+    {
+      $ref: "#/components/schemas/" + result.project.dictionary[0].id,
+      "x-schema-overrides": patch,
+    },
+  );
+});
+
 test("explicit sample-only selection closes its API, groups, model cycles and configuration dependencies", () => {
   const g = graph(),
     chosen = firstKey(g, "case");
