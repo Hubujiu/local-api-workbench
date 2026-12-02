@@ -97,6 +97,7 @@ export function BodyEditor(p: Props) {
       style={p.style}
       styles={p.styles}
       onChange={({ value }) => {
+        if (value === current) return;
         current = value;
         p.onInput(value);
       }}

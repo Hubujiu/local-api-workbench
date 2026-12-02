@@ -1,7 +1,14 @@
+import { DesignPairs } from "./DesignPairs";
+import { usesDesignPathDraft } from "../../public/design-path-model.js";
 import { DictionaryParameter } from "./DictionaryParameter";
 import { prettyResponseJSON } from "../../public/response-json.js";
 import { Clipboard, Scroll, Text, View, signal, windowSize } from "nsh";
-import { BinaryBody, changeBodyFamily, GraphQLBody } from "./BodyFields";
+import {
+  BinaryBody,
+  changeBodyFamily,
+  GraphQLBody,
+  bodyFamilies as families,
+} from "./BodyFields";
 import { RequestModes } from "./RequestModes";
 import { RequestActions } from "./RequestActions";
 import { BodyEditor } from "./BodyEditor";
@@ -57,14 +64,7 @@ const methods = [
   "TRACE",
   "CONNECT",
 ];
-const families = [
-  "none",
-  "form-data",
-  "urlencoded",
-  "binary",
-  "msgpack",
-  "raw",
-];
+
 const familyWidths: Record<string, number> = {
   none: 65,
   "form-data": 94,
@@ -393,12 +393,25 @@ function RequestFields(p: { w: Workspace }) {
       }
     >
       {() => (
-        <Pairs
-          w={p.w}
-          group={kind()}
-          rows={current()[kind()] || []}
-          write={write}
-        />
+        <If
+          when={
+            kind() === "path" && usesDesignPathDraft(p.w.project(), current())
+          }
+          else={
+            <Pairs
+              w={p.w}
+              group={kind()}
+              rows={current()[kind()] || []}
+              write={write}
+            />
+          }
+        >
+          {() => (
+            <Scroll style={{ flex: 1, padding: 8 }}>
+              <DesignPairs w={p.w} group="path" debug />
+            </Scroll>
+          )}
+        </If>
       )}
     </If>
   );
@@ -868,7 +881,7 @@ export function RequestEditor(p: {
                   label={caption("请求 URL")}
                   value={r().url || ""}
                   placeholder="输入请求地址，支持 {{变量}}"
-                  change={(v) => w.edit({ url: v })}
+                  change={w.editURL}
                   style={{
                     flex: 1,
                     minWidth: 40,

@@ -1634,3 +1634,303 @@ test("a visual model draft survives leaving the dictionary and refuses to apply 
   await app.waitFor("label:编辑模型 model draft");
   expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
 });
+
+test("native request schema edits preserve constraints, cancel atomically and require explicit project save", async () => {
+  const app = await launch();
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  await app.waitFor("id:request-schema-json");
+  const initial = {
+    type: "object",
+    properties: { id: { type: "string", format: "uuid" } },
+    additionalProperties: false,
+  };
+  await app.clear("id:request-schema-json");
+  await app.type("id:request-schema-json", JSON.stringify(initial));
+  await app.press("id:visual-schema");
+  await app.press("label:加字段 根结构");
+  await app.type("id:schema-field-name", "discarded");
+  await app.keyboard.press("escape");
+  expect(JSON.parse(app.value("id:request-schema-json")!)).toEqual(initial);
+  await app.press("id:visual-schema");
+  await app.press("label:加字段 根结构");
+  await app.type("id:schema-field-name", "invoice");
+  await app.press("label:应用字段");
+  await app.waitFor("label:编辑 invoice");
+  await app.press("label:编辑 invoice");
+  await app.type("label:字段说明", "发票编号");
+  await app.press("label:必填");
+  await app.press("label:范围、格式与枚举");
+  await app.type("label:最短长度", "3");
+  await app.press("id:share-window >> label:确定");
+  const schema = {
+    ...initial,
+    properties: {
+      ...initial.properties,
+      invoice: { type: "string", description: "发票编号", minLength: 3 },
+    },
+    required: ["invoice"],
+  };
+  expect(JSON.parse(app.value("id:request-schema-json")!)).toEqual(schema);
+  expect(app.requests().some((v) => v.method === "PUT")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const project = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  );
+  expect(project.requests[0].schema).toEqual(schema);
+});
+
+test("invalid native request schema survives tab navigation and blocks saving or sending until withdrawn", async () => {
+  const app = await launch();
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  const initial = JSON.parse(app.value("id:request-schema-json")!);
+  await app.clear("id:request-schema-json");
+  await app.type("id:request-schema-json", "{incomplete");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:请先修正或撤回请求 JSON Schema");
+  await app.press("label:调试");
+  await app.press("id:send");
+  expect(
+    app
+      .requests()
+      .some((v) => v.url.endsWith("/execute") || v.method === "PUT"),
+  ).toBe(false);
+  await app.press("label:设计");
+  expect(app.value("id:request-schema-json")).toBe("{incomplete");
+  await app.press("label:撤回 Schema 编辑");
+  expect(JSON.parse(app.value("id:request-schema-json")!)).toEqual(initial);
+});
+
+test("native design parameters keep name entry focused and discard only untouched URL-generated path rows", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ requests: [{ ...request, path: [] }] }),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  await app.press("id:design-tab-query");
+  await app.press("label:待命名 Query 参数必填");
+  await app.press("id:design-tab-headers");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:/待命名 Query 参数选项未保存/");
+  expect(app.requests().some((x) => x.method === "PUT")).toBe(false);
+  await app.press("id:design-tab-query");
+  await app.type("id:design-query-key-0", "invoice");
+  await app.type("id:design-query-key-0", "Number");
+  await app.type("id:design-query-value-0", "0");
+  await app.press("label:空值 Query 参数添加等号");
+  await app.clear("id:url");
+  await app.type("id:url", "/orders/{orderId}/items/{itemId}");
+  await app.press("id:design-tab-path");
+  await app.waitFor("id:design-path-value-1");
+  await app.type("id:design-path-value-0", "42");
+  await app.clear("id:url");
+  await app.type("id:url", "/orders");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.query).toEqual([
+    { key: "invoiceNumber", value: "0", enabled: true, required: true },
+  ]);
+  expect(saved.queryAddEqual).toBe(false);
+  expect(saved.path).toEqual([
+    {
+      key: "orderId",
+      value: "42",
+      enabled: true,
+      required: true,
+      schema: { type: "string" },
+    },
+  ]);
+});
+
+test("response settings migrate bound examples and retain independent media, invalid raw buffers and headers until explicit save", async () => {
+  const source = {
+    status: "200",
+    mediaType: "application/json",
+    name: "sample",
+  };
+  const response = {
+    status: "200",
+    description: "OK",
+    content: {
+      "application/json": { schema: { type: "object", properties: {} } },
+      "text/plain": { schema: { type: "string" } },
+    },
+    extensions: { source: "original" },
+  };
+  const api = {
+    ...request,
+    openapiExampleBindingsVersion: 1,
+    openapiExampleSources: [source],
+    responses: [response],
+    examples: [
+      {
+        name: "example",
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: "{}",
+        openapiExampleSource: source,
+      },
+    ],
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ requests: [api] }),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  await app.press("id:design-response-view-settings");
+  await app.clear("id:response-settings-status");
+  await app.type("id:response-settings-status", "201");
+  await app.press("id:design-response-view-headers");
+  expect(app.shows("id:response-settings-status")).toBe(true);
+  await app.keyboard.press("mod+s");
+  expect(app.requests().some((x) => x.method === "PUT")).toBe(false);
+  await app.press("id:apply-response-settings");
+  await app.press("id:design-response-view-headers");
+  await app.type("id:response-header-name", "X-Order");
+  await app.type("id:response-header-example", "order-1");
+  await app.press("id:apply-response-header");
+  const staged = JSON.parse(app.value("id:response-definitions")!);
+  expect(staged[0].status).toBe("201");
+  expect(staged[0].headers["X-Order"].example).toBe("order-1");
+  await app.clear("id:response-definitions");
+  await app.type("id:response-definitions", "[{");
+  await app.press("label:调试");
+  await app.press("id:send");
+  expect(app.requests().some((x) => x.url.endsWith("/execute"))).toBe(false);
+  await app.press("label:设计");
+  expect(app.value("id:response-definitions")).toBe("[{");
+  await app.press("label:撤回响应 JSON");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.responses[0]).toEqual({
+    ...response,
+    status: "201",
+    headers: { "X-Order": { schema: { type: "string" }, example: "order-1" } },
+  });
+  expect(saved.examples[0].openapiExampleSource.status).toBe("201");
+  expect(saved.examples[0].status).toBe(201);
+  expect(saved.openapiExampleSources[0].status).toBe("201");
+});
+
+test("native response examples validate JSON and route edits only to the active status and media", async () => {
+  const responses = ["200", "409"].map((status) => ({
+    status,
+    description: "s" + status,
+    content: { "application/json": { schema: { type: "object" } } },
+  }));
+  const app = await open("./workbench-fixture.tsx", {
+    width: 520,
+    height: 580,
+    platform: "linux",
+    network: server({
+      requests: [
+        {
+          ...request,
+          responses,
+          examples: [{ name: "conflict", status: 409, body: "{}" }],
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  await app.press("label:示例");
+  await app.type("id:design-example-body", "[");
+  await app.press("id:apply-response-example");
+  await app.waitFor("text:JSON 响应示例正文无效");
+  await app.press("id:design-response-1");
+  expect(app.value("id:design-example-body")).toBe("[");
+  await app.clear("id:design-example-body");
+  await app.type("id:design-example-body", '{"ok":true}');
+  await app.press("id:apply-response-example");
+  await app.press("id:design-response-1");
+  expect(app.value("id:design-example-body")).toBe("{}");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.examples.map((v: any) => [v.status, v.body])).toEqual([
+    [409, "{}"],
+    [200, '{"ok":true}'],
+  ]);
+});
+
+test("design request options keep invalid typed attributes local and preserve historical TLS and multipart fields", async () => {
+  const api = {
+    ...request,
+    timeout: 15000,
+    bodyType: "form-data",
+    form: [
+      {
+        key: "upload",
+        type: "file",
+        requiresFile: true,
+        value: "",
+        filename: "project.json",
+        description: "existing",
+      },
+    ],
+    tls: { ca: "ROOT", extra: "preserved" },
+    attributes: { archived: "retained" },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      requests: [api],
+      settings: {
+        attributes: [
+          { key: "contact", type: "email", label: "联系人邮箱", enabled: true },
+          { key: "count", type: "number", label: "数量", enabled: true },
+        ],
+      },
+    }),
+  });
+  await app.waitFor("id:url");
+  await app.press("label:设计");
+  await app.type("label:联系人邮箱", "bad@");
+  await app.keyboard.press("mod+s");
+  expect(app.requests().some((x) => x.method === "PUT")).toBe(false);
+  await app.type("label:联系人邮箱", "example.test");
+  await app.type("label:数量", "0");
+  await app.clear("label:超时（ms）");
+  await app.type("label:超时（ms）", "2500");
+  await app.type("label:客户端证书（PEM）", "CERT");
+  await app.press("id:design-tab-body");
+  await app.press("label:urlencoded");
+  await app.waitFor("text:/URLencoded 不支持文件/");
+  expect(app.shows("id:design-form-key-0")).toBe(true);
+  await app.press("id:design-tab-headers");
+  await app.press("label:公共参数（Header）");
+  await app.waitFor("id:project-settings-sidebar");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.timeout).toBe(2500);
+  expect(saved.attributes).toEqual({
+    archived: "retained",
+    contact: "bad@example.test",
+    count: 0,
+  });
+  expect(saved.tls).toEqual({ ca: "ROOT", extra: "preserved", cert: "CERT" });
+  expect(saved.form).toEqual(api.form);
+  expect(saved.bodyType).toBe("form-data");
+});

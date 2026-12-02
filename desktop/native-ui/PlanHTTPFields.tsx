@@ -78,7 +78,10 @@ function Line(p: {
     </View>
   );
 }
-function Dynamic(p: { value: RecordData; change: (next: RecordData) => void }) {
+export function DynamicFields(p: {
+  value: RecordData;
+  change: (next: RecordData) => void;
+}) {
   const set = (key: string, value: any) =>
     p.change({ ...p.value, [key]: value });
   return (
@@ -277,7 +280,7 @@ function Pairs(p: { f: HTTPForm; group: string; label: string }) {
                   </View>
                   <Section label="动态值">
                     {() => (
-                      <Dynamic
+                      <DynamicFields
                         value={r().dynamic}
                         change={(v) => update("dynamic", v)}
                       />
@@ -469,7 +472,7 @@ export function PlanHTTPFields(p: { f: HTTPForm }) {
                               set({ ...f.body()[id()], format: v })
                             }
                           />
-                          <Dynamic value={f.body()[id()]} change={set} />
+                          <DynamicFields value={f.body()[id()]} change={set} />
                           <View style={{ ...row, gap: 5, flexWrap: "wrap" }}>
                             <Button
                               label="插入正文光标处"

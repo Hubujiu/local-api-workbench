@@ -16,6 +16,7 @@ export function ShareWindow(p: {
   title: string;
   height: number;
   width?: number;
+  splitEditor?: boolean;
   footerTools?: JSX.Element;
   form?: boolean;
   focus?: () => void;
@@ -89,9 +90,11 @@ export function ShareWindow(p: {
       <View
         style={{
           ...row,
-          paddingLeft: p.form ? 24 : 20,
+          paddingLeft: p.splitEditor ? 20 : p.form ? 24 : 20,
           paddingRight: 12,
-          height: p.form ? 46 : 55,
+          height: p.splitEditor ? 50 : p.form ? 46 : 55,
+          borderBottomWidth: p.splitEditor ? 1 : 0,
+          borderColor: colors().line,
           justifyContent: "space-between",
         }}
       >
@@ -106,23 +109,36 @@ export function ShareWindow(p: {
           onPress={close}
         />
       </View>
-      <Scroll
-        style={{
-          flex: 1,
-          minHeight: 0,
-          paddingHorizontal: p.form ? 24 : 20,
-          paddingTop: p.form ? 8 : 0,
-          paddingBottom: p.form ? 0 : 16,
-        }}
+      <If
+        when={p.splitEditor}
+        else={
+          <Scroll
+            style={{
+              flex: 1,
+              minHeight: 0,
+              paddingHorizontal: p.form ? 24 : 20,
+              paddingTop: p.form ? 8 : 0,
+              paddingBottom: p.form ? 0 : 16,
+            }}
+          >
+            <View style={{ gap: 12 }}>{p.children}</View>
+          </Scroll>
+        }
       >
-        <View style={{ gap: 12 }}>{p.children}</View>
-      </Scroll>
+        {() => (
+          <View style={{ flex: 1, minHeight: 0, padding: 20, gap: 10 }}>
+            {p.children}
+          </View>
+        )}
+      </If>
       <If when={!!p.action}>
         {() => (
           <View
             style={{
               ...row,
               justifyContent: "flex-end",
+              borderTopWidth: p.splitEditor ? 1 : 0,
+              borderColor: colors().line,
               paddingHorizontal: p.form ? 24 : 20,
               paddingTop: p.form ? 12 : 14,
               paddingBottom: p.form ? 20 : 14,

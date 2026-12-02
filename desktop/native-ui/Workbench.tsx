@@ -325,7 +325,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "tabs") refList?.focus();
     if (name === "tab-actions") refTabActions?.focus();
   };
-  const settingsPage = signal("basic");
+  const settingsPage = w.settingsSection;
   function enterPage(page: Pane, section = "basic") {
     if (page === "git") {
       w.act(() => w.openLocation(true));
@@ -534,6 +534,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     !!planState()?.changed() ||
     !!w.modelState.draft()?.changed ||
     Boolean(Object.keys(w.graphqlDrafts()).length) ||
+    Boolean(Object.keys(w.schemaInputs()).length) ||
+    Boolean(Object.keys(w.designInputs()).length) ||
     projectWires().some((t) => t.dirty());
   async function saveAll() {
     const id = w.project()?.id;

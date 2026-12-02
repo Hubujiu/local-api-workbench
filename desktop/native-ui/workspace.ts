@@ -1,3 +1,11 @@
+import {
+  provisionalQueryDefaults,
+  changedProvisionalQuery,
+} from "../../public/design-query-model.js";
+import {
+  usesDesignPathDraft,
+  syncDesignPathRows,
+} from "../../public/design-path-model.js";
 import { sameProjectData } from "../../public/project-data-copy.js";
 import {
   lifecycle as appLifecycle,
@@ -112,10 +120,39 @@ export function createWorkspace(session: string, desktop?: any) {
     void responseTab();
     responseView++;
   });
+  const schemaInputs = signal<Record<string, { text: string; error: string }>>(
+    {},
+  );
+  function pendingSchema(id: string, value?: { text: string; error: string }) {
+    const next = { ...schemaInputs() };
+    if (value) next[id] = value;
+    else if (Object.hasOwn(next, id)) delete next[id];
+    else return;
+    schemaInputs.set(next);
+  }
+  type DesignInput = { text: string; error: string; data?: RecordData };
+  const designInputs = signal<Record<string, Record<string, DesignInput>>>({});
+  function pendingDesign(id: string, field: string, value?: DesignInput) {
+    const all = { ...designInputs() },
+      fields = { ...all[id] };
+    if (value) fields[field] = value;
+    else if (Object.hasOwn(fields, field)) delete fields[field];
+    else return;
+    if (Object.keys(fields).length) all[id] = fields;
+    else delete all[id];
+    designInputs.set(all);
+  }
   const graphqlDrafts = signal<
     Record<string, { field: string; text: string; error: string }>
   >({});
   const lifecycle = signal(false);
+  const designResponseViews = new Map<string, RecordData>();
+  const designParameter = signal("headers");
+  const settingsSection = signal("basic");
+  const descriptionViews = new Map<
+    string,
+    { open: boolean; linked: boolean; sourceTop: number; previewTop: number }
+  >();
   const localGraphQLSchemas = new Map<
     string,
     ReturnType<typeof readLocalGraphQLSchema>
@@ -201,6 +238,25 @@ export function createWorkspace(session: string, desktop?: any) {
       (r: RecordData) => !r.deletedAt,
     ) as RecordData[];
   const current = () => requests().find((r) => r.id === selected());
+  const queryOptions = signal<{
+    type: string;
+    enabled: boolean;
+    required: boolean;
+  }>({ ...provisionalQueryDefaults });
+  let queryOwner = "";
+  effect(() => {
+    const target = current();
+    const owner =
+      target && !target.query?.length && pane() === "apis" && mode() === "设计"
+        ? project()!.id + "/" + target.id
+        : "";
+    if (owner !== queryOwner) {
+      queryOwner = owner;
+      queryOptions.set({ ...provisionalQueryDefaults });
+    }
+  });
+  const provisionalQueryChanged = () =>
+    !!queryOwner && changedProvisionalQuery(queryOptions());
   const activeResult = () => results()[selected()];
   const resultVersions = new Map<string, number>();
   function clearResult(id: string) {
@@ -210,6 +266,16 @@ export function createWorkspace(session: string, desktop?: any) {
     results.set(next);
   }
   function checkDraft(id?: string) {
+    if ((!id || id === selected()) && provisionalQueryChanged())
+      throw Error(
+        "待命名 Query 参数选项未保存，请返回设计 Query 填写参数名，或重置待命名选项。",
+      );
+    const issues = id
+      ? Object.values(designInputs()[id] || {})
+      : Object.values(designInputs()).flatMap(Object.values);
+    if (issues.length) throw Error(issues[0].error);
+    if (id ? schemaInputs()[id] : Object.keys(schemaInputs()).length)
+      throw Error("请先修正或撤回请求 JSON Schema");
     if (id ? graphqlDrafts()[id] : Object.keys(graphqlDrafts()).length)
       throw Error("请先修正或撤回 GraphQL 草稿中的编辑错误");
   }
@@ -277,6 +343,54 @@ export function createWorkspace(session: string, desktop?: any) {
     change++;
     dirty.set(true);
   }
+  const pathOwners = new Map<
+    string,
+    { revision: unknown; rows: Map<RecordData, string> }
+  >();
+  function linkedPath(r: RecordData, entry: RecordData) {
+    const previous = pathOwners.get(r.id);
+    return (
+      !!previous &&
+      previous.revision ===
+        (project()?.configRevision ?? project()?.revision) &&
+      previous.rows.has(entry) &&
+      previous.rows.get(entry) === entry.key
+    );
+  }
+  function replacePair(group: string, index: number, replacement: RecordData) {
+    const r = current();
+    if (!r || !r[group]?.[index]) return;
+    const original = r[group][index];
+    if (group === "path" && linkedPath(r, original)) {
+      const owned = pathOwners.get(r.id)!.rows;
+      owned.delete(original);
+      if (replacement.key === original.key)
+        owned.set(replacement, original.key);
+    }
+    edit({
+      [group]: r[group].map((item: RecordData, i: number) =>
+        i === index ? replacement : item,
+      ),
+    });
+  }
+  function editURL(url: string) {
+    const p = project(),
+      target = current();
+    if (!p || !target) return;
+    if (!usesDesignPathDraft(p, target)) {
+      edit({ url });
+      return;
+    }
+    const revision = p.configRevision ?? p.revision,
+      previous = pathOwners.get(target.id);
+    const { path, keep } = syncDesignPathRows(
+      target.path,
+      url,
+      previous && previous.revision === revision ? previous.rows : new Map(),
+    );
+    pathOwners.set(target.id, { revision, rows: keep });
+    edit({ url, path });
+  }
   function edit(patch: RecordData) {
     const p = project(),
       target = current();
@@ -314,6 +428,12 @@ export function createWorkspace(session: string, desktop?: any) {
     running.set("");
     problem.set("");
     graphqlDrafts.set({});
+    schemaInputs.set({});
+    designInputs.set({});
+    descriptionViews.clear();
+    pathOwners.clear();
+    designParameter.set("headers");
+    designResponseViews.clear();
     parameter.set("body");
     environment.set(
       data.environments?.find((e: RecordData) => e.id === lastEnv)?.id ||
@@ -609,7 +729,11 @@ export function createWorkspace(session: string, desktop?: any) {
     data.configRevision ?? data.revision ?? 0;
   function recentActivityState() {
     return {
-      dirty: dirty() || !!Object.keys(graphqlDrafts()).length,
+      dirty:
+        dirty() ||
+        !!Object.keys(graphqlDrafts()).length ||
+        !!Object.keys(schemaInputs()).length ||
+        !!Object.keys(designInputs()).length,
       busy: !!running() || lifecycle(),
       saving: saving(),
     };
@@ -1257,13 +1381,30 @@ export function createWorkspace(session: string, desktop?: any) {
   }
   async function generateBody() {
     const draft = current(),
-      epoch = generation;
-    if (!draft) return;
+      epoch = generation,
+      version = change,
+      page = pane(),
+      activeMode = mode();
+    if (
+      !draft ||
+      draft.bodyType === "binary" ||
+      draft.graphqlEditorVersion === 1
+    )
+      return;
+    checkDraft(draft.id);
     const data = await api(projectPath() + "/sample", "POST", {
-      schema: draft.schema || {},
+      schema: draft.schema ?? {},
     });
-    if (generation === epoch && current() === draft)
-      edit({ bodyType: "json", body: JSON.stringify(data.sample, null, 2) });
+    if (
+      generation !== epoch ||
+      current() !== draft ||
+      change !== version ||
+      pane() !== page ||
+      mode() !== activeMode
+    )
+      throw Error("接口、项目或草稿已变化，请重新生成正文");
+    checkDraft(draft.id);
+    edit({ bodyType: "json", body: JSON.stringify(data.sample, null, 2) });
   }
   async function newProject(name: string) {
     const added = await api("/projects", "POST", { name: name.trim() });
@@ -1349,6 +1490,19 @@ export function createWorkspace(session: string, desktop?: any) {
     lifecycle,
     graphqlDrafts,
     pendingGraphql,
+    schemaInputs,
+    designInputs,
+    pendingDesign,
+    descriptionViews,
+    designParameter,
+    queryOptions,
+    provisionalQueryChanged,
+    designResponseViews,
+    replacePair,
+    settingsSection,
+    linkedPath,
+    editURL,
+    pendingSchema,
     shareEditor,
     modelState,
     dictionaryCaptures,

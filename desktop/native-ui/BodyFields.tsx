@@ -1,4 +1,5 @@
 import { Picker, View, cleanup, signal, windowSize } from "nsh";
+import { unsupportedURLencodedForm } from "../../public/form-field-types.js";
 import { AlertDialog } from "nsh/base";
 import {
   prepareGraphQLEdit,
@@ -8,6 +9,14 @@ import { caption, Button, Field, Label, colors, row } from "./controls";
 import { NamedQueries, SchemaDirectory } from "./GraphQLWorkspace";
 import type { RecordData, Workspace } from "./workspace";
 
+export const bodyFamilies = [
+  "none",
+  "form-data",
+  "urlencoded",
+  "binary",
+  "msgpack",
+  "raw",
+];
 const maxBinary = 6 * 1024 * 1024;
 function templateBody(r: RecordData) {
   return (
@@ -19,6 +28,10 @@ function templateBody(r: RecordData) {
 export async function changeBodyFamily(w: Workspace, family: string) {
   const r = w.current();
   if (!r || r.bodyType === family) return;
+  if (family === "urlencoded" && unsupportedURLencodedForm(r.form || []))
+    throw Error(
+      "URLencoded 不支持文件或 multipart 分项内容类型，请先处理对应表单字段。",
+    );
   if (r.bodyType !== "binary" && family !== "binary") {
     w.edit({ bodyType: family });
     return;

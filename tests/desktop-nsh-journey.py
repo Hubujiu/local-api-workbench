@@ -43,6 +43,23 @@ def run_journey(package, profile, evidence, crash):
     def keys(*args):
         command(["xdotool", *args])
 
+    def paste_text(value):
+        # X11 selections are owned by a live process until another owner takes over.
+        clipboard_script = (
+            "import sys, tkinter as tk\n"
+            "root = tk.Tk()\nroot.withdraw()\nroot.clipboard_clear()\n"
+            "root.clipboard_append(sys.argv[1])\nroot.update()\n"
+            "print('ready', flush=True)\nroot.mainloop()"
+        )
+        with subprocess.Popen([sys.executable, "-c", clipboard_script, value], env=env,
+                              stdout=subprocess.PIPE, text=True) as owner:
+            try:
+                assert owner.stdout.readline().strip() == "ready"
+                keys("key", "--clearmodifiers", "ctrl+a", "ctrl+v")
+                time.sleep(0.4)
+            finally:
+                owner.terminate()
+
     def window():
         tree = command(["xwininfo", "-root", "-tree"], capture_output=True, text=True).stdout
         windows = re.findall(r'^\s*(0x\w+) "Local API · 本地接口工作台"', tree, re.MULTILINE)
@@ -133,6 +150,130 @@ def run_journey(package, profile, evidence, crash):
     def plan_records():
         project_id = next(projects.glob("*/apis/*.json")).parents[1].name
         return session_api("/projects/" + project_id)
+
+    def design_journey(win):
+        def click(x, y):
+            keys("mousemove", "--window", win, str(x), str(y), "click", "1")
+            time.sleep(0.13)
+
+        def press(chord):
+            keys("key", "--clearmodifiers", chord)
+            time.sleep(0.11)
+
+        def type_text(text):
+            keys("type", "--clearmodifiers", "--delay", "30", text)
+
+        def persisted():
+            return json.loads(next(projects.glob("*/apis/*.json")).read_text())
+
+        def clipboard():
+            code = "import tkinter as tk; r=tk.Tk(); r.withdraw(); print(r.clipboard_get(), end='')"
+            return command([sys.executable, "-c", code], capture_output=True, text=True).stdout
+
+        original = persisted()
+        click(357, 112)
+        until(lambda: pixel(win, 1137, 149)[2] - pixel(win, 1137, 149)[0] > 110, "the design save action")
+        capture(win, "design")
+        click(426, 541)
+        click(595, 626)
+        capture(win, "design-query-types")
+        click(618, 712)
+        click(642, 626)
+        press("ctrl+s")
+        assert persisted() == original, "Naming options alone must not save a request"
+        click(460, 626)
+        type_text("invoiceNumber")
+        capture(win, "design-query")
+        click(464, 362)
+        paste_text("\n".join(f"## Row {i:02d}\nContent {i:02d}" for i in range(1, 35)))
+        click(1140, 451)
+
+        def panes():
+            # Exclude the insertion caret, scroll thumbs and pointer.
+            return [command(["import", "-window", win, "-crop", crop, "-depth", "8", "GRAY:-"],
+                            capture_output=True).stdout for crop in ["185x90+336+342", "190x90+748+342"]]
+
+        def changes(before, after):
+            return [sum(abs(a - b) > 32 for a, b in zip(left, right)) for left, right in zip(before, after)]
+
+        def wheel(x):
+            keys("mousemove", "--window", win, str(x), "385", "click", "--repeat", "6", "5")
+            time.sleep(0.3)
+
+        initial = panes()
+        wheel(510)
+        from_source = panes()
+        assert min(changes(initial, from_source)) > 125, "Scrolling Markdown source did not move both panes"
+        wheel(990)
+        from_preview = panes()
+        assert min(changes(from_source, from_preview)) > 125, "Preview did not scroll the source"
+        capture(win, "design-linked-scroll")
+        click(1040, 451)
+        wheel(990)
+        independent = changes(from_preview, panes())
+        assert independent[0] < 40 and independent[1] > 125, "Unlinked preview moved the source"
+        capture(win, "design-independent-scroll")
+        click(1140, 451)
+        until(lambda: max(changes(initial, panes())) < 55, "both Markdown panes to return to their first line")
+        click(1040, 451)
+        click(464, 362)
+        press("ctrl+a")
+        type_text("Native design")
+        press("ctrl+a")
+        click(389, 321)
+        time.sleep(0.18)
+        press("ctrl+a")
+        press("ctrl+c")
+        until(lambda: clipboard() == "**Native design**", "the bold Markdown selection")
+        capture(win, "design-markdown")
+        press("ctrl+z")
+        press("ctrl+a")
+        press("ctrl+c")
+        until(lambda: clipboard() == "Native design", "one-step Markdown undo")
+
+        click(1131, 758)
+        time.sleep(0.17)
+        capture(win, "design-response-editor")
+        click(895, 333)
+        type_text("Native orders")
+        click(740, 507)
+        time.sleep(0.15)
+        type_text("orderId")
+        capture(win, "design-response-field")
+        press("ctrl+s")
+        keys("mousemove", "--window", win, "1070", "653", "click", "--repeat", "4", "5")
+        time.sleep(0.4)
+        capture(win, "design-response-tree")
+        click(425, 508)
+        click(445, 584)
+        type_text("X-Order")
+        click(686, 584)
+        type_text("order-1")
+        press("ctrl+s")
+        assert persisted() == original, "An unresolved response header must hold every design edit"
+        capture(win, "design-header-pending")
+        click(1117, 621)
+        press("ctrl+s")
+        saved = until(lambda: (req if (req := persisted()).get("responses") else None),
+                      "the explicitly saved response definition")
+        assert saved["description"] == "Native design"
+        assert saved["query"] == [{"key": "invoiceNumber", "value": "", "enabled": True,
+                                   "required": True, "schema": {"type": "integer"}}]
+        definition = saved["responses"][0]
+        assert definition["status"] == "200" and definition["description"] == "Native orders"
+        assert definition["content"]["application/json"]["schema"]["properties"] == {"orderId": {"type": "string"}}
+        assert definition["headers"] == {"X-Order": {"schema": {"type": "string"}, "example": "order-1"}}
+        assert response_count() == 0, "Designing an API must not dispatch it"
+        capture(win, "design-header-saved")
+        click(1158, 22)
+        keys("windowsize", win, "430", "650", "mousemove", "--window", win, "150", "580")
+        time.sleep(0.4)
+        capture(win, "design-dark-430")
+        keys("windowsize", win, "1188", "848")
+        time.sleep(0.3)
+        click(1158, 22)
+        click(407, 112)
+        until(lambda: ready(win), "the debug workspace after design")
 
     def model_journey(win):
         def click(x, y):
@@ -274,6 +415,7 @@ def run_journey(package, profile, evidence, crash):
 
     with launch() as (proc, win):
         capture(win, "light")
+        design_journey(win)
         plan_journey(win)
         if not crash:
             share_journey(win)
@@ -323,23 +465,9 @@ def run_journey(package, profile, evidence, crash):
         keys("mousemove", "--window", win, "1106", "327", "click", "1")
         keys("key", "--clearmodifiers", "Escape")
         keys("mousemove", "--window", win, "525", "379", "click", "1")
-        # X11 selections are owned by a live process until another owner takes over.
-        clipboard_script = (
-            "import sys, tkinter as tk\n"
-            "root = tk.Tk()\nroot.withdraw()\nroot.clipboard_clear()\n"
-            "root.clipboard_append(sys.argv[1])\nroot.update()\n"
-            "print('ready', flush=True)\nroot.mainloop()"
-        )
-        with subprocess.Popen([sys.executable, "-c", clipboard_script, sample_body], env=env,
-                              stdout=subprocess.PIPE, text=True) as owner:
-            try:
-                assert owner.stdout.readline().strip() == "ready"
-                keys("key", "--clearmodifiers", "ctrl+a", "ctrl+v")
-                time.sleep(0.4)
-                keys("key", "--clearmodifiers", "ctrl+s")
-                until(saved_body, "the exact pasted body on disk")
-            finally:
-                owner.terminate()
+        paste_text(sample_body)
+        keys("key", "--clearmodifiers", "ctrl+s")
+        until(saved_body, "the exact pasted body on disk")
         keys("key", "--clearmodifiers", "ctrl+Return")
         until(lambda: response_count() == 1, "a matching HTTP 200 record")
         if crash:
@@ -364,6 +492,9 @@ def run_journey(package, profile, evidence, crash):
             assert len(finished) == 1 and finished[0]["id"] == record["id"], "Missing persisted shutdown receipt"
     with launch() as (_, win):
         assert saved_body() and response_count() == 1, "Unexpected automatic replay"
+        restored = next(req for req in plan_records()["requests"] if req["description"] == "Native design")
+        assert restored["query"][0]["key"] == "invoiceNumber"
+        assert restored["responses"][0]["headers"]["X-Order"]["example"] == "order-1"
         keys("mousemove", "--window", win, "1002", "157", "click", "1")
         until(lambda: response_count() == 2, "the reopened draft to receive HTTP 200")
         time.sleep(0.3)

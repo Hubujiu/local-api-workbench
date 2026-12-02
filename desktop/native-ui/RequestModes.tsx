@@ -1,6 +1,11 @@
 import { Clipboard, Scroll, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { caption, Button, Field, Label, colors, row } from "./controls";
+import { DesignResponses } from "./DesignResponses";
+import { DesignParameters } from "./DesignParameters";
+import { DesignMetadata } from "./DesignMetadata";
+import { RequestOptions } from "./RequestOptions";
+import { RequestSchema } from "./RequestSchema";
 import { mockURL } from "../../public/mock-target.js";
 import type { RecordData, Workspace } from "./workspace";
 
@@ -8,12 +13,17 @@ export function RequestModes(p: { w: Workspace }) {
   const w = p.w,
     r = () => w.current()!;
   const title = signal(""),
-    schema = signal(""),
-    error = signal(""),
     runs = signal("10"),
     workers = signal("1"),
     result = signal<RecordData | null>(null),
     active = signal("");
+  let canvas: any,
+    canvasY = 0,
+    canvasMax = 0;
+  function scrollCanvas(dy: number) {
+    canvasY = Math.max(0, Math.min(canvasMax, canvasY + dy));
+    canvas?.scrollTo({ y: canvasY, animated: false });
+  }
   const cases = () =>
     (w.project()?.cases || []).filter(
       (c: RecordData) => c.sourceRequestId === r().id,
@@ -93,54 +103,30 @@ export function RequestModes(p: { w: Workspace }) {
   }
   const list = () => r().examples || [];
   return (
-    <Scroll style={{ flex: 1, padding: 16, backgroundColor: colors().bg }}>
+    <Scroll
+      ref={(v) => (canvas = v)}
+      onScroll={(e) => {
+        canvasY = e.offset.y;
+        canvasMax = Math.max(0, e.contentSize.height - e.size.height);
+      }}
+      style={{ flex: 1, padding: 16, backgroundColor: colors().bg }}
+    >
       <View style={{ gap: 12 }}>
-        <Label size={17} bold>
-          {w.mode()}
-        </Label>
+        <If when={w.mode() !== "设计"}>
+          {() => (
+            <Label size={17} bold>
+              {w.mode()}
+            </Label>
+          )}
+        </If>
         <If when={w.mode() === "设计"}>
           {() => (
-            <View style={{ gap: 8 }}>
-              <Label>{caption("接口名称")}</Label>
-              <Field
-                label={caption("接口名称")}
-                value={r().name}
-                change={(name) => w.edit({ name })}
-              />
-              <Label>接口说明</Label>
-              <Field
-                label="接口说明"
-                multiline
-                value={r().description || ""}
-                change={(description) => w.edit({ description })}
-                style={{ height: 72 }}
-              />
-              <Label>{caption("请求数据结构")}</Label>
-              <Field
-                label={caption("请求 JSON Schema")}
-                value={schema() || JSON.stringify(r().schema || {}, null, 2)}
-                multiline
-                change={(v) => {
-                  schema.set(v);
-                  try {
-                    const next = JSON.parse(v);
-                    if (
-                      !next ||
-                      typeof next !== "object" ||
-                      Array.isArray(next)
-                    )
-                      throw Error();
-                    w.edit({ schema: next });
-                    error.set("");
-                  } catch {
-                    error.set("请输入合法的 JSON Schema");
-                  }
-                }}
-                style={{ height: 155, fontFamily: "monospace" }}
-              />
-              <If when={error()}>
-                {() => <Label color={colors().red}>{error()}</Label>}
-              </If>
+            <View style={{ gap: 24 }}>
+              <DesignMetadata w={w} scrollCanvas={scrollCanvas} />
+              <DesignParameters w={w} />
+              <DesignResponses w={w} />
+              <RequestSchema w={w} />
+              <RequestOptions w={w} />
             </View>
           )}
         </If>

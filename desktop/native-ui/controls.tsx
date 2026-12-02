@@ -13,6 +13,7 @@ import {
 } from "nsh";
 import { Input, Select, Tooltip } from "nsh/base";
 import { icon } from "../../public/icons.js";
+import { workspaceMarkdownIcon } from "../../public/workspace-markdown-icons.js";
 import { english } from "../../public/workbench-english.js";
 
 export const textScale = signal(100);
@@ -80,7 +81,11 @@ export function Glyph(p: { name: string; size?: number; color?: string }) {
     const key = name + "@" + (p.color || colors().muted);
     let src = assets.get(key);
     if (!src) {
-      const svg = icon(name)
+      const svg = (
+        name.startsWith("markdown/")
+          ? workspaceMarkdownIcon(name.slice(9))
+          : icon(name)
+      )
         .replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
         .replace(/currentColor/g, p.color || colors().muted);
       src = "data:image/svg+xml;base64," + btoa(svg);
@@ -144,6 +149,8 @@ export function Button(p: {
   outline?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  onKey?: (key: string) => void;
+  tabStop?: boolean;
   style?: ViewStyle;
   color?: string;
   children?: JSX.Element;
@@ -185,9 +192,13 @@ export function Button(p: {
             ? undefined
             : { expanded: p.expanded }
       }
-      focusable={!p.disabled}
+      focusable={!p.disabled && p.tabStop !== false}
+      captureKeys={
+        p.onKey ? ["ArrowLeft", "ArrowRight", "Home", "End"] : undefined
+      }
       disabled={p.disabled}
       onPress={p.onPress}
+      onKeyDown={p.onKey ? (e) => p.onKey!(e.key) : undefined}
       style={{
         ...row,
         height: 30,
@@ -339,6 +350,7 @@ export function Choice(p: {
   style?: any;
   color?: string;
   disabled?: boolean;
+  menuWidth?: number;
 }) {
   const selected = () =>
     p.options.find((x) => x.value === p.value)?.label || p.value;
@@ -363,6 +375,7 @@ export function Choice(p: {
       }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: colors().blue }}
       popupStyle={{
+        ...(p.menuWidth ? { width: p.menuWidth, minWidth: p.menuWidth } : {}),
         backgroundColor: colors().surface,
         borderWidth: 1,
         borderColor: colors().line,
@@ -391,5 +404,5 @@ export function Choice(p: {
     />
   );
 }
-export const options = (items: string[]) =>
+export const options = (items: readonly string[]) =>
   items.map((x) => ({ label: x, value: x }));
