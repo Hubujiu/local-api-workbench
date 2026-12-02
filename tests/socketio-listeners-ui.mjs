@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -175,9 +176,7 @@ try {
   } else {
     app = await createApp({ root, port: 0 });
     browser = await chromium.launch({
-      executablePath: process.env.PLAYWRIGHT_BUNDLED
-        ? undefined
-        : process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+      executablePath: chromiumExecutable,
       headless: true,
       args: ["--no-sandbox"],
     });
@@ -565,6 +564,11 @@ try {
     () => document.activeElement?.id === "socketio-example-generate",
   );
   await generateExample.click();
+  await generatedDialog.waitFor();
+  // A live session refresh can replace the editor while its preview is open.
+  const previousEditor = await exampleBody.elementHandle();
+  await page.waitForFunction((editor) => !editor.isConnected, previousEditor);
+  await previousEditor.dispose();
   await generatedDialog
     .getByRole("button", { name: "应用到示例", exact: true })
     .click();

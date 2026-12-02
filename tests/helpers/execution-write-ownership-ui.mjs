@@ -1,3 +1,4 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
 import { preparePlanDraft } from "./plan-create-ui.mjs";
@@ -260,7 +261,7 @@ export async function exerciseExecutionWriteOwnership(page) {
   assert.equal(planRuns, 2);
   page.off("request", observe);
   await page.screenshot({
-    path: "/tmp/local-api-execution-write-ownership.png",
+    path: uiEvidencePath("local-api-execution-write-ownership.png"),
   });
   console.log("GUI_EXECUTION_WRITE_OWNERSHIP_PASS");
 }

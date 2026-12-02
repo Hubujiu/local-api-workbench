@@ -15,6 +15,22 @@ const esc = (x) =>
 const plain = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const clone = (x) => structuredClone(x);
 const sourceKeys = ["proto", "protoName", "files", "schema"];
+const reflectionFailure = "反射未完整成功：";
+const skippedFields = "示例省略递归字段：";
+const unknownOutcome = "调用结果未知，不会自动重发。请核对远端；错误详情：";
+const cancelReceipt = "已请求取消不证明远端未执行。";
+
+function grpcNoticeText(notice = "") {
+  if (notice.startsWith(cancelReceipt))
+    return uiText(cancelReceipt + "{receipt}", {
+      receipt: uiText(notice.slice(cancelReceipt.length)),
+    });
+  for (const prefix of [reflectionFailure, skippedFields, unknownOutcome]) {
+    if (notice.startsWith(prefix))
+      return uiText(prefix + "{detail}", { detail: notice.slice(prefix.length) });
+  }
+  return uiText(notice);
+}
 const sourceOf = (x) =>
   Object.fromEntries(
     sourceKeys.filter((k) => x[k] !== undefined).map((k) => [k, clone(x[k])]),
@@ -315,8 +331,7 @@ export function createGrpcUnaryController(options) {
         state.notice = error.message || "操作失败";
         if (kind === "run") {
           state.uncertain = true;
-          state.notice =
-            "调用结果未知，不会自动重发。请核对远端；错误详情：" + state.notice;
+          state.notice = unknownOutcome + state.notice;
         }
       } catch {}
       return undefined;
@@ -357,7 +372,7 @@ export function createGrpcUnaryController(options) {
           result.complete !== true
         )
           throw Error(
-            "反射未完整成功：" + String(result?.status?.details || "回执无效"),
+            reflectionFailure + String(result?.status?.details || "回执无效"),
           );
         if (service) {
           const services = assertSchema(result);
@@ -406,7 +421,7 @@ export function createGrpcUnaryController(options) {
       state.message = JSON.stringify(result.example, null, 2);
       options.onMessageEdit?.();
       state.notice = result.skippedRecursiveFields.length
-        ? "示例省略递归字段：" + result.skippedRecursiveFields.join("、")
+        ? skippedFields + result.skippedRecursiveFields.join("、")
         : "示例已生成，请检查后显式发送";
     });
   }
@@ -492,7 +507,7 @@ export function createGrpcUnaryController(options) {
         state.lastRun = { runId, outcome: "receipt" };
         state.notice =
           (state.pending.cancelRequested
-            ? "已请求取消不证明远端未执行。"
+            ? cancelReceipt
             : "") +
           (result.recordSaved
             ? "执行记录已保存（请求/响应可能敏感）。"
@@ -592,7 +607,7 @@ function grpcRequestTab(state, tab) {
           `<button type="button" class="ghost ${tab.response === key ? "active" : ""}" aria-pressed="${tab.response === key}" data-tabbed-protocol-response="${key}">${label}</button>`,
       )
       .join("")}</div>
-    <p id="grpc-notice" role="status">${esc(uiText(state.notice))}</p>
+    <p id="grpc-notice" role="status">${esc(grpcNoticeText(state.notice))}</p>
     ${result ? `<pre id="grpc-result">${esc(JSON.stringify(Array.isArray(result) && result.length === 1 ? result[0] : result, null, 2))}</pre>` : uiHTML('<div class="wire-empty">发送请求后查看响应</div>')}
     </section>
     </div></div>
@@ -614,7 +629,7 @@ export function renderGrpcUnary(state, definitions = [], { tab } = {}) {
   const method = methodOf(state),
     unary = method && !method.requestStream && !method.responseStream;
   const disabled = pending ? "disabled" : "";
-  return uiHTML`<section id="grpc-unary-workbench"><h1>gRPC unary 调试</h1><p>仅unary可发送；流式方法可查看但未开放交互。请求正文为JSON编辑器，不是字段表单。调用可能有业务副作用，发送与反射仅在明确点击后执行。</p><label>已保存定义<select id="grpc-definition" ${disabled}><option value="">新建定义</option>${definitions.map((x) => `<option value="${esc(x.id)}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label><label>名称<input id="grpc-name" value="${esc(d.name)}"></label><label>地址<input id="grpc-target" value="${esc(d.target)}" placeholder="grpcs://host:443"></label><label>超时毫秒<input id="grpc-timeoutMs" type="number" min="50" max="30000" value="${esc(d.timeoutMs)}"></label><p>选择入口 Proto，可以附加同级文件或包含子目录的依赖目录。</p><label>入口proto<input id="grpc-proto-file" type="file" accept=".proto" ${disabled}></label><label>同级依赖文件<input id="grpc-dependency-files" type="file" accept=".proto" multiple ${disabled}></label><label>依赖目录<input id="grpc-dependency-directory" type="file" webkitdirectory ${disabled}></label><button id="grpc-load-files" ${disabled}>载入已选择文件</button>${d.schema ? uiHTML("<p>当前使用反射/导入的schema。编辑下方proto将替换schema。</p>") : ""}<label>proto<textarea id="grpc-proto">${esc(d.proto || "")}</textarea></label><button id="grpc-inspect" ${disabled}>解析schema（不调用业务）</button><button id="grpc-reflect-list" ${disabled}>反射：列出远端服务</button><select id="grpc-reflectionService">${state.reflectedServices.map((s) => `<option ${state.reflectionService === s.name ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><button id="grpc-reflect-schema" ${disabled} ${state.reflectionService ? "" : "disabled"}>反射：获取所选服务schema</button><label>服务<select id="grpc-service"><option value="">请选择</option>${state.services.map((s) => `<option ${s.name === d.service ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label><label>方法<select id="grpc-method"><option value="">请选择</option>${methods.map((m) => `<option value="${esc(m.name)}" ${m.name === d.method ? "selected" : ""}>${esc(m.name)}${m.requestStream || m.responseStream ? "（流式，仅查看）" : "（unary）"}</option>`).join("")}</select></label><button id="grpc-save" ${disabled}>保存定义（不含凭据）</button><button id="grpc-example" ${disabled}>生成请求示例</button><label>请求JSON对象<textarea id="grpc-message">${esc(state.message)}</textarea></label><details><summary>当前面板临时凭据（不保存到定义）</summary><label>metadata JSON数组<textarea id="grpc-metadata" autocomplete="off">${esc(state.metadata)}</textarea></label>${["ca", "cert", "key"].map((k) => `<label>TLS ${k} PEM<textarea id="grpc-${k}" autocomplete="off" spellcheck="false">${esc(state[k])}</textarea></label>`).join("")}</details><p>TLS保持证书验证；私钥不写入定义。请求、响应及远端错误可能含敏感数据，执行记录可保存请求与响应，请勿公开分享。</p><button id="grpc-run" ${pending || !unary || state.uncertain ? "disabled" : ""}>显式发送 unary</button><button id="grpc-cancel" ${state.pending?.runId && !state.pending.cancelRequested ? "" : "disabled"}>请求取消</button><p id="grpc-notice" role="status">${esc(state.notice)}</p><p id="grpc-run-id">${state.lastRun ? esc("最近调用 " + state.lastRun.runId + " · " + state.lastRun.outcome) : ""}</p>${state.lateResult ? uiHTML`<details><summary>离开面板后收到的回执（需核对，可能含敏感数据）</summary><pre>${esc(JSON.stringify(state.lateResult, null, 2))}</pre></details>` : ""}<pre id="grpc-result">${state.result ? esc(JSON.stringify(state.result, null, 2)) : "尚无调用结果"}</pre></section>`;
+  return uiHTML`<section id="grpc-unary-workbench"><h1>gRPC unary 调试</h1><p>仅unary可发送；流式方法可查看但未开放交互。请求正文为JSON编辑器，不是字段表单。调用可能有业务副作用，发送与反射仅在明确点击后执行。</p><label>已保存定义<select id="grpc-definition" ${disabled}><option value="">新建定义</option>${definitions.map((x) => `<option value="${esc(x.id)}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label><label>名称<input id="grpc-name" value="${esc(d.name)}"></label><label>地址<input id="grpc-target" value="${esc(d.target)}" placeholder="grpcs://host:443"></label><label>超时毫秒<input id="grpc-timeoutMs" type="number" min="50" max="30000" value="${esc(d.timeoutMs)}"></label><p>选择入口 Proto，可以附加同级文件或包含子目录的依赖目录。</p><label>入口proto<input id="grpc-proto-file" type="file" accept=".proto" ${disabled}></label><label>同级依赖文件<input id="grpc-dependency-files" type="file" accept=".proto" multiple ${disabled}></label><label>依赖目录<input id="grpc-dependency-directory" type="file" webkitdirectory ${disabled}></label><button id="grpc-load-files" ${disabled}>载入已选择文件</button>${d.schema ? uiHTML("<p>当前使用反射/导入的schema。编辑下方proto将替换schema。</p>") : ""}<label>proto<textarea id="grpc-proto">${esc(d.proto || "")}</textarea></label><button id="grpc-inspect" ${disabled}>解析schema（不调用业务）</button><button id="grpc-reflect-list" ${disabled}>反射：列出远端服务</button><select id="grpc-reflectionService">${state.reflectedServices.map((s) => `<option ${state.reflectionService === s.name ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select><button id="grpc-reflect-schema" ${disabled} ${state.reflectionService ? "" : "disabled"}>反射：获取所选服务schema</button><label>服务<select id="grpc-service"><option value="">请选择</option>${state.services.map((s) => `<option ${s.name === d.service ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label><label>方法<select id="grpc-method"><option value="">请选择</option>${methods.map((m) => `<option value="${esc(m.name)}" ${m.name === d.method ? "selected" : ""}>${esc(m.name)}${m.requestStream || m.responseStream ? "（流式，仅查看）" : "（unary）"}</option>`).join("")}</select></label><button id="grpc-save" ${disabled}>保存定义（不含凭据）</button><button id="grpc-example" ${disabled}>生成请求示例</button><label>请求JSON对象<textarea id="grpc-message">${esc(state.message)}</textarea></label><details><summary>当前面板临时凭据（不保存到定义）</summary><label>metadata JSON数组<textarea id="grpc-metadata" autocomplete="off">${esc(state.metadata)}</textarea></label>${["ca", "cert", "key"].map((k) => `<label>TLS ${k} PEM<textarea id="grpc-${k}" autocomplete="off" spellcheck="false">${esc(state[k])}</textarea></label>`).join("")}</details><p>TLS保持证书验证；私钥不写入定义。请求、响应及远端错误可能含敏感数据，执行记录可保存请求与响应，请勿公开分享。</p><button id="grpc-run" ${pending || !unary || state.uncertain ? "disabled" : ""}>显式发送 unary</button><button id="grpc-cancel" ${state.pending?.runId && !state.pending.cancelRequested ? "" : "disabled"}>请求取消</button><p id="grpc-notice" role="status">${esc(grpcNoticeText(state.notice))}</p><p id="grpc-run-id">${state.lastRun ? esc("最近调用 " + state.lastRun.runId + " · " + state.lastRun.outcome) : ""}</p>${state.lateResult ? uiHTML`<details><summary>离开面板后收到的回执（需核对，可能含敏感数据）</summary><pre>${esc(JSON.stringify(state.lateResult, null, 2))}</pre></details>` : ""}<pre id="grpc-result">${state.result ? esc(JSON.stringify(state.result, null, 2)) : "尚无调用结果"}</pre></section>`;
 }
 export function bindGrpcUnary(root, options) {
   const controller = createGrpcUnaryController(options),

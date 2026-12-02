@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { applyWorkbenchLanguage } from "../public/workbench-language.js";
 import {
   createGrpcUnaryState,
   createGrpcUnaryController,
@@ -103,6 +104,27 @@ test("the request tab shows received frames and status after cancelling a stream
   assert.match(response, /cancelled in the request tab/);
   assert.match(response, /frame before cancellation/);
 });
+test("both gRPC views translate retained notices on language changes and preserve server details", async () => {
+  const h = harness();
+  ready(h);
+  const call = h.controller.run();
+  h.calls[0].reject(Error("保存 <peer>"));
+  await call;
+  const doc = { documentElement: {} };
+  try {
+    applyWorkbenchLanguage("en", doc);
+    for (const options of [{}, { tab: { param: "settings", response: "result" } }]) {
+      const html = renderGrpcUnary(h.state, [definition], options);
+      assert.match(html, /Call outcome unknown.*保存 &lt;peer&gt;/);
+    }
+    h.state.notice = "已请求取消不证明远端未执行。执行记录已保存（请求/响应可能敏感）。";
+    assert.match(renderGrpcUnary(h.state), /Cancellation was requested.*Execution record saved/);
+  } finally {
+    applyWorkbenchLanguage("zh-CN", doc);
+  }
+  assert.match(renderGrpcUnary(h.state), /已请求取消不证明远端未执行。执行记录已保存/);
+});
+
 test("schema inspect and explicit example use source only and apply matching receipt", async () => {
   const h = harness();
   h.controller.edit("proto", definition.proto);

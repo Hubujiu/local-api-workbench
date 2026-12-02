@@ -1,3 +1,4 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import { openProjectCreateUI } from "./open-project-create-ui.mjs";
 import assert from "node:assert/strict";
 function deferred() {
@@ -218,7 +219,7 @@ export async function exerciseProjectImportOwnership(page) {
       "After reconciliation",
     );
     assert.equal(posts, 2);
-    await page.screenshot({ path: "/tmp/local-api-import-ownership.png" });
+    await page.screenshot({ path: uiEvidencePath("local-api-import-ownership.png") });
     console.log("GUI_IMPORT_RESPONSE_OWNERSHIP_PASS");
   } finally {
     release.resolve();

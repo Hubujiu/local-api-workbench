@@ -1411,7 +1411,9 @@ function bindProtocolMessageList(tab, root) {
           () => {
             if (!current()) throw Error("消息已变化，请重新选择");
             message.response = { ...previous, body };
-            exampleBody.value = body;
+            // A session poll can replace the editor while the preview is open.
+            const editor = $(".api-wire-tab #socketio-example-body");
+            if (editor) editor.value = body;
             markProtocolMessageDraft(tab);
           },
           "应用到示例",

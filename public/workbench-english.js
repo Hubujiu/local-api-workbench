@@ -2311,4 +2311,33 @@ export const english = {
   折叠目录: "Collapse folder",
   当前文件: "Current file",
   复制成功: "Copied",
+  "已请求取消不证明远端未执行。{receipt}":
+    "Cancellation was requested. The server may have executed the call. {receipt}",
+  "执行记录已保存（请求/响应可能敏感）。":
+    "Execution record saved. The request and response may contain sensitive data.",
+  "调用已返回，但执行记录未保存；不要重发业务调用来补记录。":
+    "The call returned, but its execution record could not be saved. Avoid resending the call to recreate the record.",
+  "已请求取消，不证明远端未执行；等待原调用回执，不会自动重发。":
+    "Cancellation requested. The server may have executed the call. Waiting for its original result.",
+  "取消请求结果未知；不证明远端未执行，不会自动重发。":
+    "Cancellation could not be confirmed. The server may have executed the call. Automatic retry is disabled.",
+  "示例省略递归字段：{detail}": "Recursive fields omitted from the example: {detail}",
+  "反射未完整成功：{detail}": "Server reflection was incomplete: {detail}",
+  "调用结果未知，不会自动重发。请核对远端；错误详情：{detail}":
+    "Call outcome unknown. Check the server before retrying. Error details: {detail}",
+  "示例已生成，请检查后显式发送": "Example generated. Review the message before sending.",
+  "定义已保存；临时metadata和TLS凭据未保存":
+    "Definition saved. Temporary metadata and TLS credentials were excluded.",
+  "调用回执不完整，请核对远端和执行记录":
+    "Incomplete call result. Check the server and execution history.",
+  "请求示例回执不匹配": "The example response does not match the requested method.",
+  "请先解析并选择方法": "Parse the schema and select a method first.",
+  "请先保存当前定义，再调用": "Save the definition before calling the method.",
+  "请求须为 JSON 对象或对象数组": "Enter a JSON object or an array of objects.",
+  "请求须为 JSON 对象": "Enter a JSON object.",
+  "反射服务列表无效": "Invalid reflection service list.",
+  "反射服务schema不匹配": "The reflected schema does not match the selected service.",
+  "定义保存回执不匹配，请重新加载核对": "Unexpected save response. Reload the definition to verify it.",
+  "当前gRPC操作尚未结束": "Wait for the current gRPC operation to finish.",
+  "面板或输入已变化，未应用迟到结果": "The panel or input changed before the result arrived.",
 };

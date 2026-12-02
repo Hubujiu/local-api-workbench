@@ -1,3 +1,4 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -30,7 +31,7 @@ export async function captureHTTPWorkbenchBaseline(
   page,
   {
     viewport = { width: 1188, height: 848 },
-    prefix = "/tmp/local-api-http-workbench",
+    prefix = uiEvidencePath("local-api-http-workbench"),
   } = {},
 ) {
   const priorViewport = page.viewportSize();

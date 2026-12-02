@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 // Independent browser acceptance: real product child-process restart, not reload.
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -51,9 +52,7 @@ try {
   });
   server = await startJourneyServer(root);
   browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_BUNDLED
-      ? undefined
-      : process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+    executablePath: chromiumExecutable,
     headless: true,
     args: ["--no-sandbox"],
   });

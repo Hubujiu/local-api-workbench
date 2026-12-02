@@ -1,3 +1,4 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
 export async function exerciseGeneratedBodyOwnership(page) {
@@ -86,7 +87,7 @@ export async function exerciseGeneratedBodyOwnership(page) {
     value: "owned sample",
   });
   await page.screenshot({
-    path: "/tmp/local-api-generated-body-ownership.png",
+    path: uiEvidencePath("local-api-generated-body-ownership.png"),
   });
   console.log("GUI_GENERATED_BODY_OWNERSHIP_PASS");
 }

@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -24,7 +25,12 @@ try {
   original.name = "SocketIO Model Return Acceptance";
   original.url = "http://127.0.0.1:1/";
   const message = original.message[1] ?? original.message[0];
-  message.response ??= { mode: "json", raw: "{}", raw_parameter: [] };
+  if (!path) message.response = { mode: "json", raw: "{}", raw_parameter: [] };
+  assert.equal(
+    message.response?.mode,
+    "json",
+    "Expected a JSON model response",
+  );
   message.response.raw_schema ??= {
     type: "object",
     properties: {
@@ -141,7 +147,7 @@ try {
   } else {
     app = await createApp({ root, port: 0 });
     browser = await chromium.launch({
-      executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+      executablePath: chromiumExecutable,
       headless: true,
     });
     page = await browser.newPage({
