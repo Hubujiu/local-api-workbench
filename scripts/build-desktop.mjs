@@ -69,6 +69,13 @@ try {
       throw Error("本地服务意外引入了工作台页面 " + file);
     await cp(file, path.join(layout.app, file));
   }
+  // A visitor opens published documentation in their own browser. These assets only serve that document.
+  for (const name of [
+    "document-share-reader.js",
+    "document-share-reader.css",
+  ]) {
+    await cp(path.join("public", name), path.join(layout.app, "public", name));
+  }
   // WSL and Windows can build different helpers in the same source checkout.
   const nativeTarget = path.join(layout.app, "src/vendor/dameng-native");
   await mkdir(nativeTarget, { recursive: true });

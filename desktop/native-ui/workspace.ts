@@ -25,6 +25,7 @@ export type Pane =
   | "apis"
   | "directory"
   | "recent"
+  | "shares"
   | "docs"
   | "dictionary"
   | "settings"
@@ -37,6 +38,7 @@ export function createWorkspace(session: string, desktop?: any) {
   const tabs = signal<string[]>([]);
   const folderTabs = signal<string[]>([]),
     activeFolder = signal("");
+  const shareEditor = signal<RecordData | null>(null);
   const documentId = signal("");
   const pane = signal<Pane>("apis");
   const parameter = signal("body"),
@@ -1230,6 +1232,7 @@ export function createWorkspace(session: string, desktop?: any) {
     lifecycle,
     graphqlDrafts,
     pendingGraphql,
+    shareEditor,
     documentId,
     newDocument,
     chooseEnvironment,

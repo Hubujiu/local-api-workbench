@@ -1,4 +1,6 @@
 import { View, signal } from "nsh";
+import { openSavedShare } from "./share-data";
+import { shareAssets } from "../../public/document-share-model.js";
 import { TextView } from "nsh/base";
 import {
   folderDisplayName,
@@ -8,7 +10,10 @@ import {
 import { Button, Field, Glyph, Label, caption, colors, row } from "./controls";
 import type { Workspace, RecordData } from "./workspace";
 
-export function Directory(p: { w: Workspace }) {
+export function Directory(p: {
+  w: Workspace;
+  openProtocol?: (name: string, item: RecordData) => void;
+}) {
   const w = p.w,
     path = () => w.activeFolder(),
     owner = () => w.project()!;
@@ -38,6 +43,13 @@ export function Directory(p: { w: Workspace }) {
     ((owner().documents || []) as RecordData[]).filter(
       (d) => !d.deletedAt && d.folder === path() && match(d.title || ""),
     );
+  const protocols = () =>
+    shareAssets(owner()).filter(
+      (item) =>
+        !["http", "graphql", "document"].includes(item.kind) &&
+        item.folder === path() &&
+        match(item.name),
+    );
   const changeDescription = (value: string) => {
     if (retained()) return;
     const settings = owner().settings || {};
@@ -53,6 +65,25 @@ export function Directory(p: { w: Workspace }) {
         <Label id="directory-heading" size={18} bold style={{ flex: 1 }}>
           {folderDisplayName(path(), owner().settings)}
         </Label>
+        <If when={!!path()}>
+          {() => (
+            <Button
+              label="分享"
+              icon="share"
+              onPress={() => {
+                const folder = path();
+                w.act(() =>
+                  openSavedShare(
+                    w,
+                    "folder",
+                    folder,
+                    () => w.pane() === "directory" && path() === folder,
+                  ),
+                );
+              }}
+            />
+          )}
+        </If>
         <Button
           label={caption("新建接口")}
           icon="add"
@@ -178,6 +209,19 @@ export function Directory(p: { w: Workspace }) {
                 </Button>
               )}
             </Each>
+            <Each of={protocols()} key={(item) => item.ref}>
+              {(item) => (
+                <Button
+                  label={item().name}
+                  icon={
+                    "protocol-" +
+                    (item().kind === "websocket" ? "ws" : item().kind)
+                  }
+                  style={{ height: 36, justifyContent: "flex-start" }}
+                  onPress={() => p.openProtocol?.(item().kind, item())}
+                />
+              )}
+            </Each>
             <Each of={docs()} key={(d) => d.id}>
               {(d) => (
                 <Button
@@ -193,7 +237,10 @@ export function Directory(p: { w: Workspace }) {
             </Each>
             <If
               when={
-                !subfolders().length && !requests().length && !docs().length
+                !subfolders().length &&
+                !requests().length &&
+                !docs().length &&
+                !protocols().length
               }
             >
               {() => (

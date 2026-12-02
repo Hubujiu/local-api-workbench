@@ -1,6 +1,7 @@
 import { uiHTML, uiText } from "./workbench-language.js";
 import { folderDisplayPath, folderTree } from "./folder-tree.js";
 import { icon } from "./icons.js";
+import { workspaceTreeItems as treeItems } from "./workspace-tree-items.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -11,63 +12,22 @@ const esc = (value) =>
       ],
   );
 
+const selectors = {
+  http: "data-request",
+  grpc: "data-grpc-definition",
+  socketio: "data-socketio-definition",
+};
 export function workspaceTreeItems(project, search, searchType, drafts) {
-  return [
-    ...(project?.requests || [])
-      .filter((item) => !item.deletedAt && !drafts?.has(item))
-      .map((item) => ({
-        ...item,
-        kind: "http",
-        label:
-          item.graphqlEditorVersion === 1
-            ? "GQL"
-            : item.method === "DELETE"
-              ? "DEL"
-              : item.method,
-        badge: item.graphqlEditorVersion === 1 ? "graphql-badge" : item.method,
-        attribute: ["data-request", item.id],
-      })),
-    ...(project?.documents || []).flatMap((item, index) =>
-      drafts?.has(item)
-        ? []
-        : [
-            {
-              ...item,
-              name: item.title,
-              url: "",
-              kind: "document",
-              label: "MD",
-              attribute: ["data-document-index", index],
-            },
-          ],
-    ),
-    ...(project?.settings?.grpcDefinitions || []).map((item) => ({
+  return treeItems(project, search, searchType, drafts).map((item) => {
+    if (item.kind === "document") {
+      const { documentIndex, ...doc } = item;
+      return { ...doc, attribute: ["data-document-index", documentIndex] };
+    }
+    return {
       ...item,
-      kind: "grpc",
-      label: "gRPC",
-      url: item.target,
-      attribute: ["data-grpc-definition", item.id],
-    })),
-    ...(project?.settings?.socketioDefinitions || []).map((item) => ({
-      ...item,
-      kind: "socketio",
-      label: "Socket.IO",
-      attribute: ["data-socketio-definition", item.id],
-    })),
-    ...(project?.protocols || []).map((item) => ({
-      ...item,
-      kind: item.type,
-      label: item.type === "websocket" ? "WS" : item.type.toUpperCase(),
-      attribute: ["data-protocol-id", item.id],
-    })),
-  ].filter(
-    (item) =>
-      (searchType === "all" || item.kind === searchType) &&
-      (item.name + " " + (item.url || "") + " " +
-        folderDisplayPath(item.folder || "", project?.settings))
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+      attribute: [selectors[item.kind] || "data-protocol-id", item.id],
+    };
+  });
 }
 
 export function renderWorkspaceTree({

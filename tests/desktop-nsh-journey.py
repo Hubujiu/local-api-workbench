@@ -91,6 +91,45 @@ def run_journey(package, profile, evidence, crash):
         with urlopen(request, timeout=5) as response:
             return json.load(response)
 
+    def share_journey(win):
+        def click(x, y):
+            keys("mousemove", "--window", win, str(x), str(y), "click", "1")
+
+        def blue(x, y):
+            color = pixel(win, x, y)
+            return len(color) == 3 and color[2] > 175 and color[2] - color[0] > 100
+
+        click(24, 200)
+        until(lambda: blue(1090, 122), "the document sharing page")
+        click(1126, 126)
+        until(lambda: min(pixel(win, 300, 212)) > 240 and not blue(1090, 122), "the share editor")
+        click(356, 280)
+        until(lambda: blue(920, 679), "the native resource picker")
+        click(268, 310)
+        until(lambda: blue(269, 310), "the request checkbox to be selected")
+        capture(win, "share-picker")
+        click(931, 682)
+        project_id = next(projects.glob("*/apis/*.json")).parents[1].name
+
+        def saved():
+            rows = session_api("/projects/" + project_id).get("settings", {}).get("documentShares", [])
+            return rows[0] if rows else None
+
+        share = until(saved, "the selected resource to be shared")
+        assert len(share["refs"]) == 1 and share["refs"][0].startswith("http:")
+        origin = "http://127.0.0.1:" + str(urlsplit(launch_url).port)
+        with urlopen(origin + "/docs/share/" + project_id + "/" + share["id"], timeout=5) as visitor:
+            assert "示例".encode() in visitor.read()
+        for suffix, mime in [("js", "javascript"), ("css", "css")]:
+            with urlopen(origin + "/document-share-reader." + suffix, timeout=5) as asset:
+                assert mime in asset.headers.get("content-type", "") and asset.read(1)
+        until(lambda: not blue(920, 679), "the populated document share editor")
+        capture(win, "share-editor")
+        keys("key", "Escape")
+        until(lambda: blue(1090, 122), "the saved share list")
+        click(24, 138)
+        until(lambda: ready(win), "the HTTP editor after sharing")
+
     def saved_body():
         files = list(projects.glob("*/apis/*.json"))
         return len(files) == 1 and json.loads(files[0].read_text())["body"] == sample_body
@@ -127,6 +166,8 @@ def run_journey(package, profile, evidence, crash):
 
     with launch() as (proc, win):
         capture(win, "light")
+        if not crash:
+            share_journey(win)
         keys("mousemove", "--window", win, "1157", "835", "click", "1")
         until(lambda: max(pixel(win, 75, 25)) < 175 and min(pixel(win, 985, 144)) >= 253,
               "the centered appearance preferences")

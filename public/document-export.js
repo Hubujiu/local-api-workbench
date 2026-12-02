@@ -1,3 +1,9 @@
+import {
+  documentationParameterRows,
+  documentationResponses,
+  exampleDescription,
+  hasSchema,
+} from "./request-documentation-model.js";
 import { renderMarkdown } from "./vendor/markdown-renderer.js";
 import { attributeHTML, attributeMarkdown } from "./attribute-view.js";
 import { errorCodeHTML, errorCodeMarkdown } from "./error-code-view.js";
@@ -42,39 +48,8 @@ function codeBlock(value, language = "") {
     "\n"
   );
 }
-function hasSchema(schema) {
-  return (
-    typeof schema === "boolean" ||
-    (schema && typeof schema === "object" && Object.keys(schema).length > 0)
-  );
-}
-function parameterRows(parameters, form = false, text = chineseText) {
-  return parameters.map((parameter) => {
-    const file = form && parameter.type === "file";
-    const type = file
-      ? "file"
-      : parameter.schema === false
-        ? text("禁止值")
-        : parameter.schema === true
-          ? text("任意")
-          : parameter.schema?.type || "string";
-    const constraints = hasSchema(parameter.schema)
-      ? "\n" + JSON.stringify(parameter.schema)
-      : "";
-    return [
-      parameter.key,
-      file
-        ? text("文件：{name}", { name: parameter.filename || text("未指定") }) +
-          text(parameter.requiresFile ? "（待重新选择）" : "（内容不内嵌）")
-        : (parameter.value ?? ""),
-      String(type) +
-        (parameter.required === true ? " · " + text("必填") : "") +
-        constraints,
-      text(parameter.enabled === false ? "停用" : "启用"),
-      parameter.description || "",
-    ];
-  });
-}
+const parameterRows = (parameters, form = false, text = chineseText) =>
+  documentationParameterRows(parameters, form, text);
 function tableHTML(rows, text) {
   if (!rows.length)
     return '<p class="muted">' + escape(text("无表单项")) + "</p>";
@@ -112,55 +87,6 @@ function tableMarkdown(rows) {
       .join("\n") +
     "\n"
   );
-}
-function documentationResponses(request) {
-  const definitions = request.responses ?? [];
-  if (
-    request.openapiExampleBindingsVersion !== 1 ||
-    !Array.isArray(definitions)
-  )
-    return definitions;
-  const result = structuredClone(definitions);
-  for (const definition of result) {
-    for (const media of Object.values(definition?.content || {})) {
-      if (!media || typeof media !== "object" || Array.isArray(media)) continue;
-      delete media.example;
-      if (
-        media.examples &&
-        typeof media.examples === "object" &&
-        !Array.isArray(media.examples)
-      ) {
-        media.examples = Object.fromEntries(
-          Object.entries(media.examples).filter(
-            ([, entry]) =>
-              !entry ||
-              typeof entry !== "object" ||
-              !Object.hasOwn(entry, "value"),
-          ),
-        );
-        if (!Object.keys(media.examples).length) delete media.examples;
-      }
-    }
-  }
-  return result;
-}
-function exampleDescription(request, example) {
-  if (typeof example.description === "string") return example.description;
-  const source = example.openapiExampleSource;
-  if (
-    request.openapiExampleBindingsVersion !== 1 ||
-    source?.kind !== "examples"
-  )
-    return "";
-  const definition = (request.responses || []).find(
-    (item) => String(item.status) === String(source.status),
-  );
-  const entries = definition?.content?.[source.mediaType]?.examples;
-  const entry =
-    entries && Object.hasOwn(entries, source.key)
-      ? entries[source.key]
-      : undefined;
-  return typeof entry?.description === "string" ? entry.description : "";
 }
 export function requestDocumentationHTML(
   request,

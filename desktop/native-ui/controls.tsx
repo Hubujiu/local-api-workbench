@@ -241,6 +241,7 @@ export function Field(p: {
   disabled?: boolean;
   secret?: boolean;
   revealStart?: boolean;
+  blur?: () => void;
   submit?: () => void;
   bind?: (v: any) => void;
 }) {
@@ -274,6 +275,7 @@ export function Field(p: {
       onBlur={() => {
         focused = false;
         reveal();
+        p.blur?.();
       }}
       testID={p.id}
       onSubmit={p.submit}

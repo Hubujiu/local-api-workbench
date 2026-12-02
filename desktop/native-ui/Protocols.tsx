@@ -14,6 +14,7 @@ import {
   grpcSchemaSource,
 } from "../../public/grpc-schema-model.js";
 import type { RecordData, Workspace } from "./workspace";
+import { openSavedShare } from "./share-data";
 import { createNativeGrpcStream } from "./grpc-stream";
 import { GrpcStream } from "./GrpcStream";
 import { createNativeSocketIO } from "./socketio";
@@ -547,6 +548,22 @@ export function ProtocolEditor(p: {
           change={(name) => edit({ name })}
           style={{ flex: 1 }}
         />
+        <If
+          when={(t.type === "grpc"
+            ? w.project()?.settings?.grpcDefinitions
+            : w.project()?.protocols
+          )?.some((d: RecordData) => d.id === t.id && !d.deletedAt)}
+        >
+          {() => (
+            <Button
+              label={caption("分享")}
+              disabled={t.pending()}
+              onPress={() =>
+                w.act(() => openSavedShare(w, t.type, t.id, () => !disposed))
+              }
+            />
+          )}
+        </If>
         <Button label={caption("保存")} disabled={t.pending()} onPress={save} />
       </View>
       <View style={{ ...row, gap: 7 }}>

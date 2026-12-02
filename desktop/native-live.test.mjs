@@ -275,11 +275,12 @@ test(
     const scenario = [
       'import {open,test} from "nsh/test";',
       'import {exerciseLocalTransports} from "../../tests/live-transports";',
+      'import {exerciseDocumentShares} from "../../tests/live-shares";',
       'import {exerciseProjectSettings} from "../../tests/live-project-settings";',
       'const launch=()=>open("./App.tsx",{width:1188,height:848,platform:"linux",network:"live"});',
       'test("local peers and project settings",async()=>{await exerciseLocalTransports(await launch(),' +
         JSON.stringify(peers) +
-        ");await exerciseProjectSettings(await launch());});",
+        " );await exerciseProjectSettings(await launch());await exerciseDocumentShares(await launch());});",
     ].join("\n");
     await writeFile(path.join(fixture, "protocols.test.tsx"), scenario);
     try {
@@ -341,6 +342,43 @@ test(
     );
     assert(project.requests.some((item) => item.name === "Native A"));
     assert(!project.requests.some((item) => item.name === "Native B"));
+    const share = project.settings.documentShares.find(
+      (r) => r.name === "原生受限文档",
+    );
+    assert.equal(share.access, "password");
+    assert.equal(share.period, "7");
+    assert.deepEqual(share.refs, [
+      "http:" + project.requests.find((r) => r.name === "Native A").id,
+    ]);
+    assert(!JSON.stringify(project).includes("local-demo-passphrase"));
+    const address = service.url + "/docs/share/" + project.id + "/" + share.id;
+    const challenge = await fetch(address);
+    assert.match(await challenge.text(), /share-challenge/);
+    for (const asset of [
+      "document-share-reader.js",
+      "document-share-reader.css",
+    ]) {
+      const response = await fetch(new URL(asset, service.url));
+      assert.equal(response.status, 200);
+      assert.match(
+        response.headers.get("content-type"),
+        asset.endsWith(".js") ? /javascript/ : /css/,
+      );
+    }
+    const authorized = await fetch(address, {
+      method: "POST",
+      headers: {
+        origin: service.url,
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+      },
+      body: new URLSearchParams({ password: "local-demo-passphrase" }),
+    });
+    assert.equal(authorized.status, 204);
+    const cookie = authorized.headers.get("set-cookie").split(";")[0];
+    const html = await (await fetch(address, { headers: { cookie } })).text();
+    assert.match(html, /Native A/);
+    assert.doesNotMatch(html, /原生事件调试/);
     const streamed = project.protocolRuns.filter(
       (run) => run.type === "grpc" && run.mode === "session",
     );

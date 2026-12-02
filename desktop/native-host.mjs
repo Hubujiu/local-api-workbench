@@ -7,6 +7,10 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import {
+  readDocumentShares,
+  selectedShareProject,
+} from "../public/document-share-model.js";
 import { exportDocumentation } from "../public/document-export.js";
 import { chooseImportDirectory } from "./native-import-directory.mjs";
 import { terminalLaunch } from "./terminal.mjs";
@@ -126,6 +130,33 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
           value = await saveFile(
             Readable.from([content]),
             request.name + (args.format === "html" ? ".html" : ".md"),
+          );
+          break;
+        }
+        case "/api/desktop/export-project-docs": {
+          const owner = await store.get(args.id);
+          const record = args.share
+            ? readDocumentShares(owner).find((s) => s.id === args.share)
+            : undefined;
+          if (
+            (args.share && !record) ||
+            !["html", "markdown"].includes(args.format)
+          )
+            throw Error("分享或文档格式无效");
+          const project = record ? selectedShareProject(owner, record) : owner;
+          const attributes = record?.attributes ?? args.attributes ?? [];
+          if (
+            !Array.isArray(attributes) ||
+            attributes.some((k) => typeof k !== "string")
+          )
+            throw Error("字段选择无效");
+          const content = exportDocumentation(project, args.format, {
+            attributeKeys: attributes,
+            language: args.language === "en" ? "en" : "zh-CN",
+          });
+          value = await saveFile(
+            Readable.from([content]),
+            project.name + (args.format === "html" ? ".html" : ".md"),
           );
           break;
         }

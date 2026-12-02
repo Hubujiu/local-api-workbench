@@ -26,6 +26,7 @@ import {
   row,
   textScale,
 } from "./controls";
+import { ShareEditor } from "./ShareEditor";
 import { Appearance } from "./Appearance";
 import { RequestEditor } from "./RequestEditor";
 import {
@@ -207,8 +208,43 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const matches = (r: RecordData) =>
     (filter() === "全部" || r.method === filter()) &&
     (r.name + " " + r.url).toLowerCase().includes(search().toLowerCase());
-  const show = (name: string, anchor?: any) => {
+  const show = (name: string, anchor?: any, offline = false) => {
     const seq = ++panelSequence;
+    if (name === "share" && !offline) {
+      const req = w.current(),
+        owner = w.project()?.id;
+      if (!req || !owner) return;
+      w.act(async () => {
+        const disk = await w.api(w.projectPath());
+        if (
+          seq !== panelSequence ||
+          w.project()?.id !== owner ||
+          w.current()?.id !== req.id
+        )
+          return;
+        if (
+          !disk.requests?.some(
+            (r: RecordData) => r.id === req.id && !r.deletedAt,
+          )
+        ) {
+          show(name, anchor, true);
+          return;
+        }
+        const savedRequest = disk.requests.find(
+          (r: RecordData) => r.id === req.id,
+        );
+        const kind =
+          savedRequest.graphqlEditorVersion === 1 ? "graphql" : "http";
+        popup.set("");
+        w.shareEditor.set({
+          project: owner,
+          kind,
+          ref: kind + ":" + req.id,
+          name: savedRequest.name,
+        });
+      });
+      return;
+    }
     menuAnchor.set(null);
     input.set("");
     projectSearch.set("");
@@ -287,7 +323,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     protocol.set("");
     popup.set("");
     expanded.set(false);
-    w.pane.set(page);
+    w.pane.set(page === "docs" ? "shares" : page);
   }
   function chooseRequest(id: string) {
     protocol.set("");
@@ -295,7 +331,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.select(id);
   }
   const requestRail = (page: Pane) =>
-    (w.pane() === "directory" ? "apis" : w.pane()) === page;
+    (w.pane() === "directory"
+      ? "apis"
+      : w.pane() === "shares"
+        ? "docs"
+        : w.pane()) === page;
   const activeHttp = (id: string) =>
     w.selected() === id && !activeWire() && w.pane() !== "directory";
   function toggleFolder(path: string) {
@@ -558,13 +598,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (revealTimer) clearTimeout(revealTimer);
     revealTimer = setTimeout(
       () =>
-        tabNodes
-          .get(selectedTabKey())
-          ?.reveal({
-            horizontal: "nearest",
-            vertical: "nearest",
-            animated: !reduceMotion(),
-          }),
+        tabNodes.get(selectedTabKey())?.reveal({
+          horizontal: "nearest",
+          vertical: "nearest",
+          animated: !reduceMotion(),
+        }),
       0,
     );
   }
@@ -1029,7 +1067,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               when={
                 visibleSide() &&
                 !compact() &&
-                !["recent", "settings"].includes(w.pane())
+                !["recent", "settings", "shares"].includes(w.pane())
               }
             >
               {() => (
@@ -1411,7 +1449,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <View
                 style={{
                   ...row,
-                  display: ["recent", "settings"].includes(w.pane())
+                  display: ["recent", "settings", "shares"].includes(w.pane())
                     ? "none"
                     : "flex",
                   height: activeWire() ? 43 : 38,
@@ -1745,6 +1783,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     else={
                       <Resources
                         w={w}
+                        openProtocol={(kind, item) => {
+                          const owner = w.project()!;
+                          const pool =
+                            kind === "grpc"
+                              ? owner.settings?.grpcDefinitions
+                              : kind === "socketio"
+                                ? owner.settings?.socketioDefinitions
+                                : owner.protocols;
+                          const saved = pool?.find(
+                            (entry: RecordData) =>
+                              entry.id === item.id && !entry.deletedAt,
+                          );
+                          if (saved && protocolNames[kind])
+                            openProtocol(protocolNames[kind], saved);
+                        }}
                         protocolBusy={() =>
                           projectWires().some((t) => t.pending())
                         }
@@ -1877,7 +1930,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               {unsaved() ? "● 有未保存修改" : "✓ 已保存"}
             </Label>
             <View style={{ flex: 1 }} />
-            <If when={!["recent", "settings"].includes(w.pane())}>
+            <If when={!["recent", "settings", "shares"].includes(w.pane())}>
               {() => (
                 <Button
                   label={split() ? "上下布局" : "左右布局"}
@@ -2583,6 +2636,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               </If>
             </View>
           </View>
+        )}
+      </If>
+      <If
+        when={w.shareEditor() && w.shareEditor()?.project === w.project()?.id}
+      >
+        {() => (
+          <ShareEditor
+            w={w}
+            seed={w.shareEditor()!}
+            close={() => {
+              const restore = w.shareEditor()?.restore;
+              w.shareEditor.set(null);
+              restore?.();
+            }}
+          />
         )}
       </If>
       <If when={w.notice()}>

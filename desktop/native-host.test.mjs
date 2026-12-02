@@ -18,7 +18,40 @@ test("desktop exports respect the user's destination and cancellation, and prefe
     store: {
       get: async (id) => {
         assert.equal(id, "fixture");
-        return { id, name: "本地测试", settings: {} };
+        return {
+          id,
+          name: "本地测试",
+          requests: [
+            {
+              id: "one",
+              name: "已选接口",
+              url: "http://localhost/one",
+              method: "GET",
+            },
+            {
+              id: "two",
+              name: "其他接口",
+              url: "http://localhost/two",
+              method: "GET",
+            },
+          ],
+          documents: [],
+          settings: {
+            documentShares: [
+              {
+                id: "55555555-5555-4555-8555-555555555555",
+                name: "筛选文档",
+                kind: "custom",
+                period: "permanent",
+                access: "public",
+                updatedAt: Date.now(),
+                expiresAt: null,
+                refs: ["http:one"],
+                attributes: [],
+              },
+            ],
+          },
+        };
       },
     },
     preferences: await openWorkbenchPreferences(settings),
@@ -77,6 +110,20 @@ test("desktop exports respect the user's destination and cancellation, and prefe
   assert.equal(await exported.json(), true);
   assert.equal(chosen.at(-1), "接口草稿.md");
   assert.match(await readFile(target, "utf8"), /示例内容/);
+  const shared = await call(
+    "export-project-docs",
+    JSON.stringify({
+      id: "fixture",
+      share: "55555555-5555-4555-8555-555555555555",
+      format: "html",
+      language: "zh-CN",
+    }),
+  );
+  assert.equal(await shared.json(), true);
+  assert.equal(chosen.at(-1), "筛选文档.html");
+  const html = await readFile(target, "utf8");
+  assert.match(html, /已选接口/);
+  assert.doesNotMatch(html, /其他接口/);
   assert.equal(
     (await call("preference", JSON.stringify({ key: "theme", value: "dark" })))
       .status,

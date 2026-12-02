@@ -1,4 +1,6 @@
 import { Scroll, View, signal } from "nsh";
+import { openSavedShare } from "./share-data";
+import { DocumentShares } from "./DocumentShares";
 import { TextView } from "nsh/base";
 import { caption, Button, Field, Glyph, Label, colors, row } from "./controls";
 import { DatabaseConnection, DatabaseManager } from "./Database";
@@ -7,7 +9,11 @@ import { Recent } from "./Recent";
 import { saveModel } from "../../public/model-edit.js";
 import type { RecordData, Workspace } from "./workspace";
 
-type Props = { w: Workspace; protocolBusy?: () => boolean };
+type Props = {
+  w: Workspace;
+  protocolBusy?: () => boolean;
+  openProtocol?: (name: string, item: RecordData) => void;
+};
 function Empty(p: { text: string }) {
   return (
     <View style={{ alignItems: "center", paddingVertical: 38, gap: 10 }}>
@@ -98,6 +104,21 @@ function Documents(p: Props) {
                 onPress={() => preview.set(true)}
               />
               <View style={{ flex: 1 }} />
+              <Button
+                label="分享"
+                icon="share"
+                onPress={() => {
+                  const id = document()!.id;
+                  w.act(() =>
+                    openSavedShare(
+                      w,
+                      "document",
+                      id,
+                      () => w.pane() === "docs" && w.documentId() === id,
+                    ),
+                  );
+                }}
+              />
               <Button label="保存文档" onPress={() => w.act(w.save)} />
             </View>
             <If
@@ -293,53 +314,64 @@ function Dictionary(p: Props) {
 export function Resources(p: Props) {
   const w = p.w;
   return (
-    <Scroll
-      style={{
-        flex: 1,
-        padding: w.pane() === "recent" ? 16 : 24,
-        backgroundColor: colors().bg,
-      }}
+    <If
+      when={w.pane() === "shares"}
+      else={
+        <Scroll
+          style={{
+            flex: 1,
+            padding: w.pane() === "recent" ? 16 : 24,
+            backgroundColor: colors().bg,
+          }}
+        >
+          <If when={w.pane() === "docs"}>
+            {() => (
+              <Label
+                id="resource-heading"
+                size={20}
+                bold
+                style={{ marginBottom: 18 }}
+              >
+                {caption("文档")}
+              </Label>
+            )}
+          </If>
+          <If when={w.pane() === "recent"}>
+            {() => (
+              <Each
+                of={w.project() ? [w.project()!.id as string] : []}
+                key={(id) => id}
+              >
+                {() => <Recent w={w} protocolBusy={p.protocolBusy} />}
+              </Each>
+            )}
+          </If>
+          <If when={w.pane() === "directory"}>
+            {() => (
+              <Each of={[w.activeFolder()]} key={(f) => f}>
+                {() => <Directory w={w} openProtocol={p.openProtocol} />}
+              </Each>
+            )}
+          </If>
+          <If when={w.pane() === "docs"}>{() => <Documents w={w} />}</If>
+          <If when={w.pane() === "dictionary"}>
+            {() => (
+              <Each
+                of={w.project()?.id ? [w.project()!.id as string] : []}
+                key={(id) => id}
+              >
+                {() => <Dictionary w={w} />}
+              </Each>
+            )}
+          </If>
+        </Scroll>
+      }
     >
-      <If when={w.pane() === "docs"}>
-        {() => (
-          <Label
-            id="resource-heading"
-            size={20}
-            bold
-            style={{ marginBottom: 18 }}
-          >
-            {caption("文档")}
-          </Label>
-        )}
-      </If>
-      <If when={w.pane() === "recent"}>
-        {() => (
-          <Each
-            of={w.project() ? [w.project()!.id as string] : []}
-            key={(id) => id}
-          >
-            {() => <Recent w={w} protocolBusy={p.protocolBusy} />}
-          </Each>
-        )}
-      </If>
-      <If when={w.pane() === "directory"}>
-        {() => (
-          <Each of={[w.activeFolder()]} key={(f) => f}>
-            {() => <Directory w={w} />}
-          </Each>
-        )}
-      </If>
-      <If when={w.pane() === "docs"}>{() => <Documents w={w} />}</If>
-      <If when={w.pane() === "dictionary"}>
-        {() => (
-          <Each
-            of={w.project()?.id ? [w.project()!.id as string] : []}
-            key={(id) => id}
-          >
-            {() => <Dictionary w={w} />}
-          </Each>
-        )}
-      </If>
-    </Scroll>
+      {() => (
+        <Each of={w.project()?.id ? [w.project()!.id] : []} key={(id) => id}>
+          {() => <DocumentShares w={w} />}
+        </Each>
+      )}
+    </If>
   );
 }

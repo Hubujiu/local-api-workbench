@@ -87,6 +87,14 @@ export function desktopServices(launchUrl) {
       chooseDirectory: () => call("directory"),
       openProjectLocation: (id) => call("location", { id }),
       openProjectTerminal: (id) => call("terminal", { id }),
+      exportProjectDocs: (id, share, format, attributes, language) =>
+        call("export-project-docs", {
+          id,
+          share,
+          format,
+          attributes,
+          language,
+        }),
       exportDocument: (id, request, format) =>
         call("export-document", { id, request, format }),
       saveFile: async (name, blob) =>
