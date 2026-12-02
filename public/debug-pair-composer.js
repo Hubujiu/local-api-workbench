@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 export function ownsDebugPairComposer(kind, page, mode, parameter, request) {
   return (
     page === "apis" &&
@@ -41,16 +42,16 @@ export const debugHeaderNameListHTML = () =>
 
 export function debugPairComposer(kind, empty, ordinaryHeader = false) {
   if (kind === "headers" && ordinaryHeader)
-    return '<tr class="debug-pair-composer"><td><div class="debug-header-name"><input type="checkbox" data-debug-header-next checked aria-label="启用新 Header 参数"><input type="text" data-debug-pair-name="headers" aria-label="新Header参数名" list="debug-header-names" autocomplete="off" spellcheck="false"></div></td><td></td><td><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="headers" title="从字典添加参数">字典</button></td></tr>';
+    return uiHTML('<tr class="debug-pair-composer"><td><div class="debug-header-name"><input type="checkbox" data-debug-header-next checked aria-label="启用新 Header 参数"><input type="text" data-debug-pair-name="headers" aria-label="新Header参数名" list="debug-header-names" autocomplete="off" spellcheck="false"></div></td><td></td><td><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="headers" title="从字典添加参数">字典</button></td></tr>');
   if (kind === "cookies")
-    return '<tr class="debug-pair-composer"><td><div class="debug-cookie-name"><input type="checkbox" data-debug-cookie-next checked aria-label="启用新 Cookie 参数"><input type="text" data-debug-pair-name="cookies" aria-label="新 Cookie 参数名" autocomplete="off" spellcheck="false"></div></td><td></td><td><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="cookies" title="从字典添加参数">字典</button></td></tr>';
+    return uiHTML('<tr class="debug-pair-composer"><td><div class="debug-cookie-name"><input type="checkbox" data-debug-cookie-next checked aria-label="启用新 Cookie 参数"><input type="text" data-debug-pair-name="cookies" aria-label="新 Cookie 参数名" autocomplete="off" spellcheck="false"></div></td><td></td><td><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="cookies" title="从字典添加参数">字典</button></td></tr>');
   const label = kind === "headers" ? "Header" : "Query";
-  const add = `<button type="button" class="ghost" data-add-pair="${kind}" aria-label="添加${label}参数" title="添加参数">＋</button>`;
-  const input = `<input type="text" data-debug-pair-name="${kind}" aria-label="新${label}参数名" autocomplete="off" spellcheck="false">`;
+  const add = uiHTML`<button type="button" class="ghost" data-add-pair="${kind}" aria-label="添加${label}参数" title="添加参数">＋</button>`;
+  const input = uiHTML`<input type="text" data-debug-pair-name="${kind}" aria-label="新${label}参数名" autocomplete="off" spellcheck="false">`;
   const name = empty
     ? `<td><div class="debug-pair-compose-name">${add}${input}</div></td>`
     : `<td>${add}</td><td>${input}</td>`;
-  return `<tr class="debug-pair-composer">${name}<td></td><td${empty ? "" : ' colspan="2"'}><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="${kind}" title="从字典添加参数">字典</button></td></tr>`;
+  return uiHTML`<tr class="debug-pair-composer">${name}<td></td><td${empty ? "" : ' colspan="2"'}><button type="button" class="ghost debug-pair-dictionary" data-debug-pair-dictionary="${kind}" title="从字典添加参数">字典</button></td></tr>`;
 }
 
 export function debugQueryEqualityLabel(checked) {
@@ -61,5 +62,5 @@ export function debugQueryEqualityLabel(checked) {
 
 export function debugQueryEquality(value) {
   const checked = value !== false;
-  return `<label class="debug-query-equality"><input id="query-add-equal" type="checkbox" ${checked ? "checked" : ""} title="${debugQueryEqualityLabel(checked)}" aria-label="空值 Query 参数添加等号" aria-describedby="debug-query-equality-scope"><span class="debug-query-equality-icon" aria-hidden="true">=</span><span id="debug-query-equality-scope" hidden>仅影响参数表中的空值；URL 内已有查询保持原样。</span></label>`;
+  return uiHTML`<label class="debug-query-equality"><input id="query-add-equal" type="checkbox" ${checked ? "checked" : ""} title="${debugQueryEqualityLabel(checked)}" aria-label="空值 Query 参数添加等号" aria-describedby="debug-query-equality-scope"><span class="debug-query-equality-icon" aria-hidden="true">=</span><span id="debug-query-equality-scope" hidden>仅影响参数表中的空值；URL 内已有查询保持原样。</span></label>`;
 }

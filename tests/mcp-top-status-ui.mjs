@@ -123,7 +123,7 @@ try {
       });
       console.log("MCP_TOP_STATUS_OFF", theme, JSON.stringify(visibleOff));
       assert.equal(visibleOff.background, "rgba(0, 0, 0, 0)");
-      assert.deepEqual(visibleOff.dot, ["6px", "6px"]);
+      assert.deepEqual(visibleOff.dot, ["7px", "7px"]);
       assert.equal(Math.round(visibleOff.y + visibleOff.height / 2), 22);
       if (evidence) {
         await mkdir(evidence, { recursive: true });

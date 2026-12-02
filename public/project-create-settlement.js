@@ -1,3 +1,4 @@
+import { uiText } from "./workbench-language.js";
 export const projectCreateCheckpoint = "project-create-needs-review";
 
 export function createProjectCreationFlow(storage) {
@@ -120,7 +121,7 @@ export function bindProjectCreationForm(
     const active = flow.current;
     for (const control of [name, directory, description, picker, submit])
       control.disabled = Boolean(active);
-    cancel.textContent = active ? "返回工作区" : "取消";
+    cancel.textContent = uiText(active ? "返回工作区" : "取消");
     review.hidden = active?.phase !== "review" || reviewed;
     review.disabled = reading;
     reset.hidden = !active || !reviewed;

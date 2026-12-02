@@ -1,8 +1,9 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 const targetReadTimeoutMs = 15_000;
 
 export function confirmDirtyProjectSwitch(dialog, { run, restoreFocus }) {
   if (dialog.open) return;
-  dialog.innerHTML = `<div class="project-switch-warning" aria-hidden="true">!</div>
+  dialog.innerHTML = uiHTML`<div class="project-switch-warning" aria-hidden="true">!</div>
     <div class="project-switch-message">
       <h2 id="project-switch-confirm-title">切换项目</h2>
       <p id="project-switch-confirm-detail">当前修改尚未保存。要保存后再切换项目吗？</p>
@@ -32,9 +33,9 @@ export function confirmDirtyProjectSwitch(dialog, { run, restoreFocus }) {
     target = attempt;
     cancel.disabled = false;
     cancel.focus({ preventScroll: true });
-    progress.textContent = saved
+    progress.textContent = uiText(saved
       ? "原项目已保存，正在打开目标项目…"
-      : "正在打开目标项目…";
+      : "正在打开目标项目…");
     const timeout = Error("读取目标项目超时，未切换项目。");
     const interrupted = new Promise((_, reject) => {
       attempt.signal.addEventListener(
@@ -74,7 +75,7 @@ export function confirmDirtyProjectSwitch(dialog, { run, restoreFocus }) {
       pending = true;
       for (const action of actions) action.disabled = true;
       progress.textContent =
-        decision === "save" ? "正在保存并核对原项目…" : "正在核对当前草稿…";
+        uiText(decision === "save" ? "正在保存并核对原项目…" : "正在核对当前草稿…");
       try {
         const switched = await run(decision, (read) =>
           readTarget(read, decision === "save"),

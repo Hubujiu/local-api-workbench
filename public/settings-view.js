@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { parameterDescriptionsPanel } from "./parameter-descriptions.js";
 import { mcpSettingsPanel } from "./mcp-settings-view.js";
 import { globalParametersPanel } from "./global-parameters-view.js";
@@ -27,7 +28,7 @@ export function settingsPanel(
 ) {
   if (active === "resource-statuses") return interfaceStatusPanel(project);
   if (active === "settings-basic") {
-    return `<section class="page settings-content settings-basic-page" aria-labelledby="project-basic-heading">
+    return uiHTML`<section class="page settings-content settings-basic-page" aria-labelledby="project-basic-heading">
       <div class="page-head"><h1 id="project-basic-heading">基本设置</h1><details class="project-basic-actions"><summary class="ghost" aria-label="更多项目操作" title="更多项目操作">${icon("more")}</summary><button id="archive-project" type="button" class="danger">归档项目</button></details></div>
       <div class="project-identity"><span class="project-folder-mark" aria-hidden="true">${icon("folder-badge")}</span><strong>${esc(project.name)}</strong><button type="button" class="ghost project-edit-name" data-edit-project-field="name" aria-label="编辑项目名称" title="编辑项目名称">${icon("protocol-markdown")}</button></div>
       <section class="project-basic-row" aria-labelledby="project-description-heading"><div><h2 id="project-description-heading">项目描述</h2>${project.description ? `<p>${esc(project.description)}</p>` : ""}</div><button type="button" data-edit-project-field="description" aria-label="编辑项目描述">编辑</button></section>
@@ -35,7 +36,7 @@ export function settingsPanel(
     </section>`;
   }
   if (active === "settings-import") {
-    return `<section class="page settings-content settings-import-page" aria-labelledby="manual-import-title">
+    return uiHTML`<section class="page settings-content settings-import-page" aria-labelledby="manual-import-title">
       <h1 id="manual-import-title" tabindex="-1">导入项目（手动）</h1>
       ${localProjectImportMarkup({ filesOnly: true })}
       <div class="manual-import-actions"><button id="manual-import-submit" type="button" class="primary">导入</button></div>
@@ -49,7 +50,7 @@ export function settingsPanel(
   } else if (active === "settings-environments") {
     title = "环境与服务";
     content =
-      '<div class="page-head"><h2>环境管理</h2><button id="clear-session">清空调试临时变量</button><button id="add-env">＋ 新建环境</button></div>' +
+      uiHTML('<div class="page-head"><h2>环境管理</h2><button id="clear-session">清空调试临时变量</button><button id="add-env">＋ 新建环境</button></div>') +
       project.environments
         .map(
           (e) =>
@@ -90,7 +91,7 @@ export function settingsPanel(
     content =
       '<section id="settings-mock" class="card"><label><input id="mock-enabled" type="checkbox" ' +
       (project.settings?.mockEnabled !== false ? "checked" : "") +
-      '>启用本项目本地 Mock</label><p class="muted">在接口的 Mock 页维护响应示例与条件响应期望。规则从上到下匹配，一条规则内所有条件必须满足。</p></section>';
+      uiHTML('>启用本项目本地 Mock</label><p class="muted">在接口的 Mock 页维护响应示例与条件响应期望。规则从上到下匹配，一条规则内所有条件必须满足。</p></section>');
   } else if (active === "settings-mock-fields") {
     title = "智能 Mock 匹配";
     content = mockFieldPanel(project);
@@ -110,7 +111,7 @@ export function settingsPanel(
     "</span></div>" +
     (active === "settings-mcp"
       ? ""
-      : '<div class="toolbar"><button id="archive-project" class="danger">归档项目</button><button id="save" class="primary">保存配置</button></div>') +
+      : uiHTML('<div class="toolbar"><button id="archive-project" class="danger">归档项目</button><button id="save" class="primary">保存配置</button></div>')) +
     "</div>" +
     content +
     "</div>"

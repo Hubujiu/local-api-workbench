@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { parsePlanStepJSON, planStepSummary } from "./plan-step-types.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -264,7 +265,7 @@ function renderVisual(step) {
       if (node.type === "repeat") {
         html += owns(values, key(path, "count"))
           ? input(path, "count", "最多循环次数（1–100）", "number")
-          : '<p class="notice">数据行数量、来源和上限保留原定义，请在 JSON 模式中编辑；不会转为固定次数循环。</p>';
+          : uiHTML('<p class="notice">数据行数量、来源和上限保留原定义，请在 JSON 模式中编辑；不会转为固定次数循环。</p>');
         html += input(
           path,
           "intervalMs",
@@ -299,7 +300,7 @@ function renderVisual(step) {
           html += select(path, "op", "比较方式", conditionOps) + "</fieldset>";
         } else
           html +=
-            '<p class="notice">此条件包含当前表单不支持的字段，已完整保留。请切换 JSON 模式编辑。</p>';
+            uiHTML('<p class="notice">此条件包含当前表单不支持的字段，已完整保留。请切换 JSON 模式编辑。</p>');
       } else
         html += `<p class="subtle">${esc(summary.detail)}。协议、请求及其他字段不在此表单修改，完整定义保留在 JSON 模式中。</p>`;
       return html + "</fieldset>";
@@ -307,7 +308,7 @@ function renderVisual(step) {
     .join("");
 }
 export function controlEditor(step) {
-  return `<div class="step-editor"><p class="notice">可视化修改已有循环/条件及嵌套步骤名称和启用状态。尚不支持可视化新建、移动或删除子步骤；数据行和协议详情请用 JSON。未修改字段和步骤 ID 保留，保存由服务端校验，不会执行请求。</p><label>编辑模式<select data-control-mode><option value="visual">可视化</option><option value="json">完整 JSON</option></select></label><p data-control-error role="alert" hidden></p><div data-control-fields>${renderVisual(step)}</div><label data-control-json hidden>完整步骤 JSON<textarea data-step-json spellcheck="false" rows="18">${esc(JSON.stringify(step, null, 2))}</textarea></label></div>`;
+  return uiHTML`<div class="step-editor"><p class="notice">可视化修改已有循环/条件及嵌套步骤名称和启用状态。尚不支持可视化新建、移动或删除子步骤；数据行和协议详情请用 JSON。未修改字段和步骤 ID 保留，保存由服务端校验，不会执行请求。</p><label>编辑模式<select data-control-mode><option value="visual">可视化</option><option value="json">完整 JSON</option></select></label><p data-control-error role="alert" hidden></p><div data-control-fields>${renderVisual(step)}</div><label data-control-json hidden>完整步骤 JSON<textarea data-step-json spellcheck="false" rows="18">${esc(JSON.stringify(step, null, 2))}</textarea></label></div>`;
 }
 export function bindControlEditor(container, step) {
   let draft = structuredClone(step),

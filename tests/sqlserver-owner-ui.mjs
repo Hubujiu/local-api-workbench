@@ -211,11 +211,6 @@ try {
       await page.locator("#mcp-" + name).check();
     await page.locator(`[data-mcp-project="${projectId}"]`).check();
     await page.locator("#dialog-save").click();
-    await page
-      .locator("#dialog-title")
-      .getByText("MCP 连接配置", { exact: true })
-      .waitFor();
-    await page.getByRole("button", { name: "关闭", exact: true }).click();
     await page.locator("#dialog").waitFor({ state: "hidden" });
     const field = (name) => page.locator(`#mcp-db-form [name="${name}"]`);
     await field("type").selectOption("oracle");

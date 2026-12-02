@@ -68,7 +68,7 @@ try {
     exact: true,
   });
   const reset = modal.getByRole("button", {
-    name: "恢复默认超时",
+    name: "恢复默认发送设置",
     exact: true,
   });
   const error = panel.getByRole("status");
@@ -115,6 +115,22 @@ try {
   assert(Math.abs(frame.x + frame.width - (input.x + input.width) - 31) <= 1);
   assert(Math.abs(input.y - 293) <= 1);
   await capture("default");
+  const mock = panel.getByRole("switch", {
+    name: "自动识别请求参数的 Mock 变量",
+  });
+  const jsonify = panel.getByRole("switch", { name: "发送数据 JSON 化" });
+  assert.equal(await mock.isChecked(), true);
+  assert.equal(await jsonify.isChecked(), false);
+  await mock.uncheck();
+  await jsonify.check();
+  await close();
+  await openTimeout();
+  assert.equal(await mock.isChecked(), false);
+  assert.equal(await jsonify.isChecked(), true);
+  await reset.click();
+  assert.equal(await mock.isChecked(), true);
+  assert.equal(await jsonify.isChecked(), false);
+
   await timeout.fill("60001");
   await timeout.press("Enter");
   assert.equal(await timeout.getAttribute("aria-invalid"), "true");

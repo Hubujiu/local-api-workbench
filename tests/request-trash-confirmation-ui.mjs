@@ -155,7 +155,10 @@ try {
   await page.locator('.rail [data-page="trash"]').click();
   const restore = page.locator(`[data-restore="${id}"]`);
   await restore.waitFor();
-  await page.locator("#empty-trash-dialog").getByRole("button", { name: "关闭" }).click();
+  await page
+    .locator("#empty-trash-dialog")
+    .getByRole("button", { name: "关闭" })
+    .click();
   expected = "move";
   await Promise.all([putReply(), page.locator("#save-project").click()]);
   await page
@@ -165,7 +168,16 @@ try {
   assert.equal(typeof (await getFixture()).deletedAt, "string");
   expected = "restore";
   await page.locator('.rail [data-page="trash"]').click();
-  await Promise.all([putReply(), restore.click()]);
+  const trash = page.locator("#empty-trash-dialog");
+  const restoreConfirm = trash.getByRole("button", { name: "确认恢复" });
+  await restore.click();
+  await restoreConfirm.waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await focus(restore), true);
+  assert.deepEqual(writes, ["move"]);
+  await trash.getByRole("checkbox", { name: "全选本页" }).check();
+  await trash.getByRole("button", { name: "恢复所选" }).click();
+  await Promise.all([putReply(), restoreConfirm.click()]);
   await page
     .locator("#saved-state")
     .getByText("✓ 已保存", { exact: true })

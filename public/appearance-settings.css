@@ -281,6 +281,50 @@ body.dark .appearance-preview-check {
 .workbench-network-options > div {
   gap: 7px 16px;
 }
+.workbench-network-options.workbench-proxy-types {
+  margin-block: 12px 0;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.workbench-secret-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.workbench-secret-input button {
+  white-space: nowrap;
+}
+.workbench-file-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  min-width: 0;
+  max-width: min(230px, 43vw);
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+}
+.workbench-file-picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.workbench-file-caption {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workbench-setting-row .workbench-file-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.workbench-setting-row .workbench-certificate-actions {
+  margin: 0;
+}
 .workbench-certificate-control,
 .workbench-certificate-actions,
 .workbench-certificate-host {
@@ -421,4 +465,20 @@ body.dark .appearance-preview-check {
   margin: 0;
   color: var(--red);
   font-size: calc(11 * var(--app-type-unit));
+}
+
+/* English navigation labels need more space at every supported font scale. */
+html:lang(en) {
+  --english-rail-width: max(66px, calc(64 * var(--app-type-unit)));
+}
+html:lang(en) nav.rail {
+  width: var(--english-rail-width);
+}
+html:lang(en) .rail button {
+  width: 100%;
+}
+@media (min-width: 901px) and (min-height: 700px) {
+  html:lang(en) body:not(.compact-ui) footer.statusbar {
+    margin-inline-start: var(--english-rail-width);
+  }
 }

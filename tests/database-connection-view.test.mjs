@@ -46,9 +46,13 @@ test("layout keeps actual database controls, sibling labels and actions disjoint
     connection,
     /<input id="db-password" type="password" autocomplete="off">/,
   );
+  assert.match(
+    connection,
+    /<div class="database-connection-test" hidden><button type="button" id="db-test">测试连接<\/button>/,
+  );
   assert.doesNotMatch(
     connection,
-    /id="db-query"|id="db-register"|测试连接|连接名称|role="dialog"/,
+    /id="db-query"|id="db-register"|连接名称|role="dialog"/,
   );
   for (const id of ["db-query", "db-register", "db-connections"])
     assert.match(html, new RegExp('<button type="button" id="' + id + '"'));

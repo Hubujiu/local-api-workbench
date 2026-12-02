@@ -152,6 +152,29 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+.directory-list-actions
+  [data-directory-command="refresh"][aria-disabled="true"] {
+  cursor: progress;
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .directory-list-actions
+    [data-directory-command="refresh"][aria-disabled="true"]
+    svg {
+    animation: directory-list-refresh 800ms linear infinite;
+  }
+  @keyframes directory-list-refresh {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}
+.directory-list-selection [data-directory-selected] {
+  padding-inline: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .directory-list-actions [data-directory-command="trash"]:hover {
   color: var(--danger);
 }
@@ -350,8 +373,14 @@
   color: inherit;
   text-align: start;
 }
+.directory-table th:not([aria-sort="none"]) > button {
+  color: var(--accent);
+}
 .directory-table th > button > span {
   margin-inline-start: 6px;
+}
+.directory-table tbody tr:not(.selected):hover > td {
+  background: var(--panel);
 }
 .directory-table tr.selected > td,
 .sidebar[data-sidebar-page="apis"] .tree-folder > summary.active {
@@ -385,25 +414,74 @@
   margin-block-start: 14px;
   color: var(--muted);
 }
-.directory-list-pager output {
+.directory-list-pager [data-directory-page-buttons] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.directory-list-pager [data-directory-page-buttons] button {
   min-width: 29px;
-  padding: 5px;
+  min-height: 29px;
+  padding: 2px 5px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text);
   text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.directory-list-pager
+  [data-directory-page-buttons]
+  button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .directory-picker {
   display: grid;
   gap: 6px;
 }
+.directory-picker-chips:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.directory-picker-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 25px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.directory-picker-chips svg {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+}
+.directory-picker-options [data-directory-picker-create]:not([hidden]) {
+  display: block;
+  width: 100%;
+  color: var(--accent);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 #dialog:has(
   .directory-picker,
+  #directory-paste-text,
   #directory-batch-destination,
   #folder-move-destination
 ) {
   width: 520px;
+}
+#directory-paste-text {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--mono, monospace);
 }
 #dialog:has(.directory-export) {
   width: 680px;
@@ -502,6 +580,9 @@
 .directory-export-formats span {
   white-space: nowrap;
 }
+.directory-export-formats label:has([value="apipost-clipboard"]) span {
+  white-space: normal;
+}
 .directory-export-formats svg {
   flex: 0 0 17px;
   width: 17px;
@@ -547,12 +628,14 @@
   width: 42px;
   text-align: center;
 }
+.directory-parameter-table th:nth-child(3) { width: 7.5rem; }
+.directory-parameter-table select,
 .directory-parameter-table input:not([type="checkbox"]) {
   width: 100%;
   border-color: transparent;
   background: transparent;
 }
-.directory-parameter-table input:focus {
+.directory-parameter-table :is(select, input):focus {
   border-color: var(--accent);
 }
 .directory-sr-only {
@@ -569,11 +652,41 @@
   }
 }
 @media (max-width: 650px) {
+  .api-directory-tab > .wire-title > label {
+    white-space: nowrap;
+  }
+  .api-directory-tab > .wire-title input {
+    flex: 1;
+    width: auto;
+  }
+  .api-directory-tab > .wire-panel-tabs > button {
+    padding-inline: 6px;
+  }
   .directory-settings {
     grid-template-columns: minmax(0, 1fr);
   }
-  .directory-list-menu > .directory-list-filters {
-    inset-inline: 0 auto;
-    width: min(325px, 85vw);
+  .directory-table-wrap {
+    max-block-size: 52dvh;
   }
+  .directory-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+  .directory-list-toolbar {
+    position: relative;
+  }
+  .directory-list-toolbar > .directory-list-menu {
+    position: static;
+  }
+  .directory-list-toolbar .directory-list-menu > .directory-list-filters {
+    inset-inline: 0;
+    width: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .directory-scope-form:has(.directory-parameter-table) { overflow-x: auto; }
+  .directory-parameter-table { min-width: 530px; }
 }

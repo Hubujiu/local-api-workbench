@@ -1,4 +1,8 @@
 import {
+  protocolOrganization,
+  protocolOrganizationFields,
+} from "../public/protocol-organization.js";
+import {
   grpcMetadataName,
   normalizeRequiredMetadata,
   assertRequiredMetadata,
@@ -46,6 +50,7 @@ export function normalizeGrpcDefinition(input) {
   for (const key of Object.keys(input))
     if (
       ![
+        ...protocolOrganizationFields,
         "id",
         "name",
         "target",
@@ -83,6 +88,7 @@ export function normalizeGrpcDefinition(input) {
     throw Error("gRPC超时须为50至30000毫秒");
   const requiredMetadata = normalizeRequiredMetadata(input.requiredMetadata);
   return {
+    ...protocolOrganization(input),
     ...(requiredMetadata === undefined ? {} : { requiredMetadata }),
     id,
     name: String(input.name || "gRPC").slice(0, 200),

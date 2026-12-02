@@ -284,6 +284,35 @@ test("file source loads only explicit selected files then requires inspection", 
   assert.equal(h.state.schemaReady, false);
   assert.equal(h.calls.length, 0);
 });
+test("dependency directories preserve nested Proto paths and conflicting files leave the draft intact", async () => {
+  const h = harness();
+  const file = (name, content, webkitRelativePath = "") => ({
+    name,
+    size: content.length,
+    text: async () => content,
+    webkitRelativePath,
+  });
+  const directory = [
+    file("main.proto", "entry", "proto/main.proto"),
+    file("types.proto", "nested", "proto/parts/types.proto"),
+    file("README", "ignored", "proto/README"),
+  ];
+  await h.controller.loadFiles(file("main.proto", "entry"), [], directory);
+  assert.deepEqual(h.state.definition.files, { "parts/types.proto": "nested" });
+  assert.equal(h.state.definition.proto, "entry");
+  assert.equal(h.calls.length, 0);
+  await h.controller.loadFiles(file("main.proto", "different"), [], directory);
+  assert.match(h.state.notice, /路径重复且内容不同/);
+  assert.equal(h.state.definition.proto, "entry");
+  await assert.rejects(
+    h.controller.loadFiles(
+      file("main.proto", "entry"),
+      [],
+      [file("types.proto", "nested", "proto/../types.proto")],
+    ),
+    /无效的 Proto 相对路径/,
+  );
+});
 test("malformed run receipt is uncertain, not success", async () => {
   const h = harness();
   ready(h);

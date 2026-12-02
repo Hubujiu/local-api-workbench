@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual, types } from "node:util";
+import { defaultInterfaceStatuses } from "../public/resource-view.js";
 import {
   referenceChildMode,
   referenceModeIsAllowed,
@@ -28,6 +29,9 @@ const kinds = new Set([
   "environment",
   "globals",
   "protocol-bundle",
+  "protocol",
+  "grpc",
+  "socketio",
   "collection-bundle",
 ]);
 const bundleIds = {
@@ -326,6 +330,8 @@ export function prepareDefinitionExportScope(source, input) {
   ordinary(components);
   const schemas = read(components, "schemas") ?? {};
   ordinary(schemas);
+  const folderDisplayNames = read(settings, "folderDisplayNames") ?? {};
+  ordinary(folderDisplayNames);
   const nodes = new Map(),
     identities = new Map(),
     lists = new Map(),
@@ -356,7 +362,12 @@ export function prepareDefinitionExportScope(source, input) {
     const parts = path.split("/");
     for (let i = 1; i <= parts.length; i++) {
       const id = parts.slice(0, i).join("/");
-      if (!folders.has(id)) folders.set(id, add("folder", id));
+      if (!folders.has(id)) {
+        const paths = read(folderDisplayNames, id) === undefined
+          ? []
+          : [["settings", "folderDisplayNames", id]];
+        folders.set(id, add("folder", id, paths));
+      }
     }
   };
   const rawFolders = array(root("folders"));
@@ -420,6 +431,12 @@ export function prepareDefinitionExportScope(source, input) {
     if (!modelIds.has(id))
       add("model", id, [["openapiComponents", "schemas", id]]);
   }
+  const individualProtocols =
+    selection.mode === "explicit" &&
+    selection.resources.some(({ kind }) =>
+      ["protocol", "grpc", "socketio"].includes(kind),
+    );
+  const workstationMaps = ["wireTabEditors", "tcpWorkspaces"];
   const globalPaths = [];
   const partitioned = new Set([
     ...Object.keys(primaryFields),
@@ -439,7 +456,12 @@ export function prepareDefinitionExportScope(source, input) {
       globalPaths.push([key]);
   }
   for (const key of fields(settings))
-    if (!protocolSettings.has(key) && key !== "apipostDirectoryArtifacts")
+    if (
+      !protocolSettings.has(key) &&
+      key !== "apipostDirectoryArtifacts" &&
+      key !== "folderDisplayNames" &&
+      !(individualProtocols && workstationMaps.includes(key))
+    )
       globalPaths.push(["settings", key]);
   for (const key of fields(components))
     if (key !== "schemas") globalPaths.push(["openapiComponents", key]);
@@ -449,6 +471,12 @@ export function prepareDefinitionExportScope(source, input) {
       (value, key) => (value === undefined ? undefined : read(value, key)),
       source,
     );
+  const implicitStatusIds = new Set(
+    getPath(["settings", "statuses"]) === undefined
+      ? defaultInterfaceStatuses.map(({ id }) => id)
+      : [],
+  );
+  let includeImplicitStatuses = false;
   for (const [path, kind, idField] of [
     [["servers"], "server", "id"],
     [["settings", "statuses"], "status", "id"],
@@ -469,7 +497,7 @@ export function prepareDefinitionExportScope(source, input) {
     const values = array(getPath(path));
     if (values.length) protocolPaths.push(path);
     const ids = new Set();
-    for (const value of values) {
+    for (const [index, value] of values.entries()) {
       const id = identifier(read(value, "id"));
       if (ids.has(id)) fail("协议身份重复");
       ids.add(id);
@@ -479,12 +507,21 @@ export function prepareDefinitionExportScope(source, input) {
         const folder = read(value, "folder") ?? "";
         addFolder(folder);
         protocolItems.push({ value, folder, kind });
+        if (individualProtocols) {
+          const memberPaths = [[...path, index]];
+          for (const map of workstationMaps) {
+            const at = ["settings", map, id];
+            if (getPath(at) !== undefined) memberPaths.push(at);
+          }
+          add(kind, id, memberPaths, { source: value, folder });
+        }
       }
     }
   }
-  const protocols = protocolPaths.length
-    ? add("protocol-bundle", "definitions", protocolPaths)
-    : null;
+  const protocols =
+    !individualProtocols && protocolPaths.length
+      ? add("protocol-bundle", "definitions", protocolPaths)
+      : null;
   const registry = root("postmanCollections");
   let collections;
   if (registry !== undefined) {
@@ -573,7 +610,9 @@ export function prepareDefinitionExportScope(source, input) {
       for (const candidate of nodes.values())
         if (
           (candidate.kind === "folder" && within(candidate.id, node.id)) ||
-          (["api", "document"].includes(candidate.kind) &&
+          (["api", "document", "protocol", "grpc", "socketio"].includes(
+            candidate.kind,
+          ) &&
             within(candidate.folder, node.id))
         )
           addSelected(candidate, `workbench-subtree:folder:${node.id}`);
@@ -738,7 +777,10 @@ export function prepareDefinitionExportScope(source, input) {
     ].some((key) => populated(value[key]));
   const typed = (owner, value) => {
     ref(owner, "server", value.serviceId);
-    ref(owner, "status", value.statusId);
+    if (implicitStatusIds.has(value.statusId)) {
+      depend(owner, globals, "status-reference");
+      includeImplicitStatuses = true;
+    } else ref(owner, "status", value.statusId);
     ref(owner, "collection", value.postmanCollectionId);
     for (const key of Object.keys(value.attributes ?? {}))
       ref(owner, "attribute", key, true);
@@ -858,6 +900,7 @@ export function prepareDefinitionExportScope(source, input) {
               "folderAuth",
               "folderScripts",
               "folderParameters",
+              "folderInheritanceRoots",
               "folderServices",
             ].includes(path[1])
           ) {
@@ -888,6 +931,41 @@ export function prepareDefinitionExportScope(source, input) {
         }
         break;
       }
+      case "protocol":
+      case "grpc":
+      case "socketio":
+        if (node.kind === "protocol" && value.type === "tcp") {
+          const parent = getPath([
+            "settings",
+            "tcpWorkspaces",
+            value.id,
+            "parentId",
+          ]);
+          if (parent) ref(node, "protocol", parent, true);
+          else if (
+            selection.resources.some(
+              (r) => r.kind === "protocol" && r.id === value.id,
+            )
+          ) {
+            for (const candidate of protocolItems)
+              if (
+                candidate.kind === "protocol" &&
+                read(candidate.value, "type") === "tcp" &&
+                getPath([
+                  "settings",
+                  "tcpWorkspaces",
+                  read(candidate.value, "id"),
+                  "parentId",
+                ]) === value.id
+              )
+                ref(node, "protocol", read(candidate.value, "id"), true);
+          }
+        }
+        typed(node, value);
+        ref(node, "folder", value.folder);
+        if (value.statusId) depend(node, globals, "global-configuration");
+        if (hasTemplates(value)) requireEnvironments(node);
+        break;
       case "protocol-bundle": {
         depend(node, globals, "global-configuration");
         for (const item of protocolItems) ref(node, "folder", item.folder);
@@ -966,6 +1044,17 @@ export function prepareDefinitionExportScope(source, input) {
   );
   for (const node of selected.values())
     for (const { path, value } of copies.get(node.key)) {
+      if (
+        ["protocol", "grpc", "socketio"].includes(node.kind) &&
+        typeof path.at(-1) === "number"
+      ) {
+        const target =
+          node.kind === "protocol"
+            ? projected.protocols
+            : (projected.settings[path[1]] ??= []);
+        target.push(value);
+        continue;
+      }
       if (Object.hasOwn(primaryFields, path[0]) || path[0] === "dictionary")
         continue;
       let parent = projected;
@@ -975,6 +1064,8 @@ export function prepareDefinitionExportScope(source, input) {
       }
       set(parent, path.at(-1), value);
     }
+  if (includeImplicitStatuses)
+    projected.settings.statuses = defaultInterfaceStatuses;
   projected.openapiComponents.schemas = Object.fromEntries(
     fields(schemas)
       .filter((id) => Object.hasOwn(projected.openapiComponents.schemas, id))

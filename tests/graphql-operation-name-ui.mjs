@@ -127,12 +127,12 @@ try {
   await name.fill("invalid-name");
   await apply.press("Enter");
   assert.match(await pane.getByRole("alert").textContent(), /操作名称须/);
+  await name.press("Control+Enter");
+  await toast.filter({ hasText: /操作名称须/ }).waitFor();
   await name.fill("User_Chooses17");
   await capture("operation-name-desktop.png");
-  await name.press("Control+Enter");
-  assert.match(await toast.textContent(), /未应用/);
   await save.press("Enter");
-  assert.match(await toast.textContent(), /未应用/);
+  await toast.filter({ hasText: /未应用/ }).waitFor();
 
   await select("empty");
   await show();

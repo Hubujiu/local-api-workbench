@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { prepareGraphQLEdit, readGraphQLEditor } from "./graphql-editor.js";
 import {
   bindGraphQLNamedRail,
@@ -103,7 +104,7 @@ export function graphqlWorkspaceHTML(request, drafts, esc, ownerId) {
   const data = drafts.read(request);
   const fallback = request.graphqlNamedQueries
     ? `<span class="muted">${rawCollectionNotice}</span>`
-    : '<button type="button" id="graphql-detach" class="ghost">使用原始 HTTP 正文</button>';
+    : uiHTML('<button type="button" id="graphql-detach" class="ghost">使用原始 HTTP 正文</button>');
   const opened = data && drafts.variablesOpen(request);
   const pending = data && drafts.pending(request);
   const operation =
@@ -116,10 +117,10 @@ export function graphqlWorkspaceHTML(request, drafts, esc, ownerId) {
     Object.hasOwn(data.patch, key)
       ? (data.patch[key] ?? "")
       : (data.view[key] ?? "");
-  return `<section class="graphql-workspace" data-graphql-owner="${esc(JSON.stringify([ownerId, request.id, currentNamedQuery(request)]))}" aria-label="GraphQL 请求编辑">
+  return uiHTML`<section class="graphql-workspace" data-graphql-owner="${esc(JSON.stringify([ownerId, request.id, currentNamedQuery(request)]))}" aria-label="GraphQL 请求编辑">
     ${
       data
-        ? `<div class="graphql-editor-layout">${graphqlNamedRailHTML(request, esc)}${graphQLSchemaDirectoryHTML()}<div class="graphql-panes${opened ? " variables-open" : ""}">
+        ? uiHTML`<div class="graphql-editor-layout">${graphqlNamedRailHTML(request, esc)}${graphQLSchemaDirectoryHTML()}<div class="graphql-panes${opened ? " variables-open" : ""}">
       <label class="graphql-source">
         <span>Query</span><textarea id="graphql-query" data-graphql-field="query" spellcheck="false" wrap="off">
 ${esc(value("query"))}</textarea>
@@ -146,7 +147,7 @@ ${esc(value("variablesSource"))}</textarea>
       <span class="muted">以 HTTP POST 发送 JSON</span>
       ${fallback}
     </div>`
-        : `<p class="notice">该正文无法用 Query / Variables 无损编辑，未修改原有内容。</p>
+        : uiHTML`<p class="notice">该正文无法用 Query / Variables 无损编辑，未修改原有内容。</p>
     ${fallback}`
     }
     <p class="graphql-error" role="alert"></p>

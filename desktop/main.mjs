@@ -1,8 +1,13 @@
 import { installDesktopShutdown } from "../src/host-shutdown.mjs";
 import { spawn } from "node:child_process";
+import { installWindowClose } from "./window-close.mjs";
 import { terminalLaunch } from "./terminal.mjs";
 import { documentShareRoute } from "../public/document-share-model.js";
 import { openWorkbenchPreferences } from "./workbench-preferences.mjs";
+import {
+  workbenchLanguageKey,
+  workbenchText,
+} from "../public/workbench-language.js";
 import {
   app,
   BrowserWindow,
@@ -38,7 +43,9 @@ else
       );
       service = await createApp({
         root: path.join(app.getPath("userData"), "projects"),
+        resolveSystemProxy: (url) => session.defaultSession.resolveProxy(url),
         port: 0,
+        rememberPort: true,
       });
       installDesktopShutdown(app, {
         async close() {
@@ -77,6 +84,11 @@ else
         if (event.sender.mainFrame !== event.senderFrame)
           throw Error("Untrusted clipboard requester");
         return clipboard.readText();
+      });
+      ipcMain.handle("write-workbench-clipboard", (event, text) => {
+        validateWorkbenchFrame(event);
+        if (typeof text !== "string") throw Error("Clipboard text is invalid");
+        clipboard.writeText(text);
       });
       ipcMain.handle("read-app-version", (event) => {
         validateSender(event);
@@ -153,25 +165,29 @@ else
       win.webContents.on("will-navigate", (event, url) => {
         if (new URL(url).origin !== service.url) event.preventDefault();
       });
+      const windowClose = installWindowClose(win, validateWorkbenchFrame);
       win.webContents.on("will-prevent-unload", (event) => {
+        if (windowClose.allowDiscard()) {
+          event.preventDefault();
+          return;
+        }
+        const language = preferences.read()[workbenchLanguageKey];
+        const text = workbenchText.bind(null, language);
         const choice = dialog.showMessageBoxSync(win, {
           type: "question",
-          title: "未保存的修改",
-          message: "当前有未保存的修改，是否放弃并退出？",
-          buttons: ["留在应用", "放弃并退出"],
+          title: text("未保存的修改"),
+          message: text("当前有未保存的修改，是否放弃并退出？"),
+          buttons: [text("留在应用"), text("放弃并退出")],
           defaultId: 0,
           cancelId: 0,
         });
         if (choice === 1) event.preventDefault();
+        else windowClose.resume();
       });
       win.setMenuBarVisibility(false);
       await win.loadURL(service.launchUrl);
       console.error("DESKTOP_READY", service.url);
       app.on("window-all-closed", () => app.quit());
-      app.on("second-instance", () => {
-        if (win.isMinimized()) win.restore();
-        win.focus();
-      });
     })
     .catch((error) => {
       console.error("DESKTOP_STARTUP_FAILURE", error.stack || error);

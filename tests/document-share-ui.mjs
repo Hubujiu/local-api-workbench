@@ -34,7 +34,7 @@ try {
   owner.documents.push({
     id: "guide",
     title: "User guide",
-    content: "# Read me",
+    content: "# Read me\n\n## 访问密码",
   });
   await app.store.save(owner);
   browser = await chromium.launch({
@@ -94,6 +94,133 @@ try {
   assert.equal(await reader.getByText("Unshared API").count(), 0);
   assert.equal(await reader.getByText(unsaved).count(), 0);
   await reader.close();
+  const access = editor.getByLabel("访问限制", { exact: true });
+  const updateAccess = async (value) => {
+    const [saved] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === app.url + "/api/projects/" + owner.id &&
+          response.request().method() === "PUT",
+      ),
+      access.selectOption(value),
+    ]);
+    assert.ok(saved.ok());
+  };
+  await updateAccess("password");
+  const password = editor.getByLabel("访问密码", { exact: true });
+  assert.match(await password.inputValue(), /^[A-Z2-7]{6}$/);
+  assert.equal(await password.getAttribute("type"), "password");
+  await editor.getByRole("button", { name: "显示或隐藏密码" }).click();
+  assert.equal(await password.getAttribute("type"), "text");
+  const saveWith = async (action) => {
+    const receipt = page.waitForResponse(
+      (response) =>
+        response.url() === app.url + "/api/projects/" + owner.id &&
+        response.request().method() === "PUT",
+    );
+    await action();
+    assert.ok((await receipt).ok());
+    await link.waitFor();
+  };
+  await saveWith(async () => {
+    await password.fill("verification-password");
+    await password.press("Enter");
+  });
+  const guest = await browser.newContext({
+    viewport: { width: 390, height: 720 },
+    locale: "zh-CN",
+  });
+  const visitor = await guest.newPage();
+  await visitor.goto(address);
+  const challenge = visitor.getByLabel("访问密码");
+  assert.equal(
+    await challenge.evaluate((e) => e === document.activeElement),
+    true,
+  );
+  assert.equal(await visitor.getByText(savedName).count(), 0);
+  assert.equal(
+    await visitor.getByRole("button", { name: "立即查看" }).isDisabled(),
+    true,
+  );
+  await challenge.fill("incorrect");
+  await visitor.getByRole("button", { name: "立即查看" }).click();
+  await visitor.getByRole("alert").filter({ hasText: "密码错误" }).waitFor();
+  assert.equal(await challenge.inputValue(), "incorrect");
+  await challenge.fill("verification-password");
+  await challenge.press("Enter");
+  await visitor.getByRole("heading", { name: savedName }).waitFor();
+  await visitor.reload();
+  await visitor.getByRole("heading", { name: savedName }).waitFor();
+  assert.equal(await visitor.getByText("Unshared API").count(), 0);
+  const englishGuest = await browser.newContext({ locale: "en-GB" });
+  const englishReader = await englishGuest.newPage();
+  const response = await englishReader.goto(address);
+  assert.equal(response.headers()["content-language"], "en");
+  const englishChallenge = englishReader.getByLabel("Access password");
+  const reveal = englishReader.getByRole("button", { name: "View document" });
+  assert.equal(await englishReader.locator("html").getAttribute("lang"), "en");
+  assert(
+    await englishChallenge.evaluate(
+      (input) => document.activeElement === input,
+    ),
+  );
+  assert(await reveal.isDisabled());
+  assert.equal(await englishReader.getByText(savedName).count(), 0);
+  await englishChallenge.fill("wrong-password");
+  await reveal.click();
+  await englishReader
+    .getByRole("alert")
+    .filter({ hasText: "Incorrect password" })
+    .waitFor();
+  await englishReader.waitForFunction(() => {
+    const input = document.querySelector("#password");
+    return (
+      document.activeElement === input &&
+      input.selectionEnd === input.value.length
+    );
+  });
+  await englishChallenge.fill("verification-password");
+  await englishChallenge.press("Enter");
+  await englishReader.getByRole("heading", { name: savedName }).waitFor();
+  await englishReader
+    .getByRole("heading", { name: "Response definitions" })
+    .waitFor();
+  await englishReader.getByRole("heading", { name: "访问密码" }).waitFor();
+  assert.equal(await englishReader.getByText("Unshared API").count(), 0);
+  await englishGuest.close();
+  await editor.getByRole("button", { name: "关闭", exact: true }).click();
+  await page
+    .getByRole("button", { name: "编辑 自定义分享", exact: true })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#share-password-preview")?.value ===
+      "verification-password",
+  );
+  const projectOnDisk = await app.store.get(owner.id);
+  assert.ok(!JSON.stringify(projectOnDisk).includes("verification-password"));
+  await saveWith(() =>
+    editor.getByRole("button", { name: "随机密码" }).click(),
+  );
+  assert.match(await password.inputValue(), /^[A-Z2-7]{6}$/);
+  await visitor.reload();
+  await challenge.waitFor();
+  await challenge.fill("verification-password");
+  await challenge.press("Enter");
+  await visitor.getByRole("alert").filter({ hasText: "密码错误" }).waitFor();
+  await challenge.fill(await password.inputValue());
+  await challenge.press("Enter");
+  await visitor.getByRole("heading", { name: savedName }).waitFor();
+  await saveWith(() => editor.getByLabel("有效期").selectOption("closed"));
+  await visitor.reload();
+  await visitor.getByRole("heading", { name: "文档不可用" }).waitFor();
+  await saveWith(() => editor.getByLabel("有效期").selectOption("7"));
+  await visitor.reload();
+  await challenge.waitFor();
+  await guest.close();
+  await updateAccess("public");
+  await link.waitFor();
+  assert.equal(await password.isHidden(), true);
   const name = editor.getByRole("textbox", { name: "分享名称" });
   await name.fill("Shared API and guide");
   await name.press("Enter");
@@ -127,6 +254,7 @@ try {
   await page.locator('.rail [data-page="trash"]').click();
   const bin = page.getByRole("dialog", { name: "回收站" });
   await bin.getByRole("button", { name: "恢复 Deleted API" }).click();
+  await bin.getByRole("button", { name: "确认恢复", exact: true }).click();
   await bin.getByText("暂无可在此恢复的接口或归档项目").waitFor();
   await page.keyboard.press("Escape");
   await page.locator('.rail [data-page="apis"]').click();

@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const esc = (value) =>
@@ -12,6 +13,7 @@ const engines = new Map([
   ["sqlite", "SQLite"],
   ["postgres", "PostgreSQL"],
   ["mysql", "MySQL"],
+  ["goldendb", "GoldenDB"],
   ["clickhouse", "ClickHouse"],
   ["redis", "Redis"],
   ["mongodb", "MongoDB"],
@@ -20,7 +22,7 @@ const engines = new Map([
   ["dameng", "达梦 DM8"],
 ]);
 export function databaseManagerHTML() {
-  return `<div class="page dictionary-page database-manager" aria-labelledby="database-manager-heading">
+  return uiHTML`<div class="page dictionary-page database-manager" aria-labelledby="database-manager-heading">
     <header class="dictionary-title-strip"><h1 id="database-manager-heading" tabindex="-1">${icon("▥")}数据库管理</h1><button type="button" class="ghost" data-page="dictionary">返回字典</button></header>
     <div class="database-manager-content">
       <div class="database-manager-toolbar"><span>本项目临时会话授权</span><button type="button" class="ghost" id="db-manager-refresh">刷新列表</button><button type="button" class="primary" id="db-manager-configure" data-page="database">配置连接</button></div>
@@ -53,7 +55,7 @@ export function databaseManagerRows(value) {
         item.expiresAt === undefined
           ? "应用运行期间"
           : new Date(item.expiresAt).toLocaleString();
-      return `<tr><td>${esc(item.name)}</td><td>${engines.get(item.type)}</td><td>本项目</td><td>${esc(expiry)}</td></tr>`;
+      return uiHTML`<tr><td>${esc(item.name)}</td><td>${engines.get(item.type)}</td><td>本项目</td><td>${esc(expiry)}</td></tr>`;
     })
     .join("");
 }
@@ -69,7 +71,7 @@ export function bindDatabaseManager(root, { list, owns }) {
     const ticket = ++sequence;
     const isCurrent = () => root.isConnected && owns() && ticket === sequence;
     state.classList.remove("database-manager-status-settled");
-    state.textContent = "正在读取会话授权";
+    state.textContent = uiText("正在读取会话授权");
     table.setAttribute("aria-busy", "true");
     body.replaceChildren();
     empty.hidden = true;

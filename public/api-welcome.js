@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const steps = [
@@ -8,7 +9,7 @@ const steps = [
 ];
 
 export function apiWelcome() {
-  return `<section class="api-welcome" aria-labelledby="api-welcome-title">
+  return uiHTML`<section class="api-welcome" aria-labelledby="api-welcome-title">
     <div class="api-welcome-content">
       <p class="api-welcome-brand"><span aria-hidden="true">${icon("↗")}</span>Local API 单机版</p>
       <h1 id="api-welcome-title">在本机管理和调试 API</h1>
@@ -19,7 +20,7 @@ export function apiWelcome() {
         <ol role="list">${steps
           .map(
             ([heading, guidance], index) => `
-          <li><span class="api-welcome-number" aria-hidden="true">${index + 1}</span><div><h3>${heading}</h3><p>${guidance}</p></div></li>
+          <li><span class="api-welcome-number" aria-hidden="true">${index + 1}</span><div><h3>${uiText(heading)}</h3><p>${uiText(guidance)}</p></div></li>
         `,
           )
           .join("")}</ol>

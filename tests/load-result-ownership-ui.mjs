@@ -104,15 +104,17 @@ try {
   const idle = result.getByText("暂无压测结果", { exact: true });
   const actual = result.locator(".grid-stats");
   const start = page.locator("#load-run");
-  const open = (id) => page.locator(`[data-request="${id}"]`).click();
+  const openLoad = async (id) => {
+    await page.locator(`[data-request="${id}"]`).click();
+    await mode.click();
+  };
   await page.goto(app.launchUrl);
   await projects.selectOption(project.id);
   await page
     .getByRole("button", { name: /Synthetic owner A/ })
     .first()
     .waitFor();
-  await open("load-a");
-  await mode.click();
+  await openLoad("load-a");
   await page.locator("#load-count").fill("1");
   await page.locator("#load-concurrency").fill("1");
   await idle.waitFor();
@@ -203,9 +205,17 @@ try {
     throw error;
   }
   assert(await projects.isDisabled());
-  await open("load-b");
+  assert(await result.getByRole("status").getByText("压测运行中…").isVisible());
+  assert(
+    await page.getByRole("button", { name: "停止", exact: true }).isVisible(),
+  );
+  await openLoad("load-b");
   await idle.waitFor();
   assert(await start.isDisabled());
+  assert.equal(
+    await page.getByRole("button", { name: "停止", exact: true }).count(),
+    0,
+  );
   held
     .writeHead(201, { "Content-Type": "application/json" })
     .end('{"fixture":true}');
@@ -224,30 +234,28 @@ try {
   assert.equal(await actual.count(), 0);
   await capture("b-idle");
 
-  await open("load-a");
+  await openLoad("load-a");
   await actual.waitFor();
   assert.equal(
     JSON.parse(await result.locator("pre").textContent())[0].status,
     201,
   );
   await capture("a-actual");
-  await open("load-b");
+  await openLoad("load-b");
   await idle.waitFor();
   await projects.selectOption(other.id);
   await page
     .locator('[data-request="load-a"]')
     .getByText("Same id, separate project", { exact: true })
     .waitFor();
-  await open("load-a");
-  await mode.click();
+  await openLoad("load-a");
   await idle.waitFor();
   await projects.selectOption(project.id);
   await page
     .locator('[data-request="load-a"]')
     .getByText("Synthetic owner A", { exact: true })
     .waitFor();
-  await open("load-a");
-  await mode.click();
+  await openLoad("load-a");
   await idle.waitFor();
 
   assert.equal(attempts.length, 1);

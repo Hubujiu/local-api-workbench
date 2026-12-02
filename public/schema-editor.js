@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { schemaChildMode } from "./schema-positions.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -413,7 +414,7 @@ export function editSchemaReference(schema, path, reference) {
 export function schemaEditor(schema) {
   const rows = schemaRows(schema);
   return (
-    '<p class="notice">编辑对象、数组、组合分支及常见字段；原有约束保留。支持当前结构内的JSON Pointer引用；其他高级结构仍可用JSON编辑。取消不会修改接口。</p><div class="schema-error failed" role="status"></div><div class="schema-layout"><div class="schema-tree"><table><thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th><th>操作</th></tr></thead><tbody>' +
+    uiHTML('<p class="notice">编辑对象、数组、组合分支及常见字段；原有约束保留。支持当前结构内的JSON Pointer引用；其他高级结构仍可用JSON编辑。取消不会修改接口。</p><div class="schema-error failed" role="status"></div><div class="schema-layout"><div class="schema-tree"><table><thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th><th>操作</th></tr></thead><tbody>') +
     rows
       .map((row, index) => {
         const node = row.schema,
@@ -532,14 +533,14 @@ export function bindSchemaEditor(container, schema) {
     container.querySelector(".schema-fields").innerHTML =
       '<div class="schema-field-content"><h4>' +
       (add ? "添加字段" : "编辑字段") +
-      '</h4><label>字段名称</label><input data-schema-name value="' +
+      uiHTML('</h4><label>字段名称</label><input data-schema-name value="') +
       esc(add ? "" : row.name) +
       '" ' +
       (!add && row.path.at(-2) !== "properties" ? "disabled" : "") +
       ">" +
       (add
         ? ""
-        : '<label>类型</label><select data-schema-type><option value="">保持现有类型</option>' +
+        : uiHTML('<label>类型</label><select data-schema-type><option value="">保持现有类型</option>') +
           types
             .map(
               (type) =>
@@ -554,13 +555,13 @@ export function bindSchemaEditor(container, schema) {
           (row.required ? "checked" : "") +
           " " +
           (row.path.at(-2) !== "properties" ? "disabled" : "") +
-          '>必填</label><label>说明</label><input data-schema-description value="' +
+          uiHTML('>必填</label><label>说明</label><input data-schema-description value="') +
           esc(node.description || "") +
-          '"><label>示例（JSON；留空清除）</label><textarea data-schema-example>' +
+          uiHTML('"><label>示例（JSON；留空清除）</label><textarea data-schema-example>') +
           esc(
             Object.hasOwn(node, "example") ? JSON.stringify(node.example) : "",
           ) +
-          '</textarea><details class="schema-constraints"><summary>范围、格式与枚举</summary><p class="muted">留空清除；未显示的高级约束保持不变。正则仅保存，不在编辑器中执行。</p><div class="schema-constraint-grid">' +
+          uiHTML('</textarea><details class="schema-constraints"><summary>范围、格式与枚举</summary><p class="muted">留空清除；未显示的高级约束保持不变。正则仅保存，不在编辑器中执行。</p><div class="schema-constraint-grid">') +
           Object.entries(constraintFields)
             .map(
               ([key, label]) =>
@@ -580,7 +581,7 @@ export function bindSchemaEditor(container, schema) {
             )
             .join("") +
           "</div></details>") +
-      '</div><div class="schema-field-actions"><button type="button" data-schema-apply>应用字段</button><button type="button" data-schema-cancel>放弃字段编辑</button></div>';
+      uiHTML('</div><div class="schema-field-actions"><button type="button" data-schema-apply>应用字段</button><button type="button" data-schema-cancel>放弃字段编辑</button></div>');
     container.querySelector("[data-schema-apply]").onclick = () =>
       report(() => {
         commit();
@@ -596,9 +597,9 @@ export function bindSchemaEditor(container, schema) {
     if (editing) throw Error("请先应用或放弃当前字段编辑");
     editing = { path: row.path, branch: true };
     container.querySelector(".schema-fields").innerHTML =
-      '<div class="schema-field-content"><h4>添加组合分支</h4><p class="notice">保留当前节点的其他约束。allOf须全部满足；anyOf至少满足一个；oneOf恰好满足一个。新分支追加在末尾。</p><label for="schema-combination">组合规则</label><select id="schema-combination" data-schema-combination><option value="allOf">allOf · 全部满足</option><option value="anyOf">anyOf · 至少一个</option><option value="oneOf">oneOf · 恰好一个</option></select><label for="schema-branch-type">分支类型</label><select id="schema-branch-type" data-schema-branch-type>' +
+      uiHTML('<div class="schema-field-content"><h4>添加组合分支</h4><p class="notice">保留当前节点的其他约束。allOf须全部满足；anyOf至少满足一个；oneOf恰好满足一个。新分支追加在末尾。</p><label for="schema-combination">组合规则</label><select id="schema-combination" data-schema-combination><option value="allOf">allOf · 全部满足</option><option value="anyOf">anyOf · 至少一个</option><option value="oneOf">oneOf · 恰好一个</option></select><label for="schema-branch-type">分支类型</label><select id="schema-branch-type" data-schema-branch-type>') +
       types.map((type) => "<option>" + type + "</option>").join("") +
-      '</select></div><div class="schema-field-actions"><button type="button" data-schema-apply>添加分支</button><button type="button" data-schema-cancel>放弃分支编辑</button></div>';
+      uiHTML('</select></div><div class="schema-field-actions"><button type="button" data-schema-apply>添加分支</button><button type="button" data-schema-cancel>放弃分支编辑</button></div>');
     container.querySelector("[data-schema-apply]").onclick = () =>
       report(() => {
         commit();
@@ -614,9 +615,9 @@ export function bindSchemaEditor(container, schema) {
     if (editing) throw Error("请先应用或放弃当前字段编辑");
     editing = { path: row.path, reference: true };
     container.querySelector(".schema-fields").innerHTML =
-      '<div class="schema-field-content"><h4>编辑本地引用</h4><p class="notice">仅引用当前结构中的Schema，例如 #/$defs/User。不会联网加载；其他字段和约束保持，留空解除引用。递归结构生成示例时仍需有限example。</p><label>JSON Pointer</label><input data-schema-reference value="' +
+      uiHTML('<div class="schema-field-content"><h4>编辑本地引用</h4><p class="notice">仅引用当前结构中的Schema，例如 #/$defs/User。不会联网加载；其他字段和约束保持，留空解除引用。递归结构生成示例时仍需有限example。</p><label>JSON Pointer</label><input data-schema-reference value="') +
       esc(row.schema.$ref || "") +
-      '"></div><div class="schema-field-actions"><button type="button" data-schema-apply>应用引用</button><button type="button" data-schema-cancel>放弃引用编辑</button></div>';
+      uiHTML('"></div><div class="schema-field-actions"><button type="button" data-schema-apply>应用引用</button><button type="button" data-schema-cancel>放弃引用编辑</button></div>');
     container.querySelector("[data-schema-apply]").onclick = () =>
       report(() => {
         commit();

@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "../public/workbench-language.js";
 import { createDebugExampleDrafts } from "../public/http-debug-examples.js";
 import { createHTTPPreWaitDrafts } from "../public/http-pre-wait.js";
 import test from "node:test";
@@ -82,6 +83,8 @@ function harness(initial = fixture(), transport) {
         calls.push({ url, method, data, resolve, reject }),
       ));
   const build = new Function(
+    "uiHTML",
+    "uiText",
     "initial",
     "api",
     "projectImports",
@@ -110,6 +113,8 @@ function harness(initial = fixture(), transport) {
   const provisional = createProvisionalQuery();
   return {
     ...build(
+      uiHTML,
+      uiText,
       initial,
       api,
       guard,
@@ -364,8 +369,20 @@ test("old GET cannot unlock failed PUT; fresh safe GET can", async () => {
 test("optimistic catch rollback sites use the common owner receipt", () => {
   assert.equal(
     (source.match(/rollbackProjectSave\(error, \(\) =>/g) || []).length,
-    14,
+    13,
   );
+  const saveProtocol = source.slice(
+    source.indexOf("async function persistProtocolDefinition("),
+    source.indexOf("function bindSocketIOWorkbench()"),
+  );
+  assert.match(saveProtocol, /receipt\?\.owner !== owner/);
+  assert.match(saveProtocol, /rollbackProjectSave\(error, \(\) =>/);
+  for (const kind of ["grpcDefinitions", "socketioDefinitions"])
+    assert.ok(
+      source.includes(
+        `persistProtocolDefinition(owner, tab, "${kind}", definition)`,
+      ),
+    );
   assert.doesNotMatch(
     source,
     /catch \(error\) \{\s*project\.[^\n]+ = previous;/,

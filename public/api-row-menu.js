@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export function bindApiRowMenu(tree, { prepare, notify }) {
@@ -10,7 +11,10 @@ export function bindApiRowMenu(tree, { prepare, notify }) {
   });
 }
 
-export function bindFolderRowMenu(tree, { prepare, notify }) {
+export function bindFolderRowMenu(
+  tree,
+  { prepare, notify, clipboardUnavailable },
+) {
   return bindTreeMenu(tree, {
     menuId: "api-folder-row-menu",
     triggerAttribute: "data-folder-menu",
@@ -19,12 +23,12 @@ export function bindFolderRowMenu(tree, { prepare, notify }) {
     notify,
     commands: [
       ["create", "folder-add", "新建"],
-      ["paste", "import-paste", "粘贴接口/文本"],
+      ["paste", "import-paste", "粘贴接口/文本", clipboardUnavailable],
       null,
       ["share", "share", "分享"],
       null,
       ["move", "folder-move", "移动至"],
-      ["clone", "copy-request", "复制", "目录复制待接入"],
+      ["copy", "copy-request", "复制", clipboardUnavailable],
       ["edit", "⚙", "编辑"],
       null,
       ["trash", "♲", "删除"],
@@ -42,7 +46,7 @@ function bindTreeMenu(
     .map((command) => {
       if (!command) return '<div role="separator"></div>';
       const [action, mark, label, unavailable] = command;
-      return `<button type="button" role="menuitem" tabindex="-1" data-api-row-action="${action}"${unavailable ? ` aria-disabled="true" disabled title="${unavailable}"` : ""}>${icon(mark)}${label}${unavailable ? "<small>待接入</small>" : ""}</button>`;
+      return `<button type="button" role="menuitem" tabindex="-1" data-api-row-action="${action}"${unavailable ? ` aria-disabled="true" disabled title="${unavailable}"` : ""}>${icon(mark)}${uiText(label)}${unavailable ? uiHTML("<small>待接入</small>") : ""}</button>`;
     })
     .join("");
   const items = [
@@ -96,19 +100,49 @@ function bindTreeMenu(
   menu.addEventListener("toggle", () => {
     if (!open()) clear();
   });
-  if (contextRows)
+  if (contextRows) {
+    let pointerContext;
+    tree.addEventListener("pointerdown", (event) => {
+      if (event.button !== 2 || !event.target.closest(contextRows)) return;
+      pointerContext?.cancel();
+      const listeners = new AbortController();
+      const context = {
+        cancel() {
+          listeners.abort();
+          if (pointerContext === context) pointerContext = undefined;
+        },
+      };
+      pointerContext = context;
+      const options = { signal: listeners.signal };
+      const doc = tree.ownerDocument;
+      doc.addEventListener(
+        "pointerup",
+        (released) => {
+          if (released.pointerId !== event.pointerId || released.button !== 2)
+            return;
+          context.cancel();
+          // Chromium can deliver contextmenu on pointerdown. Open after that
+          // pointer sequence so the top layer does not dismiss it on release.
+          if (context.show) setTimeout(context.show, 0);
+        },
+        { ...options, capture: true },
+      );
+      doc.addEventListener("pointercancel", context.cancel, options);
+      doc.defaultView.addEventListener("blur", context.cancel, options);
+    });
     tree.addEventListener("contextmenu", (event) => {
       const button = event.target
         .closest(contextRows)
         ?.querySelector(`[${triggerAttribute}]`);
       if (!button) return;
       event.preventDefault();
-      show(
-        button,
-        0,
-        event.detail || event.clientX || event.clientY ? event : undefined,
-      );
+      const point =
+        event.detail || event.clientX || event.clientY ? event : undefined;
+      if (pointerContext && point)
+        pointerContext.show = () => show(button, 0, point);
+      else show(button, 0, point);
     });
+  }
   for (const button of tree.querySelectorAll("[" + triggerAttribute + "]")) {
     button.addEventListener("click", () => show(button));
     button.addEventListener("keydown", (event) => {

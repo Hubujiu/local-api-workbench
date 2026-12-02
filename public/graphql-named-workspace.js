@@ -1,10 +1,11 @@
+import { uiHTML } from "./workbench-language.js";
 import { readGraphQLNamedQueries } from "./graphql-named-queries.js";
 import { icon } from "./icons.js";
 
 export function graphqlNamedRailHTML(request, esc) {
   const data = readGraphQLNamedQueries(request);
   if (!data) return "";
-  return `<nav class="graphql-named-rail" aria-label="GraphQL 查询列表">
+  return uiHTML`<nav class="graphql-named-rail" aria-label="GraphQL 查询列表">
     <ul>${data.items
       .map(
         ({
@@ -19,7 +20,7 @@ export function graphqlNamedRailHTML(request, esc) {
     <button type="button" id="graphql-named-add">＋ 新建查询</button>
     <div id="graphql-named-query-menu" role="menu" aria-label="查询操作" popover>
       <button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="rename">重命名</button>
-      ${data.items.length > 1 ? '<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="delete">删除</button>' : ""}
+      ${data.items.length > 1 ? uiHTML('<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="delete">删除</button>') : ""}
     </div>
     <div id="graphql-named-delete-confirm" role="alertdialog" aria-labelledby="graphql-named-delete-title" aria-describedby="graphql-named-delete-target" popover>
       <strong id="graphql-named-delete-title"><span aria-hidden="true">!</span>删除</strong>

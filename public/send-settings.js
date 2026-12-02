@@ -1,5 +1,8 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 export const newHTTPTimeoutKey = "new-http-request-timeout-ms";
 export const defaultNewHTTPTimeout = 10000;
+export const readMockRecognition = (storage) =>
+  storage.getItem("send-recognize-mock") !== "off";
 const redirectKey = "new-http-redirect";
 
 export function readNewHTTPRedirect(storage) {
@@ -29,7 +32,7 @@ export function saveNewHTTPTimeout(storage, input) {
 }
 
 export function sendSettingsMarkup() {
-  return `<div class="appearance-content send-settings" id="send-settings-panel" role="tabpanel" aria-labelledby="send-settings-tab" hidden>
+  return uiHTML`<div class="appearance-content send-settings" id="send-settings-panel" role="tabpanel" aria-labelledby="send-settings-tab" hidden>
     <h3>发送设置</h3>
     <div class="send-settings-row">
       <div><label for="new-http-request-timeout">新建 HTTP 接口的默认超时</label><p id="send-timeout-help">只用于手动新建的空白接口，不修改现有或导入的接口。</p></div>
@@ -38,8 +41,8 @@ export function sendSettingsMarkup() {
     </div>
     <div class="workbench-setting-row"><label for="new-http-redirect">请求自动重定向（同源）</label><input type="checkbox" role="switch" class="setting-toggle" id="new-http-redirect"></div>
     <div class="workbench-setting-row"><label for="new-http-max-hops">最大自动重定向次数</label><input type="number" id="new-http-max-hops" min="1" max="5" step="1" inputmode="numeric"></div>
-    <div class="workbench-setting-row"><label for="mock-variable-recognition">自动识别请求参数的 Mock 变量</label><input class="setting-toggle" type="checkbox" id="mock-variable-recognition" role="switch" checked disabled></div>
-    <div class="workbench-setting-row"><label for="send-jsonify">发送数据 JSON 化（待接入）</label><input class="setting-toggle" type="checkbox" id="send-jsonify" role="switch" disabled></div>
+    <div class="workbench-setting-row"><label for="mock-variable-recognition">自动识别请求参数的 Mock 变量</label><input class="setting-toggle" type="checkbox" id="mock-variable-recognition" role="switch" checked></div>
+    <div class="workbench-setting-row"><div><label for="send-jsonify">发送数据 JSON 化</label><p id="send-jsonify-help">可保存偏好，发送转换待验证。</p></div><input class="setting-toggle" type="checkbox" id="send-jsonify" role="switch" aria-describedby="send-jsonify-help"></div>
   </div>`;
 }
 
@@ -49,6 +52,8 @@ export function bindSendSettings(dialog, storage, options) {
   const reset = dialog.querySelector("#send-timeout-reset");
   const redirect = dialog.querySelector("#new-http-redirect");
   const hops = dialog.querySelector("#new-http-max-hops");
+  const mock = dialog.querySelector("#mock-variable-recognition");
+  const jsonify = dialog.querySelector("#send-jsonify");
   const clear = () => {
     input.removeAttribute("aria-invalid");
     error.textContent = "";
@@ -56,8 +61,13 @@ export function bindSendSettings(dialog, storage, options) {
   const sync = () => {
     input.value = String(readNewHTTPTimeout(storage));
     const current = readNewHTTPRedirect(storage);
+    mock.checked = readMockRecognition(storage);
+    jsonify.checked = storage.getItem("send-jsonify") === "on";
     reset.disabled =
-      readNewHTTPTimeout(storage) === defaultNewHTTPTimeout && !current;
+      readNewHTTPTimeout(storage) === defaultNewHTTPTimeout &&
+      !current &&
+      mock.checked &&
+      !jsonify.checked;
     redirect.checked = Boolean(current);
     hops.value = String(current?.maxHops ?? 5);
     hops.disabled = !redirect.checked;
@@ -67,7 +77,7 @@ export function bindSendSettings(dialog, storage, options) {
     if (!dialog.open) return;
     if (!saveNewHTTPTimeout(storage, input.value)) {
       input.setAttribute("aria-invalid", "true");
-      error.textContent = "请输入 100–60000 之间的整数（毫秒）。";
+      error.textContent = uiText("请输入 100–60000 之间的整数（毫秒）。");
       reset.disabled = false;
       return;
     }
@@ -96,11 +106,31 @@ export function bindSendSettings(dialog, storage, options) {
   };
   redirect.addEventListener("change", commitRedirect, options);
   hops.addEventListener("change", commitRedirect, options);
+  mock.addEventListener(
+    "change",
+    () => {
+      if (mock.checked) storage.removeItem("send-recognize-mock");
+      else storage.setItem("send-recognize-mock", "off");
+      sync();
+    },
+    options,
+  );
+  jsonify.addEventListener(
+    "change",
+    () => {
+      if (jsonify.checked) storage.setItem("send-jsonify", "on");
+      else storage.removeItem("send-jsonify");
+      sync();
+    },
+    options,
+  );
   reset.addEventListener(
     "click",
     () => {
       if (!dialog.open || reset.disabled) return;
       saveNewHTTPTimeout(storage, defaultNewHTTPTimeout);
+      storage.removeItem("send-recognize-mock");
+      storage.removeItem("send-jsonify");
       storage.removeItem(redirectKey);
       sync();
       input.focus();

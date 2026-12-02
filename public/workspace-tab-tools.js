@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const actions = [
@@ -9,7 +10,7 @@ const actions = [
 ];
 
 export function workspaceTabTools() {
-  return `
+  return uiHTML`
     <button type="button" class="ghost workspace-tab-tool" id="workspace-tab-list-trigger" aria-label="已打开的标签" title="已打开的标签" aria-haspopup="menu" aria-expanded="false" aria-controls="workspace-tab-list" popovertarget="workspace-tab-list">${icon("chevron-down")}</button>
     <div class="workspace-tab-popover" id="workspace-tab-list" popover role="menu" aria-label="已打开的标签"></div>
     <button type="button" id="tab-add" class="ghost" aria-label="新建接口标签页" aria-expanded="false" aria-controls="api-create-menu">${icon("add")}</button>
@@ -17,7 +18,7 @@ export function workspaceTabTools() {
     <div class="workspace-tab-popover" id="workspace-tab-actions" popover role="menu" aria-label="标签操作">${actions
       .map(
         ([action, label]) =>
-          `<button type="button" role="menuitem" data-tab-action="${action}">${label}</button>`,
+          `<button type="button" role="menuitem" data-tab-action="${action}">${uiText(label)}</button>`,
       )
       .join("")}</div>
     <button type="button" class="ghost workspace-tab-tool workspace-tab-prev" data-workspace-tab-scroll="-1" aria-label="向左滚动标签" title="向左滚动标签">${icon("helper-pane-right")}</button>
@@ -50,7 +51,7 @@ export function bindWorkspaceTabTools(root, strip, dispatch) {
     if (shell?.matches("[data-draft-tab]")) {
       const dot = doc.createElement("span");
       dot.className = "workspace-tab-list-unsaved";
-      dot.setAttribute("aria-label", "未保存");
+      dot.setAttribute("aria-label", uiText("未保存"));
       button.append(dot);
     }
     if (shell?.matches(".selected"))
@@ -64,7 +65,7 @@ export function bindWorkspaceTabTools(root, strip, dispatch) {
   if (!tabButtons.length) {
     const message = doc.createElement("p");
     message.className = "muted";
-    message.textContent = "暂无已打开的标签";
+    message.textContent = uiText("暂无已打开的标签");
     list.append(message);
   }
   for (const button of root.querySelectorAll("[data-tab-action]")) {

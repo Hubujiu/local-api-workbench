@@ -1,4 +1,5 @@
-import { folderTree } from "./folder-tree.js";
+import { uiHTML, uiText } from "./workbench-language.js";
+import { folderDisplayPath, folderTree } from "./folder-tree.js";
 import { icon } from "./icons.js";
 
 const esc = (value) =>
@@ -10,7 +11,7 @@ const esc = (value) =>
       ],
   );
 
-export function planPickerEntries(requests) {
+export function planPickerEntries(requests, settings) {
   const byPath = new Map();
   for (const request of requests) {
     if (request.deletedAt) continue;
@@ -25,10 +26,10 @@ export function planPickerEntries(requests) {
     })),
     ...(byPath.get(path) || []).map((request) => ({ request })),
   ];
-  return entries("", folderTree([...byPath.keys()]));
+  return entries("", folderTree([...byPath.keys()], settings));
 }
 
-export function renderStepPicker(requests) {
+export function renderStepPicker(requests, settings) {
   let sequence = 0;
   const renderEntries = (entries, depth) =>
     entries
@@ -37,7 +38,7 @@ export function renderStepPicker(requests) {
         if (request)
           return (
             '<label class="plan-picker-option" data-picker-path="' +
-            esc(request.folder || "") +
+            esc(folderDisplayPath(request.folder || "", settings)) +
             '"' +
             indent +
             '><input type="checkbox" name="plan-picker-api" value="' +
@@ -68,15 +69,15 @@ export function renderStepPicker(requests) {
         );
       })
       .join("");
-  const options = renderEntries(planPickerEntries(requests), 0);
+  const options = renderEntries(planPickerEntries(requests, settings), 0);
   return (
-    '<div class="plan-editor-picker"><details id="plan-step-picker"><summary>选择要执行的接口</summary>' +
-    '<div class="plan-picker-field"><div class="plan-picker-chips" role="group" aria-label="已选接口" hidden></div><input type="search" id="plan-step-search" aria-label="搜索接口" placeholder="选择要执行的接口"></div><div class="plan-picker-popover" role="group" aria-label="HTTP 接口">' +
+    uiHTML('<div class="plan-editor-picker"><details id="plan-step-picker"><summary>选择要执行的接口</summary>') +
+    uiHTML('<div class="plan-picker-field"><div class="plan-picker-chips" role="group" aria-label="已选接口" hidden></div><input type="search" id="plan-step-search" aria-label="搜索接口" placeholder="选择要执行的接口"></div><div class="plan-picker-popover" role="group" aria-label="HTTP 接口">') +
     options +
     '<p id="plan-step-picker-empty" class="muted" role="status" ' +
     (options ? "hidden" : "") +
     ">没有匹配接口</p></div></details>" +
-    '<button id="add-step" type="button" disabled>添加接口</button></div>'
+    uiHTML('<button id="add-step" type="button" disabled>添加接口</button></div>')
   );
 }
 
@@ -198,7 +199,7 @@ export function bindPlanPickerTree(picker, onCount) {
       }),
     );
     chips.hidden = !selection.count();
-    search.placeholder = selection.count() ? "" : "选择要执行的接口";
+    search.placeholder = uiText(selection.count() ? "" : "选择要执行的接口");
     onCount(selection.count());
   };
   for (const option of options) {

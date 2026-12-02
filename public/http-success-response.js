@@ -1,3 +1,9 @@
+import {
+  responseEncodings,
+  textPreviewBase64,
+} from "./http-response-encodings.js";
+import { uiHTML, uiText } from "./workbench-language.js";
+import { writeWorkbenchClipboard } from "./workbench-clipboard.js";
 import { highlightJSON } from "./code-format.js";
 import { icon } from "./icons.js";
 import { mountVisualization } from "./visualizer-view.js";
@@ -118,7 +124,7 @@ const tagPattern =
   /<!--[^]*?-->|<!\[CDATA\[[^]*?\]\]>|<\/?[A-Za-z][^<>]{0,2000}>/g;
 
 export function httpSuccessResponseHTML(exampleChoices = []) {
-  return `<section class="http-success-response" aria-label="实时响应正文">
+  return uiHTML`<section class="http-success-response" aria-label="实时响应正文">
   <div class="http-success-response-toolbar" role="group" aria-label="响应显示格式">
     <div class="http-response-mode-group">
       <button type="button" data-http-success-format="pretty" aria-pressed="false">美化</button>
@@ -127,7 +133,7 @@ export function httpSuccessResponseHTML(exampleChoices = []) {
       <button type="button" data-http-success-format="visualize" aria-pressed="false">可视化</button>
     </div>
     <label class="http-response-language"><select aria-label="响应格式">${formats.map(([value, name]) => `<option value="${value}">${name}</option>`).join("")}</select></label>
-    <label class="http-response-encoding"><select aria-label="响应字符编码" title="响应采用服务端已解码文本"><option>UTF-8</option><option disabled>GBK（待接入）</option><option disabled>GB2312（待接入）</option><option disabled>ISO-8859-1（待接入）</option></select></label>
+    <label class="http-response-encoding"><select aria-label="响应字符编码">${responseEncodings.map((name) => `<option>${name}</option>`).join("")}</select></label>
     <button class="ghost response-code-tool" type="button" data-copy-http-body aria-label="复制响应正文" title="复制响应正文">${icon("copy-request")}</button>
     <button class="ghost response-code-tool" type="button" data-wrap-http-body aria-pressed="false" aria-label="自动换行" title="自动换行">${icon("⇄")}</button>
     <details class="http-response-to-example"><summary>保存为响应示例</summary>
@@ -181,14 +187,25 @@ export function bindHTTPSuccessResponse(
   root,
   response,
   owns,
-  { preferred, change, notify, capture, showAssertions } = {},
+  {
+    preferred,
+    change,
+    notify,
+    capture,
+    showAssertions,
+    preferredEncoding,
+    changeEncoding,
+    decode,
+  } = {},
 ) {
   if (!root || !isPopulatedHTTPResponse(response)) return;
   let state = presentation.get(response);
-  if (!state || state.raw !== response.body) {
+  if (!state || state.initialBody !== response.body) {
     const pretty = prettyResponseJSON(response.body);
     state = {
+      initialBody: response.body,
       raw: response.body,
+      encoding: "UTF-8",
       pretty,
       view: preferred || (pretty === null ? "raw" : "pretty"),
       format: detectedFormat(response, pretty),
@@ -198,6 +215,7 @@ export function bindHTTPSuccessResponse(
     presentation.set(response, state);
   }
   const controls = [...root.querySelectorAll("[data-http-success-format]")];
+  const encoding = root.querySelector(".http-response-encoding select");
   const language = root.querySelector(".http-response-language select");
   const region = root.querySelector(".http-success-response-code");
   const preview = root.querySelector(".http-success-response-preview");
@@ -220,7 +238,7 @@ export function bindHTTPSuccessResponse(
     if (typeof html === "string") {
       try {
         const frame = doc.createElement("iframe");
-        frame.title = visualization ? "响应可视化" : "HTML 响应预览";
+        frame.title = uiText(visualization ? "响应可视化" : "HTML 响应预览");
         mountVisualization(frame, html, doc);
         preview.append(frame);
       } catch (error) {
@@ -284,7 +302,7 @@ export function bindHTTPSuccessResponse(
     if (!state.assertionsOpen || results.hasChildNodes()) return;
     const assertions = response.assertions || [];
     const counts = assertionCounts(assertions);
-    results.innerHTML = `<strong>断言与校验</strong><p class="http-assertion-summary">通过 ${counts.passed} · 失败 ${counts.failed} · 跳过 ${counts.skipped}</p>${
+    results.innerHTML = uiHTML`<strong>断言与校验</strong><p class="http-assertion-summary">通过 ${counts.passed} · 失败 ${counts.failed} · 跳过 ${counts.skipped}</p>${
       assertions.length
         ? `<ul>${assertions
             .map((item) => {
@@ -295,10 +313,56 @@ export function bindHTTPSuccessResponse(
               return `<li><span data-state="${type}">${badge}</span> ${esc(item.name || item.message || item.target || "断言")}</li>`;
             })
             .join("")}</ul>`
-        : '<p class="muted">当前响应没有断言结果</p>'
+        : uiHTML('<p class="muted">当前响应没有断言结果</p>')
     }`;
   };
+  let decodeVersion = 0;
+  const available =
+    response.textPreviewBytes !== undefined && typeof decode === "function";
+  encoding.disabled = !available;
+  encoding.title = available
+    ? "选择响应显示编码"
+    : "此响应没有可用于切换编码的原始文本字节";
+  encoding.value = state.encoding;
+  async function showEncoding(next) {
+    const version = ++decodeVersion;
+    const stillCurrent = () =>
+      version === decodeVersion && root.isConnected && owns();
+    encoding.value = next;
+    region.setAttribute("aria-busy", "true");
+    try {
+      let text = response.body;
+      if (next !== "UTF-8") {
+        const base64 = textPreviewBase64(response);
+        if (base64 === null) throw Error("响应的原始字节不完整");
+        const decoded = await decode(next, base64);
+        if (typeof decoded?.text !== "string") throw Error("响应解码结果无效");
+        text = decoded.text;
+      }
+      if (!stillCurrent()) return;
+      state.raw = text;
+      state.pretty = prettyResponseJSON(text);
+      state.encoding = next;
+      changeEncoding?.(next);
+      draw();
+    } catch (error) {
+      if (!stillCurrent()) return;
+      encoding.value = state.encoding;
+      notify?.(error.message);
+    } finally {
+      if (stillCurrent()) region.setAttribute("aria-busy", "false");
+    }
+  }
+  encoding.addEventListener("change", () => {
+    if (available && owns()) void showEncoding(encoding.value);
+  });
   draw();
+  if (
+    available &&
+    responseEncodings.includes(preferredEncoding) &&
+    preferredEncoding !== state.encoding
+  )
+    void showEncoding(preferredEncoding);
   showInspection();
   inspector.addEventListener("click", () => {
     if (!owns()) return;
@@ -325,7 +389,10 @@ export function bindHTTPSuccessResponse(
   copy.addEventListener("click", async () => {
     if (!owns()) return;
     try {
-      await doc.defaultView.navigator.clipboard.writeText(visibleText());
+      await writeWorkbenchClipboard(
+        state.encoding === "UTF-8" ? visibleText() : response.body,
+        doc.defaultView,
+      );
       notify?.("已复制响应正文");
     } catch (error) {
       notify?.(error.message);

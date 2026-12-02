@@ -399,6 +399,27 @@ test("typed globals refs validate service/status/attribute and collection IDs", 
   );
 });
 
+test("a selected definition can reference the project's implicit interface statuses", () => {
+  const input = base();
+  input.requests[0].statusId = "developing";
+  const scoped = prepareDefinitionExportScope(input, choice(["api", "a"]));
+  assert.equal(scoped.project.requests[0].statusId, "developing");
+  assert.ok(
+    scoped.project.settings.statuses.some(({ id }) => id === "developing"),
+  );
+  assert.equal(input.settings.statuses, undefined);
+  const unrelated = prepareDefinitionExportScope(
+    input,
+    choice(["api", "other"]),
+  );
+  assert.equal(unrelated.project.settings.statuses, undefined);
+  input.settings.statuses = [];
+  assert.throws(
+    () => prepareDefinitionExportScope(input, choice(["api", "a"])),
+    /引用目标不存在/,
+  );
+});
+
 test("folder-scoped globals retain their folder owners and server references", () => {
   const input = base();
   input.settings.folderAuth = { Other: { type: "none" } };

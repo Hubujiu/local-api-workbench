@@ -73,7 +73,7 @@ try {
     blocked.push([req.method(), url.pathname]);
     return route.abort();
   });
-  const entry = page.locator(".settings-nav #import");
+  const entry = page.locator(".sidebar #import");
   const inputDialog = page.getByRole("dialog", { name: "导入项目（手动）" });
   const review = page.getByRole("dialog", { name: "预览 Swagger / OpenAPI" });
   const confirm = review.getByRole("button", { name: "确认导入", exact: true });
@@ -111,7 +111,7 @@ try {
   const reads = () => page.evaluate(() => window.__openAPIReviewReads);
 
   await page.goto(app.launchUrl);
-  await page.locator('.rail [data-page="settings"]').click();
+  await page.locator('.rail [data-page="apis"]').click();
   await entry.press("Enter");
   assert(await preview.isHidden());
   await choose();

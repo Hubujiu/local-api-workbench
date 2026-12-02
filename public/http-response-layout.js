@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { focusHTTPBodyModeAfterLayout } from "./http-body-modes.js";
 import { icon } from "./icons.js";
 
@@ -13,7 +14,7 @@ export function effectiveResponseLayout(preferred, wide) {
 }
 
 export function httpResponseLayoutHTML(parked) {
-  return `<div class="http-response-layout-control${parked ? " http-response-layout-parked" : ""}">
+  return uiHTML`<div class="http-response-layout-control${parked ? " http-response-layout-parked" : ""}">
     <button type="button" id="http-response-layout-toggle" class="ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="http-response-layout-menu" aria-label="请求和响应布局" title="请求和响应布局">${icon("workspace-stack")}</button>
     <div id="http-response-layout-menu" popover="auto" role="menu" aria-label="选择请求和响应布局">${layoutOptions.map(([value, label, mark]) => `<button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" class="ghost" data-http-layout="${value}">${icon(mark)}<span>${label}</span></button>`).join("")}</div>
   </div>`;
@@ -74,7 +75,7 @@ export function bindHTTPResponseLayout({
       );
     splitOption.disabled = !media.matches;
     splitOption.title = media.matches ? "" : "加宽窗口后可使用左右分屏";
-    fallback.textContent = split ? "上下布局" : "左右布局";
+    fallback.textContent = uiText(split ? "上下布局" : "左右布局");
     fallback.disabled = !media.matches;
     fallback.setAttribute("aria-pressed", String(split));
     trigger.innerHTML = icon(split ? "workspace-split" : "workspace-stack");

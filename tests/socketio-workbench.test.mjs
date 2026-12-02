@@ -90,6 +90,60 @@ test("partial events JSON remains editable and rejected only at save", async () 
   await assert.rejects(f.controller.save());
   assert.equal(f.saved.length, 0);
 });
+test("tab listeners update the existing connection and preserve sending with an unsaved listener draft", async () => {
+  const calls = [];
+  const f = fixture({
+    liveListeners: true,
+    draftId: "d",
+    post: async (route, body) => {
+      calls.push({ route, body });
+      return route.endsWith("/watch")
+        ? { ...snap(), listeningEvents: body.events, ownerSequence: 2 }
+        : { status: "acknowledged", remoteOutcome: "acknowledged", args: ["ok"] };
+    },
+  });
+  f.state.session = { ...snap(), listeningEvents: null, ownerSequence: 2 };
+  f.controller.editListeners([
+    { name: "reply", description: "enabled", enabled: true },
+    { name: "ignored", description: "disabled", enabled: false },
+  ], false);
+  assert.equal(f.state.draftDirty, true);
+  await f.controller.applyListeners();
+  assert.deepEqual(f.state.session.listeningEvents, ["reply"]);
+  assert.equal(f.state.session.ownerSequence, 2);
+  await f.controller.send();
+  assert.deepEqual(f.state.result.args, ["ok"]);
+  f.controller.edit("url", "http://localhost:7777/");
+  f.controller.editListeners([], false);
+  await f.controller.applyListeners();
+  assert.deepEqual(calls, [
+    { route: "socketio-sessions/s/watch", body: { events: ["reply"] } },
+    { route: "socketio-sessions/s/send", body: { event: "message", args: [], ackTimeoutMs: 5000 } },
+  ]);
+  await assert.rejects(f.controller.send(), /设置不匹配/);
+});
+
+test("a lost listener receipt keeps the previous reported filter until a read confirms it", async () => {
+  const calls = [];
+  const f = fixture({
+    liveListeners: true,
+    draftId: "d",
+    post: async (route) => {
+      calls.push(route);
+      throw Error("listener receipt lost");
+    },
+    get: async () => ({ ...snap(), listeningEvents: [] }),
+  });
+  f.state.session = { ...snap(), listeningEvents: ["reply"] };
+  f.controller.editListeners([], false);
+  await f.controller.applyListeners();
+  assert.deepEqual(f.state.session.listeningEvents, ["reply"]);
+  assert.equal(f.state.uncertainSessions.length, 0);
+  await f.controller.poll();
+  assert.deepEqual(f.state.session.listeningEvents, []);
+  await f.controller.applyListeners();
+  assert.deepEqual(calls, ["socketio-sessions/s/watch"]);
+});
 test("saved switch requires explicit discard and keeps old draft", () => {
   const f = fixture({ confirmDiscard: () => false });
   f.controller.edit("name", "changed");
@@ -183,20 +237,48 @@ test("dirty definition never connects", async () => {
   await assert.rejects(f.controller.connect());
   assert.equal(f.requests.length, 0);
 });
-test("send ack stores exact receipt and clears temporary unknown marker", async () => {
+test("folder organization does not prevent sending and the ack clears the unknown marker", async () => {
   const receipt = {
     status: "acknowledged",
     remoteOutcome: "acknowledged",
     args: [{ ok: true }],
   };
   const f = fixture({ post: async () => receipt });
-  f.state.session = snap();
+  f.state.session = {
+    ...snap(),
+    definition: { ...definition, folder: "Saved requests", tags: ["fixture"] },
+  };
   f.state.event = "echo";
   f.state.args = '[{"value":1}]';
   await f.controller.send();
   assert.deepEqual(f.state.result, receipt);
   assert.deepEqual(f.state.uncertainSessions, []);
   assert.deepEqual(f.evidence[0].uncertainSessions, ["s"]);
+});
+test("background polling announces connection and preserves acknowledgments", async () => {
+  let failure = false;
+  const operation = { id: crypto.randomUUID(), sequence: 1 };
+  const receipt = { ...operation, status: "acknowledged" };
+  const f = fixture({
+    get: async () => {
+      if (failure) throw Error("refresh unavailable");
+      return { ...snap(), ownerSends: [receipt] };
+    },
+  });
+  f.state.session = snap("connecting");
+  await f.controller.poll({ background: true });
+  assert.equal(f.state.notice, "连接成功");
+  f.state.notice = "The peer acknowledged the message";
+  f.state.result = { remoteOutcome: "acknowledged", ownerOperation: receipt };
+  f.state.pendingSendRecovery = { sessionId: "s", ...operation };
+  failure = true;
+  await f.controller.poll({ background: true });
+  assert.equal(f.state.refreshError, "refresh unavailable");
+  failure = false;
+  await f.controller.poll({ background: true });
+  assert.equal(f.state.refreshError, "");
+  assert.equal(f.state.pendingSendRecovery, null);
+  assert.equal(f.state.notice, "The peer acknowledged the message");
 });
 for (const status of ["sent", "ack-timeout", "disconnected"]) {
   test(

@@ -136,10 +136,15 @@ try {
   assert.equal(
     await config
       .getByRole("button", {
-        name: /测试连接|执行只读查询|授权为本项目会话连接/,
+        name: /执行只读查询|授权为本项目会话连接/,
       })
       .count(),
     0,
+  );
+  assert(
+    await config
+      .getByRole("button", { name: "测试连接", exact: true })
+      .isVisible(),
   );
   assert(await query.getByRole("button", { name: "执行只读查询" }).isVisible());
   assert(

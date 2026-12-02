@@ -13,6 +13,7 @@ export async function prepareConnection(target, request, headers, signal) {
   const tlsOptions = {
     rejectUnauthorized: true,
     ...(certificates.ca ? { ca: certificates.ca } : {}),
+    ...(Buffer.isBuffer(certificates.pfx) ? { pfx: certificates.pfx } : {}),
     ...(certificates.cert ? { cert: certificates.cert } : {}),
     ...(certificates.key ? { key: certificates.key } : {}),
     ...(certificates.passphrase ? { passphrase: certificates.passphrase } : {}),

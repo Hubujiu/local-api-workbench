@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import {
   canUseHTTPPreWait,
   defaultHTTPPreWaitMilliseconds,
@@ -83,7 +84,7 @@ export function createHTTPPreWaitDrafts() {
 }
 
 export function httpPreWaitHTML(operation, index, length, draft, esc) {
-  return `<div class="http-pre-wait-card" data-operation-index="${index}" data-pre-wait-row>
+  return uiHTML`<div class="http-pre-wait-card" data-operation-index="${index}" data-pre-wait-row>
     <div class="http-pre-wait-bar">
       <input type="checkbox" role="switch" class="http-pre-wait-toggle" data-pre-wait-toggle="${index}" aria-label="启用等待" ${operation.enabled ? "checked" : ""}>
       <span class="http-pre-wait-title">等待</span>

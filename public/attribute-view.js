@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { attributeOptions } from "./attribute-model.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -43,7 +44,7 @@ export function attributeFields(fields, values = {}, dataName = "attribute") {
           attr +
           (multiple ? ' multiple size="4"' : "") +
           ">" +
-          (!multiple ? '<option value="">未选择</option>' : "") +
+          (!multiple ? uiHTML('<option value="">未选择</option>') : "") +
           attributeOptions(field)
             .map(
               (option) =>
@@ -89,7 +90,9 @@ export function attributeChooser(project) {
     (field) => field.enabled !== false,
   );
   return fields.length
-    ? "<fieldset><legend>选择要公开的接口/文档属性（默认不包含）</legend>" +
+    ? uiHTML(
+        "<fieldset><legend>选择要公开的接口/文档属性（默认不包含）</legend>",
+      ) +
         fields
           .map(
             (field) =>
@@ -103,7 +106,12 @@ export function attributeChooser(project) {
         "</fieldset>"
     : "";
 }
-function selectedAttributes(project, record, keys = []) {
+function selectedAttributes(
+  project,
+  record,
+  keys = [],
+  text = (value) => value,
+) {
   return (project.settings?.attributes || [])
     .filter(
       (field) =>
@@ -128,8 +136,8 @@ function selectedAttributes(project, record, keys = []) {
             ? options.find((option) => option.value === value)?.label || value
             : field.type === "boolean"
               ? value
-                ? "是"
-                : "否"
+                ? text("是")
+                : text("否")
               : value;
       return [
         field.label,
@@ -139,8 +147,8 @@ function selectedAttributes(project, record, keys = []) {
       ];
     });
 }
-export function attributeHTML(project, record, keys = []) {
-  const rows = selectedAttributes(project, record, keys);
+export function attributeHTML(project, record, keys = [], text = uiText) {
+  const rows = selectedAttributes(project, record, keys, text);
   return rows.length
     ? '<table class="attribute-document"><tbody>' +
         rows
@@ -170,7 +178,9 @@ export function attributeMarkdown(project, record, keys = []) {
 }
 export function attributePanel(project) {
   return (
-    '<section class="card"><p>文本、数字、单选、多选、日期、链接、邮箱；兼容原有布尔属性。属性默认不公开，分享时逐项选择。</p><div class="toolbar"><button id="new-attribute" class="primary">新增属性</button><button data-edit-resource="attributes">JSON 高级编辑</button></div><table><thead><tr><th>标识</th><th>名称</th><th>类型</th><th></th></tr></thead><tbody>' +
+    uiHTML(
+      '<section class="card"><p>文本、数字、单选、多选、日期、链接、邮箱；兼容原有布尔属性。属性默认不公开，分享时逐项选择。</p><div class="toolbar"><button id="new-attribute" class="primary">新增属性</button><button data-edit-resource="attributes">JSON 高级编辑</button></div><table><thead><tr><th>标识</th><th>名称</th><th>类型</th><th></th></tr></thead><tbody>',
+    ) +
     (project.settings?.attributes || [])
       .map(
         (field, index) =>

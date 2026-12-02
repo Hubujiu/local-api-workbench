@@ -1,3 +1,4 @@
+import { parseManualMockCall } from "./manual-mock-call.mjs";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
@@ -136,44 +137,53 @@ export function createNativeMockEvaluator(random) {
         "native-mock-library.js",
       ),
     ).dispose();
+    function run(checked, stringOnly) {
+      if (disposed) throw Error("原版Mock运行上下文已关闭");
+      if (++calls > 1000 || remaining <= 0)
+        throw Error("原版Mock库运行额度已用尽");
+      const start = monotonicNow();
+      deadline = start + remaining;
+      let handle, value;
+      try {
+        handle = read(
+          vm.evalCode(
+            "JSON.stringify(__nativeMockRandom[" +
+              JSON.stringify(checked.name) +
+              "](..." +
+              JSON.stringify(checked.args) +
+              "))",
+          ),
+        );
+        const text = vm.getString(handle);
+        if (Buffer.byteLength(text) > 65536)
+          throw Error("原版Mock库结果超过64KiB");
+        value = JSON.parse(text);
+        if (stringOnly && typeof value !== "string")
+          throw Error("原版Mock库结果类型不符");
+      } finally {
+        try {
+          handle?.dispose();
+        } finally {
+          remaining -= monotonicNow() - start;
+        }
+      }
+      // Native string/JSON conversion and handle cleanup may finish between
+      // interrupt checks. Never publish a successful over-budget last call.
+      if (remaining < 0) throw Error("原版Mock库运行额度已用尽");
+      return value;
+    }
     return {
       evaluate(spec) {
-        if (disposed) throw Error("原版Mock运行上下文已关闭");
         const checked = parseNativeMockLibrary(
           "@" + spec.name + "(" + JSON.stringify(spec.args).slice(1, -1) + ")",
         );
         if (!checked) throw Error("原版Mock库函数不支持");
-        if (++calls > 1000 || remaining <= 0)
-          throw Error("原版Mock库运行额度已用尽");
-        const start = monotonicNow();
-        deadline = start + remaining;
-        let handle, value;
-        try {
-          handle = read(
-            vm.evalCode(
-              "JSON.stringify(__nativeMockRandom[" +
-                JSON.stringify(checked.name) +
-                "](..." +
-                JSON.stringify(checked.args) +
-                "))",
-            ),
-          );
-          const text = vm.getString(handle);
-          if (Buffer.byteLength(text) > 65536)
-            throw Error("原版Mock库结果超过64KiB");
-          value = JSON.parse(text);
-          if (typeof value !== "string") throw Error("原版Mock库结果类型不符");
-        } finally {
-          try {
-            handle?.dispose();
-          } finally {
-            remaining -= monotonicNow() - start;
-          }
-        }
-        // Native string/JSON conversion and handle cleanup may finish between
-        // interrupt checks. Never publish a successful over-budget last call.
-        if (remaining < 0) throw Error("原版Mock库运行额度已用尽");
-        return value;
+        return run(checked, true);
+      },
+      evaluateParameter(token) {
+        const checked = parseManualMockCall(token);
+        if (!checked) throw Error("请求 Mock 参数无效");
+        return String(run(checked, false));
       },
       dispose,
     };

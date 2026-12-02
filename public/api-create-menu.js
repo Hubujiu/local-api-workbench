@@ -1,10 +1,11 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const item = (label, mark, attributes) =>
-  `<button type="button" class="api-create-tile" ${attributes}><span aria-hidden="true">${icon(mark)}</span>${label}</button>`;
+  `<button type="button" class="api-create-tile" ${attributes}><span aria-hidden="true">${icon(mark)}</span>${uiText(label)}</button>`;
 
 export function apiCreateMenu() {
-  return `<details class="tree-create">
+  return uiHTML`<details class="tree-create">
     <summary class="new-item" aria-controls="api-create-menu" aria-expanded="false">＋ 新建</summary>
     <section id="api-create-menu" popover aria-label="新建或导入项目内容">
       <div class="api-create-scroll">

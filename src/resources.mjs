@@ -1,10 +1,29 @@
 import { validateApipostDatabaseResources } from "./apipost-database-import.mjs";
 import { validateParameterDescriptions } from "../public/parameter-descriptions.js";
 import { validateAttributeDefinitions } from "../public/attribute-model.js";
+import {
+  validateFolderDisplayName,
+  validateFolderPath,
+} from "../public/folder-tree.js";
 import { validateErrorCodes } from "./error-codes.mjs";
+import { validateExtendedProtocolEditor } from "./protocol-message-editors.mjs";
 const unsafe = new Set(["__proto__", "prototype", "constructor"]);
 export function validateResources(settings = {}) {
   validateApipostDatabaseResources(settings.apipostDatabases);
+  if (settings.folderDisplayNames !== undefined) {
+    const names = settings.folderDisplayNames;
+    if (
+      !names ||
+      typeof names !== "object" ||
+      Array.isArray(names) ||
+      Object.keys(names).length > 5000
+    )
+      throw Error("目录名称配置无效");
+    for (const [path, name] of Object.entries(names)) {
+      validateFolderPath(path);
+      validateFolderDisplayName(name);
+    }
+  }
   const list = (key, max = 100) => {
     const value = settings[key] || [];
     if (!Array.isArray(value) || value.length > max)
@@ -21,6 +40,12 @@ export function validateResources(settings = {}) {
       seen.add(id);
     }
   };
+  for (const [kind, key] of [
+    ["grpc", "grpcDefinitions"],
+    ["socketio", "socketioDefinitions"],
+  ])
+    for (const { id } of list(key))
+      validateExtendedProtocolEditor(kind, settings.wireTabEditors?.[id]);
   const statuses = list("statuses");
   unique(statuses, "id");
   for (const status of statuses)

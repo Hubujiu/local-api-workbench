@@ -24,10 +24,10 @@ const formatted = [
 ].join("\n");
 const formattedTwoColumns = formatted.replace(/^ {4}/gm, "  ");
 const palette = {
-  key: "rgb(176, 30, 50)",
-  string: "rgb(0, 89, 179)",
-  literal: "rgb(0, 89, 179)",
-  number: "rgb(8, 122, 82)",
+  key: "rgb(159, 45, 82)",
+  string: "rgb(29, 78, 216)",
+  literal: "rgb(29, 78, 216)",
+  number: "rgb(14, 159, 118)",
 };
 const invalid = '{"message":}';
 const near = (found, expected, delta, name) =>
@@ -204,8 +204,6 @@ try {
   });
   const helperRailChevron = helperToggle.locator(".helper-rail-chevron");
   const helperPanel = editor.locator("#body-parameter-helper");
-  const railFill = () =>
-    helperToggle.evaluate((button) => getComputedStyle(button).backgroundColor);
   const measureClosedHelper = async () => {
     assert.equal(await helperToggle.getAttribute("aria-expanded"), "false");
     assert.equal(await helperPanel.count(), 0);
@@ -220,10 +218,12 @@ try {
           return { text: span.textContent, x, y, width, height };
         }),
       );
-    assert.equal(await railFill(), "rgb(243, 235, 216)");
-    assert.equal(
-      await helperToggle.evaluate((button) => getComputedStyle(button).color),
-      "rgb(111, 99, 82)",
+    assert.deepEqual(
+      await helperToggle.evaluate((button) => {
+        const style = getComputedStyle(button);
+        return [style.backgroundColor, style.color];
+      }),
+      ["rgb(244, 246, 250)", "rgb(67, 77, 97)"],
     );
     near(rail.x, 1305, 2, "helper rail left");
     near(rail.y, 315, 2, "helper rail top");
@@ -249,7 +249,6 @@ try {
   };
   async function assertLegacyHelper() {
     assert.equal(await helperRailChevron.isVisible(), false);
-    assert.notEqual(await railFill(), "rgb(243, 235, 216)");
   }
   const rawFormat = editor.getByRole("combobox", { name: "Raw格式" });
   const actions = editor.locator(".http-debug-raw-actions");
@@ -437,7 +436,8 @@ try {
 
   await page.locator("#theme").click();
   assert(await page.locator("body.dark").count());
-  await assertLegacyHelper();
+  assert(await helperRailChevron.isVisible());
+  assert.equal(await ink(editor, "key"), "rgb(244, 114, 182)");
   await page.locator("#theme").click();
   assert(await helperRailChevron.isVisible());
 
@@ -466,7 +466,7 @@ try {
   await body.fill(original);
   await format.press("Enter");
   assert.equal(await body.inputValue(), formattedTwoColumns);
-  assert.equal(await ink(editor, "key"), "rgb(155, 89, 101)");
+  assert.equal(await ink(editor, "key"), palette.key);
   const plain = 'not JSON — "local draft"';
   await body.fill(plain);
   assert.equal(await body.inputValue(), plain);
@@ -479,16 +479,16 @@ try {
   await designBody.fill(original);
   await design.locator("#format-json").press("Enter");
   assert.equal(await designBody.inputValue(), formattedTwoColumns);
-  assert.equal(await ink(design, "key"), "rgb(155, 89, 101)");
+  assert.equal(await ink(design, "key"), palette.key);
   await design.locator('[data-mode="debug"]').click();
   await bodyTab.click();
   await body.fill(original);
   await page.locator("#response-layout").click();
-  assert.equal(await ink(editor, "key"), "rgb(155, 89, 101)");
+  assert.equal(await ink(editor, "key"), palette.key);
   await assertLegacyHelper();
   await page.locator("#response-layout").click();
   await page.setViewportSize({ width: 430, height: 760 });
-  assert.equal(await ink(editor, "key"), "rgb(155, 89, 101)");
+  assert.equal(await ink(editor, "key"), palette.key);
   await assertLegacyHelper();
   const compactToolbar = await actions.boundingBox();
   const surfaceWidth = await page.evaluate(

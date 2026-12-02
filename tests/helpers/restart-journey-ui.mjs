@@ -136,6 +136,8 @@ export async function exerciseRestartJourney({
   await page.locator("#dialog-save").click();
   const rejectedImport = await invalidReply;
   assert.equal(rejectedImport.status(), 400);
+  const rejection = await rejectedImport.json();
+  assert.equal(rejection.import_rejected, true);
   await page.locator("#dialog-save:not([disabled])").waitFor();
   assert.equal(await page.locator("#dialog").evaluate((d) => d.open), true);
   assert.equal(await page.locator("#import-text").inputValue(), '{"openapi":');
@@ -151,9 +153,7 @@ export async function exerciseRestartJourney({
     "Rejected import must not execute business traffic",
   );
   mark("import");
-  // A POST failure remains conservatively gated until an explicit safe GET.
-  // Do not infer a reusable no-write receipt from HTTP 400 alone.
-  assert.match(await page.locator("#toast").textContent(), /重新加载核对/);
+  assert.equal(await page.locator("#toast").textContent(), rejection.error);
   await page.keyboard.press("Escape");
   await closedDialog();
   await page.locator('.rail [data-page="history"]').click();
@@ -170,8 +170,6 @@ export async function exerciseRestartJourney({
   assert.equal(hits.length, hitsBeforeInvalid);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#import").click();
-  // Explicitly import the corrected document only after reconciliation.
-
   await page.locator("#import-text").fill(
     JSON.stringify({
       openapi: "3.0.3",

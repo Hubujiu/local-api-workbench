@@ -184,7 +184,7 @@ try {
   const presentation = await triggerTone();
   if (presentation.supportsIcon) {
     assert.equal(presentation.padding, "12px");
-    assert.equal(presentation.borderColor, "rgb(234, 233, 226)");
+    assert.equal(presentation.borderColor, "rgb(226, 230, 239)");
   }
   await capture("design-inherit");
   const styleablePopup = await checkMenu("design-menu");

@@ -76,9 +76,20 @@ export function sharePeriodLabel(record, now = Date.now()) {
   return periods.get(record.period);
 }
 
+export function documentShareConfigured(record) {
+  return (
+    record.access === "public" ||
+    (record.access === "password" &&
+      typeof record.credential?.salt === "string" &&
+      /^[a-f0-9]{32}$/.test(record.credential.salt) &&
+      typeof record.credential?.hash === "string" &&
+      /^[a-f0-9]{64}$/.test(record.credential.hash))
+  );
+}
+
 export function localShareAvailable(record, now = Date.now()) {
   return (
-    record.access === "public" &&
+    documentShareConfigured(record) &&
     record.period !== "closed" &&
     (record.expiresAt === null || record.expiresAt > now)
   );

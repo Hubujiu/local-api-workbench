@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { literalQueryEffectiveURL } from "./literal-query-rows.js";
 
 const unsafeRaw = /[^\x21-\x7e]|[\\{}<>"`']|%(?![\da-f]{2})/i;
@@ -188,13 +189,13 @@ export function debugURLQueryContents(project, request, esc) {
   const parsed = projectedRows(project, request);
   const issue = project?.literalQueryEditorIssue;
   const diagnosis = issue
-    ? '<p class="muted" role="status">本地保留的未启用查询项暂不可读；有效 URL 和普通参数仍可编辑。</p>'
+    ? uiHTML('<p class="muted" role="status">本地保留的未启用查询项暂不可读；有效 URL 和普通参数仍可编辑。</p>')
     : "";
   if (!parsed) return diagnosis;
   if (parsed.opaque)
     return (
       diagnosis +
-      '<p class="muted">此 URL 查询无法安全拆分，请直接编辑请求地址。</p><h3>另加的参数表</h3>'
+      uiHTML('<p class="muted">此 URL 查询无法安全拆分，请直接编辑请求地址。</p><h3>另加的参数表</h3>')
     );
   const editable = canEditDebugURLQuery(project, request);
   const togglable = editable && !issue;
@@ -204,13 +205,13 @@ export function debugURLQueryContents(project, request, esc) {
   const enabled = parsed.rows.filter((row) => row.enabled).length;
   const all = enabled === parsed.rows.length;
   const aggregate = togglable
-    ? `<input type="checkbox" class="debug-literal-query-select-all" aria-label="启用全部 URL 查询项" ${all ? "checked" : ""}>`
+    ? uiHTML`<input type="checkbox" class="debug-literal-query-select-all" aria-label="启用全部 URL 查询项" ${all ? "checked" : ""}>`
     : "";
-  return `<div class="debug-literal-query-heading"><h3>URL 中的查询</h3>${editable ? `<button class="ghost debug-literal-query-equality" type="button" aria-pressed="${blank ?? "false"}" title="${blankEqualityAction(blank)}"${blank === null ? " hidden" : ""}>URL 空值等号</button>` : ""}</div>${diagnosis}<p class="muted">${editable ? notice : "此 URL 查询仅供查看。原有定义及参数表不会改写。"}</p>
+  return uiHTML`<div class="debug-literal-query-heading"><h3>URL 中的查询</h3>${editable ? uiHTML`<button class="ghost debug-literal-query-equality" type="button" aria-pressed="${blank ?? "false"}" title="${blankEqualityAction(blank)}"${blank === null ? " hidden" : ""}>URL 空值等号</button>` : ""}</div>${diagnosis}<p class="muted">${editable ? notice : "此 URL 查询仅供查看。原有定义及参数表不会改写。"}</p>
   <table class="pairs-table request-pairs-table debug-literal-query-table" aria-label="URL 中的查询"><thead><tr><th scope="col">${aggregate} 参数名</th><th scope="col">编码值</th></tr></thead><tbody>${parsed.rows
     .map(
       ({ key, value, equals, enabled }, index) =>
-        `<tr${enabled ? "" : ' class="debug-literal-query-unchecked"'}><td>${togglable ? `<label><input type="checkbox" data-debug-literal-query-enabled="${index}" aria-label="启用 URL 查询项 ${index + 1}：${esc(key)}" ${enabled ? "checked" : ""}><span>${esc(key)}</span></label>` : esc(key)}</td><td><input type="text" spellcheck="false" autocapitalize="off" autocomplete="off" data-debug-literal-query-value="${index}" aria-label="URL 查询值 ${index + 1}：${esc(key)}" aria-describedby="debug-literal-query-error" value="${esc(value)}"${editable && enabled ? "" : " readonly"}>${!equals ? '<small class="muted">无等号</small>' : ""}</td></tr>`,
+        `<tr${enabled ? "" : ' class="debug-literal-query-unchecked"'}><td>${togglable ? `<label><input type="checkbox" data-debug-literal-query-enabled="${index}" aria-label="启用 URL 查询项 ${index + 1}：${esc(key)}" ${enabled ? "checked" : ""}><span>${esc(key)}</span></label>` : esc(key)}</td><td><input type="text" spellcheck="false" autocapitalize="off" autocomplete="off" data-debug-literal-query-value="${index}" aria-label="URL 查询值 ${index + 1}：${esc(key)}" aria-describedby="debug-literal-query-error" value="${esc(value)}"${editable && enabled ? "" : " readonly"}>${!equals ? uiHTML('<small class="muted">无等号</small>') : ""}</td></tr>`,
     )
     .join(
       "",
@@ -311,7 +312,7 @@ export function bindDebugURLQuery(
       else if (!label) {
         const marker = node.ownerDocument.createElement("small");
         marker.className = "muted";
-        marker.textContent = "无等号";
+        marker.textContent = uiText("无等号");
         node.after(marker);
       }
     }

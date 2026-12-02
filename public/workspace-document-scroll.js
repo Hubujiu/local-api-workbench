@@ -41,6 +41,28 @@ export function bindWorkspaceDocumentScroll(
       { passive: true },
     );
   }
+  preview.addEventListener("keydown", (event) => {
+    if (
+      event.target !== preview ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !["PageUp", "PageDown"].includes(event.key) ||
+      !active() ||
+      !range(preview)
+    )
+      return;
+    event.preventDefault();
+    // Take the keyboard step before the next toolbar action can reset it.
+    const direction = event.key === "PageUp" ? -1 : 1;
+    const step = Math.max(1, Math.round(preview.clientHeight * 0.875));
+    preview.scrollTo({
+      top: preview.scrollTop + direction * step,
+      behavior: "instant",
+    });
+  });
   return {
     restore({ editorTop, previewTop }) {
       if (!active()) return;

@@ -993,6 +993,14 @@ export function importModernApipost(
           ),
         }
       : {}),
+    ...(nativeProtocols.protocolSettings.wireTabEditors
+      ? {
+          wireTabEditors: {
+            ...project.settings?.wireTabEditors,
+            ...nativeProtocols.protocolSettings.wireTabEditors,
+          },
+        }
+      : {}),
     ...(nativeProtocols.grpc.length
       ? {
           grpcDefinitions: mergeResources(

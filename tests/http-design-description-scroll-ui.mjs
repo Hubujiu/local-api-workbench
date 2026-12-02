@@ -200,11 +200,13 @@ try {
   );
 
   await request(1).click();
+  await tab("design").press("Enter");
   assert.equal(await description.evaluate((node) => node.open), true);
   assert.equal(await sync.isChecked(), true);
   assert.equal(await editor.inputValue(), second);
   await allTop();
   await request(0).click();
+  await tab("design").press("Enter");
   assert.equal(await sync.isChecked(), false);
   assert.equal(await editor.inputValue(), first);
   await page.waitForFunction(

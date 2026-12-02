@@ -199,8 +199,8 @@ export function translateNativeCall(name, args) {
       (args.host_path !== undefined && typeof args.host_path !== "boolean")
     )
       throw Error("路径选项必须为布尔值");
-    if (args.base_path || args.host_path)
-      throw Error("原版路径选项尚未支持；请显式使用相对路径");
+    // Apipost 2.0.1 keeps OpenAPI 3 operation paths relative under all four
+    // flag combinations. The selected environment service resolves them at send time.
     let folder = args.folder_id || "0";
     if (folder !== "0" && (!folder.startsWith("folder:") || !folder.slice(7)))
       throw Error("目录ID无效");

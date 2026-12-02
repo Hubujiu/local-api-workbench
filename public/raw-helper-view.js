@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { escapeCode as esc } from "./code-format.js";
 
 const tabs = [
@@ -19,7 +20,7 @@ export function matchesRawHelperEntry(entry, query) {
 }
 
 export function rawHelperTabs(entries, dynamicHTML, state) {
-  return `<div role="tablist" class="raw-helper-tabs" aria-label="参数助手类别">${tabs
+  return uiHTML`<div role="tablist" class="raw-helper-tabs" aria-label="参数助手类别">${tabs
     .map(([value, label]) => {
       const active = value === state.tab;
       return `<button type="button" role="tab" id="raw-helper-tab-${value}" data-raw-helper-tab="${value}" aria-controls="raw-helper-${value}" aria-selected="${active}" tabindex="${active ? 0 : -1}">${label}</button>`;
@@ -127,7 +128,7 @@ export function rawHelperVariableNames(project, environmentId, request) {
 }
 
 export function rawHelperVariableChooser(entries) {
-  return `<div class="raw-helper-variable-chooser">
+  return uiHTML`<div class="raw-helper-variable-chooser">
     <label for="raw-helper-variable-search">变量名</label>
     <input id="raw-helper-variable-search" type="search" placeholder="请输入或选择变量名" aria-describedby="raw-helper-variable-scope-note" autocomplete="off">
     <div class="raw-helper-variable-options" role="group" aria-label="可引用的变量">
@@ -200,7 +201,7 @@ export function rawHelperFixedValue(value) {
 }
 
 export function rawHelperFixedChooser() {
-  return `<div class="raw-helper-fixed-chooser raw-helper-preset">
+  return uiHTML`<div class="raw-helper-fixed-chooser raw-helper-preset">
     <label for="raw-helper-fixed-value">固定值</label>
     <input id="raw-helper-fixed-value" type="text" maxlength="65536" placeholder="输入固定文本" autocomplete="off">
     <p>以 JSON 字符串插入，不执行加工函数。</p>
@@ -281,7 +282,7 @@ export function rawHelperMockPreset(id) {
 }
 
 export function rawHelperMockChooser() {
-  return `<div class="raw-helper-mock-chooser raw-helper-preset">
+  return uiHTML`<div class="raw-helper-mock-chooser raw-helper-preset">
     <label for="raw-helper-mock-search">Mock 规则</label>
     <input id="raw-helper-mock-search" type="search" placeholder="搜索已支持的规则" autocomplete="off">
     <div class="raw-helper-mock-groups">

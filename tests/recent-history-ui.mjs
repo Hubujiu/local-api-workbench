@@ -81,9 +81,10 @@ try {
   const sent = http.getByRole("tab", { name: "历史发送记录", exact: true });
   assert.equal(await saved.getAttribute("aria-selected"), "true");
   await sent.click();
+  const sentPanel = http.getByRole("tabpanel", { name: "历史发送记录" });
   const search = http.getByRole("searchbox", { name: "按发送记录名称筛选" });
   const count = http.getByRole("status");
-  const timeline = http.locator(".recent-history-timeline");
+  const timeline = sentPanel.locator(".recent-history-timeline");
   const rowNames = () =>
     timeline
       .locator(
@@ -118,8 +119,8 @@ try {
     return {
       heading: box(".recent-history-tabs"),
       query: box("#recent-history-query"),
-      day: box(".recent-history-day > summary"),
-      row: box(".recent-history-row"),
+      day: box("#recent-sent-panel .recent-history-day > summary"),
+      row: box("#recent-sent-panel .recent-history-row"),
     };
   });
   console.log("RECENT_HTTP_HISTORY_BOUNDS", JSON.stringify(metrics));

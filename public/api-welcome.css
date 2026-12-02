@@ -170,7 +170,7 @@ body.dark .api-welcome-card #welcome-mcp {
     var(--accent) 100%
   );
   border-color: var(--accent);
-  color: var(--accent-contrast);
+  color: var(--bg);
 }
 body.dark .api-welcome-actions button {
   background: var(--surface-elevated);

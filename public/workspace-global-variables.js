@@ -1,6 +1,7 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { variableMapsFromRows } from "./variable-definitions.js";
 
-export const workspaceGlobalVariablesHTML = () => `
+export const workspaceGlobalVariablesHTML = () => uiHTML`
   <section class="environment-dialog-main environment-global-content" aria-label="项目全局变量">
     <p class="environment-dialog-notice">同一项目下的所有环境均可引用全局变量：{{ 变量名 }}。同名值按项目全局、当前 Postman 集合（若有）、环境、调试运行时的顺序覆盖。这里只保存到项目草稿；点「保存项目」才会写入本地。</p>
     <input id="environment-global-search" type="search" autocomplete="off" placeholder="搜索变量名、描述" aria-label="搜索全局变量">
@@ -60,7 +61,7 @@ export function readWorkspaceGlobalVariableRows(draft) {
   return maps;
 }
 
-const rowHTML = (index, expanded) => `
+const rowHTML = (index, expanded) => uiHTML`
   <tr data-global-row="${index}">
     <td><input data-global-field="key" aria-label="变量名" maxlength="200" autocomplete="off"></td>
     <td><div class="environment-global-value"><input data-global-field="current" aria-label="当前值 JSON" type="password" autocomplete="off" spellcheck="false" placeholder="未设置"><button type="button" data-global-reveal="current" aria-pressed="false">显示值</button></div></td>
@@ -148,7 +149,7 @@ export function mountWorkspaceGlobalVariables(container, rows, query = "") {
         if (!row.currentSet) {
           field("current").type = "password";
           revealCurrent.setAttribute("aria-pressed", "false");
-          revealCurrent.textContent = "显示值";
+          revealCurrent.textContent = uiText("显示值");
           field("current").value = "";
         } else field("current").value = row.current;
       };
@@ -161,7 +162,7 @@ export function mountWorkspaceGlobalVariables(container, rows, query = "") {
           field("initial").type = "password";
           const reveal = extra.querySelector('[data-global-reveal="initial"]');
           reveal.setAttribute("aria-pressed", "false");
-          reveal.textContent = "显示初始值";
+          reveal.textContent = uiText("显示初始值");
         }
         event.currentTarget.setAttribute(
           "aria-expanded",

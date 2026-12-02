@@ -103,6 +103,23 @@
 .share-editor-fields [hidden] {
   display: none;
 }
+.share-password-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.share-password-controls input {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.share-password-controls button {
+  min-height: 32px;
+  white-space: nowrap;
+}
+.share-password > p {
+  margin: 5px 0 0;
+}
 .document-shares-results {
   display: grid;
   align-content: start;

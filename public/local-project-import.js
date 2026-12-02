@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const modes = [
@@ -81,7 +82,7 @@ const upload = label("upload-body");
 export function localProjectImportMarkup({ filesOnly = false } = {}) {
   const sources = filesOnly ? fileModes : modes;
   const first = sources[0];
-  return `<section class="local-project-import" ${filesOnly ? "data-import-files-only" : ""}>
+  return uiHTML`<section class="local-project-import" ${filesOnly ? "data-import-files-only" : ""}>
     <fieldset class="local-import-source">
       <legend>数据来源</legend>
       <div class="local-import-cards">
@@ -92,7 +93,7 @@ export function localProjectImportMarkup({ filesOnly = false } = {}) {
     <div class="local-import-target"><span>导入位置</span><strong id="local-import-destination" role="status">${first.target}</strong></div>
     <p id="local-import-mode-help" class="muted">${first.help}</p>
     <div data-local-import-panel="file">
-      ${filesOnly ? '<p class="manual-import-file-heading">上传文件</p>' : ""}
+      ${filesOnly ? uiHTML('<p class="manual-import-file-heading">上传文件</p>') : ""}
       <label class="local-import-chooser" for="import-file">${upload}<strong id="local-import-file-label">${first.fileLabel}</strong><small id="local-import-file-name">未选择文件</small><input id="import-file" type="file" accept=".json,.yaml,.yml,.txt" aria-labelledby="local-import-file-label" aria-describedby="local-import-file-name local-import-mode-help"></label>
       <div class="local-import-review-tools" hidden><button id="local-import-preview-file" type="button">预览 Swagger / OpenAPI</button><p id="local-import-preview-status" role="status"></p></div>
       <div class="local-import-paste"${filesOnly ? " hidden" : ""}><label for="import-text" id="local-import-paste-label">或粘贴 JSON、YAML 或 cURL</label><textarea id="import-text" placeholder="粘贴 JSON、YAML 或 cURL" spellcheck="false"></textarea><small class="muted">同时选择文件和粘贴时，使用所选文件。</small></div>
@@ -134,7 +135,7 @@ export function bindLocalProjectImport(root) {
     pick("#local-import-file-label").textContent = fileLabel;
     file.accept =
       config.accept || (restore ? ".json" : ".json,.yaml,.yml,.txt");
-    paste.placeholder = restore ? "粘贴备份 JSON" : "粘贴 JSON、YAML 或 cURL";
+    paste.placeholder = uiText(restore ? "粘贴备份 JSON" : "粘贴 JSON、YAML 或 cURL");
     pick("#local-import-paste-label").textContent = "或" + paste.placeholder;
     syncReview();
   };

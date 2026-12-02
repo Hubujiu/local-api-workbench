@@ -1,4 +1,9 @@
+import {
+  protocolOrganization,
+  protocolOrganizationFields,
+} from "../public/protocol-organization.js";
 import { socketIOError, socketIODiagnostic } from "./socketio-errors.mjs";
+import { validateSocketIOEvent as eventName } from "./socketio-event-name.mjs";
 import { performance } from "node:perf_hooks";
 import { normalizeHandshake, resolveHandshake } from "./protocol-handshake.mjs";
 import { legacySocket } from "./socketio-legacy.mjs";
@@ -10,30 +15,11 @@ import { createSecureContext } from "node:tls";
 // Internal elapsed deadlines are independent of civil-clock adjustments.
 const monotonicNow = performance.now.bind(performance);
 const MAX = 1024 * 1024;
-const reserved = new Set([
-  "connect",
-  "connect_error",
-  "disconnect",
-  "disconnecting",
-  "newListener",
-  "removeListener",
-]);
 const plain = (x) =>
   x !== null &&
   typeof x === "object" &&
   !Array.isArray(x) &&
   [Object.prototype, null].includes(Object.getPrototypeOf(x));
-function eventName(value) {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    value.length > 128 ||
-    /[\x00-\x1f\x7f]/.test(value) ||
-    reserved.has(value)
-  )
-    throw socketIOError("Socket.IO事件名称无效或属于保留事件");
-  return value;
-}
 function eventFilter(value) {
   if (value === undefined || value === null) return null;
   if (!Array.isArray(value) || value.length > 100)
@@ -113,6 +99,7 @@ export function normalizeSocketIODefinition(input) {
     Object.keys(input).some(
       (k) =>
         ![
+          ...protocolOrganizationFields,
           "id",
           "name",
           "url",
@@ -137,6 +124,7 @@ export function normalizeSocketIODefinition(input) {
     throw Error("Socket.IO定义ID无效");
   const handshake = normalizeHandshake(input.handshake, "socketio");
   return {
+    ...protocolOrganization(input),
     ...(handshake === undefined ? {} : { handshake }),
     id,
     name: String(input.name || "Socket.IO").slice(0, 200),
@@ -160,6 +148,7 @@ function connection(input) {
     Object.keys(input).some(
       (k) =>
         ![
+          ...protocolOrganizationFields,
           "id",
           "name",
           "url",
@@ -180,6 +169,7 @@ function connection(input) {
   const definition = normalizeSocketIODefinition(
     Object.fromEntries(
       [
+        ...protocolOrganizationFields,
         "id",
         "name",
         "url",
@@ -330,6 +320,7 @@ export class SocketIOSessions {
     const s = this.get(projectId, id);
     return {
       ...this.snapshot(projectId, id),
+      listeningEvents: s.filter?.slice() ?? null,
       ownerSequence: s.ownerSequence ?? 0,
       ownerSends: [...(s.ownerSends?.values() ?? [])].map((r) => ({ ...r })),
     };
@@ -499,7 +490,7 @@ export class SocketIOSessions {
   watch(projectId, id, events) {
     const s = this.get(projectId, id);
     s.filter = eventFilter(events);
-    return this.snapshot(projectId, id);
+    return this.ownerSnapshot(projectId, id);
   }
   async send(projectId, id, input) {
     const s = this.get(projectId, id);
@@ -654,9 +645,7 @@ export function validateSocketIORecord(record) {
 export function validateSocketIOConnection(input) {
   connection(input);
 }
-export function validateSocketIOEvent(value) {
-  return eventName(value);
-}
+export { validateSocketIOEvent } from "./socketio-event-name.mjs";
 export function validateSocketIOArgs(value) {
   if (!Array.isArray(value) || value.length > 100)
     throw Error("Socket.IO参数必须为至多100项的数组");

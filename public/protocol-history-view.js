@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -54,10 +55,10 @@ export function protocolHistoryView(project) {
     [...new Set(values)]
       .map((value) => `<option value="${esc(value)}">${esc(value)}</option>`)
       .join("");
-  return `<section id="protocol-history" data-protocol-project="${esc(project.id)}"><h2>已保存协议记录</h2><p class="notice">仅查看本项目已保存的证据，不重新连接或发送。消息正文可能敏感，未脱敏；本地发送和确认不证明远端业务成功。未显示的记录不代表远端未执行。</p>
+  return uiHTML`<section id="protocol-history" data-protocol-project="${esc(project.id)}"><h2>已保存协议记录</h2><p class="notice">仅查看本项目已保存的证据，不重新连接或发送。消息正文可能敏感，未脱敏；本地发送和确认不证明远端业务成功。未显示的记录不代表远端未执行。</p>
   <form id="protocol-history-filter" class="row"><label>协议 <select id="protocol-history-type"><option value="">全部协议</option>${options(records.map((r) => r.type || "未知协议"))}</select></label><label>记录状态 <select id="protocol-history-status"><option value="">全部状态</option>${options(records.map((r) => String(statusText(r))))}</select></label><label>原始记录关键词 <input id="protocol-history-query" type="search" maxlength="200" placeholder="在已加载的完整记录中查找"></label><button type="submit">筛选</button><button type="button" id="protocol-history-filter-clear">清除筛选</button></form>
   <p class="subtle">筛选仅作用于当前已加载记录，不查询服务器、不修改记录。重新加载或离开页面会清除筛选。</p><p id="protocol-history-count" role="status">显示 ${records.length} / ${records.length} 条已加载记录</p>
-  ${records.map((record, index) => `<div class="card" data-protocol-row="${index}"><strong>${esc(record.type || "未知协议")}</strong> · ${esc(statusText(record))}<p>${esc(record.createdAt)} · ${esc(record.runId || record.id)}</p><button data-protocol-history="${esc(identity(record))}" data-protocol-project="${esc(project.id)}" ${identity(record) ? "" : "disabled"}>查看完整记录</button><button data-protocol-history-export="${esc(identity(record))}" data-protocol-project="${esc(project.id)}" ${identity(record) ? "" : "disabled"}>导出记录…</button></div>`).join("")}
+  ${records.map((record, index) => uiHTML`<div class="card" data-protocol-row="${index}"><strong>${esc(record.type || "未知协议")}</strong> · ${esc(statusText(record))}<p>${esc(record.createdAt)} · ${esc(record.runId || record.id)}</p><button data-protocol-history="${esc(identity(record))}" data-protocol-project="${esc(project.id)}" ${identity(record) ? "" : "disabled"}>查看完整记录</button><button data-protocol-history-export="${esc(identity(record))}" data-protocol-project="${esc(project.id)}" ${identity(record) ? "" : "disabled"}>导出记录…</button></div>`).join("")}
   <p id="protocol-history-empty" ${records.length ? "hidden" : ""}>暂无符合筛选的已保存协议记录</p></section>`;
 }
 export function protocolHistoryDetail(project, projectId, recordId) {
@@ -73,7 +74,7 @@ export function protocolHistoryDetail(project, projectId, recordId) {
   );
   if (matches.length !== 1) return null;
   const record = matches[0];
-  return `<p class="notice">已保存的原始记录，仅供查看。正文未脱敏；不会重放网络操作。</p><pre id="protocol-history-detail">${esc(JSON.stringify(record, null, 2))}</pre>`;
+  return uiHTML`<p class="notice">已保存的原始记录，仅供查看。正文未脱敏；不会重放网络操作。</p><pre id="protocol-history-detail">${esc(JSON.stringify(record, null, 2))}</pre>`;
 }
 
 export function prepareProtocolHistoryExport(project, projectId, recordId) {

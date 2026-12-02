@@ -159,6 +159,7 @@ export async function executePreparedRedirect(
           latest.body = latest.rawBodyBase64;
         }
       }
+      controls.captureTextPreviewBytes?.(latest, latest._redirectRaw);
       delete latest._redirectRaw;
       try {
         throwIfInactive(controls);

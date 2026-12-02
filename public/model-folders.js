@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -80,7 +81,7 @@ export function modelCards(project) {
     )
       .map(
         ({ model, index }) =>
-          `<div class="card"><div class="row"><strong class="grow">${esc(model.name)}</strong><button data-edit-dictionary="${index}">编辑</button><button data-use-dictionary="${index}">应用到当前接口</button></div><pre>${esc(JSON.stringify(model.schema, null, 2))}</pre></div>`,
+          uiHTML`<div class="card"><div class="row"><strong class="grow">${esc(model.name)}</strong><button data-edit-dictionary="${index}">编辑</button><button data-use-dictionary="${index}">应用到当前接口</button></div><pre>${esc(JSON.stringify(model.schema, null, 2))}</pre></div>`,
       )
       .join("");
     const children = ordered(
@@ -89,12 +90,12 @@ export function modelCards(project) {
     )
       .map(
         (folder) =>
-          `<details class="model-folder" data-model-folder="${esc(folder.id)}" open><summary><span>${esc(folder.name)}</span><span class="model-folder-actions"><button data-edit-model-folder="${esc(folder.id)}">编辑目录</button><button data-delete-model-folder="${esc(folder.id)}" class="danger" ${folders.some((f) => f.parentId === folder.id) || models.some(({ model }) => model.folderId === folder.id) ? 'disabled title="只能删除空目录"' : ""}>删除空目录</button></span></summary>${folder.description ? `<p class="muted">${esc(folder.description)}</p>` : ""}<div class="model-folder-content">${group(folder.id) || '<p class="muted">空模型目录</p>'}</div></details>`,
+          uiHTML`<details class="model-folder" data-model-folder="${esc(folder.id)}" open><summary><span>${esc(folder.name)}</span><span class="model-folder-actions"><button data-edit-model-folder="${esc(folder.id)}">编辑目录</button><button data-delete-model-folder="${esc(folder.id)}" class="danger" ${folders.some((f) => f.parentId === folder.id) || models.some(({ model }) => model.folderId === folder.id) ? 'disabled title="只能删除空目录"' : ""}>删除空目录</button></span></summary>${folder.description ? `<p class="muted">${esc(folder.description)}</p>` : ""}<div class="model-folder-content">${group(folder.id) || uiHTML('<p class="muted">空模型目录</p>')}</div></details>`,
       )
       .join("");
     return cards + children;
   }
-  return group("") || '<div class="empty"><p>暂无数据模型</p></div>';
+  return group("") || uiHTML('<div class="empty"><p>暂无数据模型</p></div>');
 }
 
 export function modelFolderPath(folders, id) {

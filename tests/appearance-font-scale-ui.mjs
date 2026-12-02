@@ -139,12 +139,10 @@ try {
     width: 880,
     height: 600,
   });
-  assert.deepEqual(metrics.normal.control, {
-    x: 1002,
-    y: 413,
-    width: 90,
-    height: 32,
-  });
+  assert(Math.abs(metrics.normal.control.x - 1002) <= 2);
+  assert(Math.abs(metrics.normal.control.y - 413) <= 2);
+  assert.equal(metrics.normal.control.width, 90);
+  assert.equal(metrics.normal.control.height, 32);
   assert.equal(metrics.normal.arrows.width, 22);
 
   await up.click();

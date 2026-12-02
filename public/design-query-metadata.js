@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const types = ["string", "number", "integer", "boolean"];
 export const isDesignQueryScalarType = (type) => types.includes(type);
 const annotations = new Set([
@@ -107,12 +108,12 @@ export function designQueryMetadataHTML(row, index, esc) {
   const info = designQueryMetadata(row);
   if (!info) return "";
   const label = esc(row.key);
-  return `${info.type ? `<button type="button" class="ghost design-query-type" data-design-query-type="${index}" data-design-query-current="${info.type}" data-query-type-color="${info.type}" aria-label="更改 ${label} 的类型：${info.type}" aria-haspopup="menu" aria-expanded="false" aria-controls="design-query-type-menu">${info.type}</button>` : ""}
+  return uiHTML`${info.type ? `<button type="button" class="ghost design-query-type" data-design-query-type="${index}" data-design-query-current="${info.type}" data-query-type-color="${info.type}" aria-label="更改 ${label} 的类型：${info.type}" aria-haspopup="menu" aria-expanded="false" aria-controls="design-query-type-menu">${info.type}</button>` : ""}
     <button type="button" class="ghost design-query-required" data-design-query-required="${index}" aria-pressed="${info.required}" title="必填" aria-label="${label} 必填"><span aria-hidden="true">*</span></button>`;
 }
 
 export function designQueryTypeMenuHTML() {
-  return `<div id="design-query-type-menu" popover role="menu" aria-label="Query 标量类型">${types
+  return uiHTML`<div id="design-query-type-menu" popover role="menu" aria-label="Query 标量类型">${types
     .map(
       (type) =>
         `<button type="button" data-design-query-option="${type}" data-query-type-color="${type}" role="menuitemradio" tabindex="-1" aria-checked="false">${type}</button>`,

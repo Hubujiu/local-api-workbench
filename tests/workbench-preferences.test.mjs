@@ -34,6 +34,8 @@ test("workbench preferences stay bounded and survive concurrent UI edits and res
     );
     assert.equal(settings.getItem("theme"), "light");
     settings.setItem("theme", "dark");
+    settings.setItem("workbench-language", "en");
+    settings.setItem("workbench-language", "invalid");
     settings.setItem("compact-ui", "true");
     settings.setItem("appearance-font-scale", "110");
     settings.setItem("api-sidebar-width", "336");
@@ -48,6 +50,7 @@ test("workbench preferences stay bounded and survive concurrent UI edits and res
     await disk.close();
     const restored = await openWorkbenchPreferences(file);
     assert.equal(restored.read().theme, "dark");
+    assert.equal(restored.read()["workbench-language"], "en");
     assert.equal(restored.read()["compact-ui"], "true");
     assert.equal(restored.read()["appearance-font-scale"], "110");
     assert.equal(restored.read()["api-sidebar-width"], "336");

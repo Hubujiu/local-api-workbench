@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 import { validateSavedVersionSummary } from "./recent-saved-versions.js";
 
@@ -67,14 +68,14 @@ function renderRow({ record, time }) {
     typeof record.request?.method === "string" ? record.request.method : "";
   const status = record.response?.status;
   const hasStatus = Number.isInteger(status) && status >= 100 && status <= 599;
-  return `<li class="recent-history-row" data-recent-history-row><div class="recent-history-item"><button type="button" class="recent-history-open" aria-haspopup="dialog" data-history="${esc(record.id)}" ${record.id ? "" : "disabled"}><span class="recent-history-icon" aria-hidden="true">${icon("▤")}</span><span class="method ${/^[A-Z]+$/.test(method) ? method : ""}">${esc(method || "—")}</span><strong data-recent-history-name>${esc(record.name || "未命名请求")}</strong></button></div><div class="recent-history-meta">${time ? `<time datetime="${esc(time.iso)}">${esc(time.label)}</time>` : '<span class="muted">未记录时间</span>'}<span class="${hasStatus && status < 400 ? "success" : "failed"}">${hasStatus ? status : "ERROR"}</span></div></li>`;
+  return `<li class="recent-history-row" data-recent-history-row><div class="recent-history-item"><button type="button" class="recent-history-open" aria-haspopup="dialog" data-history="${esc(record.id)}" ${record.id ? "" : "disabled"}><span class="recent-history-icon" aria-hidden="true">${icon("▤")}</span><span class="method ${/^[A-Z]+$/.test(method) ? method : ""}">${esc(method || "—")}</span><strong data-recent-history-name>${esc(record.name || "未命名请求")}</strong></button></div><div class="recent-history-meta">${time ? `<time datetime="${esc(time.iso)}">${esc(time.label)}</time>` : uiHTML('<span class="muted">未记录时间</span>')}<span class="${hasStatus && status < 400 ? "success" : "failed"}">${hasStatus ? status : "ERROR"}</span></div></li>`;
 }
 
 const timeline = (groups, row) =>
   groups
     .map(
       (group) =>
-        `<details class="recent-history-day" open><summary>${esc(group.label)}</summary><ol>${group.rows.map(row).join("")}</ol></details>`,
+        `<details class="recent-history-day" open><summary>${esc(uiText(group.label))}</summary><ol>${group.rows.map(row).join("")}</ol></details>`,
     )
     .join("");
 
@@ -83,13 +84,13 @@ function savedRow({ record, time }, selectable) {
 }
 
 const emptyHistory = (hidden = false) =>
-  `<div class="recent-history-empty muted"${hidden ? " hidden" : ""}><span aria-hidden="true">${icon("body-empty")}</span><p>暂无数据</p></div>`;
+  uiHTML`<div class="recent-history-empty muted"${hidden ? " hidden" : ""}><span aria-hidden="true">${icon("body-empty")}</span><p>暂无数据</p></div>`;
 
 export function recentHistoryPage(
   history = [],
   { protocol = "", now = new Date() } = {},
 ) {
-  return `<div class="page recent-workspace"><section class="recent-http-history" aria-label="最近">
+  return uiHTML`<div class="page recent-workspace"><section class="recent-http-history" aria-label="最近">
     <div class="recent-history-toolbar">
       <div class="recent-history-tabs" role="tablist" aria-label="最近活动">
         <button id="recent-saved-tab" type="button" role="tab" aria-controls="recent-saved-panel" aria-selected="true">最近保存</button>
@@ -105,7 +106,7 @@ export function recentHistoryPage(
     </div>
     <div id="recent-sent-panel" class="recent-history-panel" role="tabpanel" aria-labelledby="recent-sent-tab" hidden>
       <div class="recent-history-timeline">${timeline(groupRecentHistory(history, now), renderRow)}${emptyHistory(Boolean(history.length || protocol))}</div>
-      ${protocol ? `<details class="recent-protocol-history"><summary>已保存协议记录</summary>${protocol}</details>` : ""}
+      ${protocol ? uiHTML`<details class="recent-protocol-history"><summary>已保存协议记录</summary>${protocol}</details>` : ""}
     </div>
   </section></div>`;
 }
@@ -271,15 +272,15 @@ export function bindRecentHistoryFilter(
         priorDisclosure.delete(group);
       }
     }
-    counter.textContent = `匹配 ${count} / ${total} 条记录`;
+    counter.textContent = uiText("匹配 {count} / {total} 条记录", { count, total });
     const empty = panel.querySelector(".recent-history-empty");
     if (!selected && protocol) protocol.hidden = filtering;
     empty.hidden = count !== 0 || (!selected && protocol && !filtering);
-    empty.querySelector("p").textContent = filtering
+    empty.querySelector("p").textContent = uiText(filtering
       ? selected
         ? "暂无符合名称的已保存版本"
         : "暂无符合名称的发送记录"
-      : "暂无数据";
+      : "暂无数据");
   };
   const refresh = async () => {
     const ticket = ++generation;
@@ -290,7 +291,7 @@ export function bindRecentHistoryFilter(
     receipt = undefined;
     list.replaceChildren();
     summary.hidden = false;
-    summary.textContent = "正在读取已保存版本…";
+    summary.textContent = uiText("正在读取已保存版本…");
     counter.hidden = true;
     reload.hidden = true;
     try {
@@ -314,7 +315,7 @@ export function bindRecentHistoryFilter(
       filter();
     } catch {
       if (current()) {
-        summary.textContent = "未能读取当前项目的已保存版本。";
+        summary.textContent = uiText("未能读取当前项目的已保存版本。");
         reload.hidden = false;
       }
     }
@@ -328,7 +329,7 @@ export function bindRecentHistoryFilter(
       search.value = drafts[index];
       search.setAttribute(
         "aria-label",
-        index ? "按已保存接口名称筛选" : "按发送记录名称筛选",
+        uiText(index ? "按已保存接口名称筛选" : "按发送记录名称筛选"),
       );
       for (const [position, tab] of tabs.entries()) {
         tab.tabIndex = position === index ? 0 : -1;

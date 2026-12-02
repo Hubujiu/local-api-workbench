@@ -39,7 +39,7 @@ test("unsupported native RPC/Socket.IO options reject without mutating prior pro
     (d) => (d.apis[0].config.reconnect_num = 8),
     (d) => d.apis[0].request.query.parameter.push({ key: "token", value: "x" }),
     (d) => d.apis[0].request.event.parameter.push({ key: "fixture" }),
-    (d) => (d.apis[0].message[0].request.mode = "json"),
+    (d) => (d.apis[0].message[0].request.mode = "hexadecimal"),
     (d) => (d.apis[0].message[0].request.raw = "{{variable}}"),
     (d) => (d.apis[0].msg_data = "connect"),
     (d) => d.apis[1].protos[0].include_dirs.push("/etc"),
@@ -65,6 +65,49 @@ test("unsupported native RPC/Socket.IO options reject without mutating prior pro
     assert.throws(() => importIntoProject(p, source));
     assert.equal(JSON.stringify(p), before);
   }
+});
+
+test("native Socket.IO archive keeps ordered listener rows and sends JSON as a string", () => {
+  const source = extendedProtocolFixture();
+  const node = source.apis[0];
+  node.request.event.parameter = [
+    ["probe-a", "1", "Subscribe to updates"],
+    ["probe-b", "-1", "Ignore diagnostics"],
+  ].map(([key, value, description]) => ({
+    key,
+    value,
+    description,
+    param_id: key,
+    field_type: "string",
+    not_null: 1,
+    is_checked: 1,
+    schema: { type: "string" },
+  }));
+  const body = '{"answer": 12}';
+  node.message[0].request = { mode: "json", raw: body };
+  node.message[0].response = { mode: "text", raw: "Expected response" };
+  const p = project();
+  importIntoProject(p, source);
+  const [definition] = p.settings.socketioDefinitions;
+  assert.deepEqual(definition.events, ["probe-a"]);
+  assert.deepEqual(p.settings.wireTabEditors[definition.id], {
+    messages: [
+      {
+        name: "Message",
+        body,
+        format: "JSON",
+        response: { format: "Text", body: "Expected response" },
+      },
+    ],
+    activeMessage: 0,
+    event: "fixture",
+    expectAck: true,
+    listenerRows: [
+      { name: "probe-a", description: "Subscribe to updates", enabled: true },
+      { name: "probe-b", description: "Ignore diagnostics", enabled: false },
+    ],
+  });
+  assert.deepEqual(p.plans[0].steps[0].socketio.commands[0].args, [body]);
 });
 
 test("native unsupported client-stream messages remain inert instead of creating invented schedules", () => {

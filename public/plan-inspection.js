@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { authTypes } from "./auth-model.js";
 import { isHTTPPlanStep } from "./plan-step-types.js";
 
@@ -42,7 +43,7 @@ export function planEnvironmentInspection(project, environment) {
   return [
     [
       `环境变量(${local.length})`,
-      `<section class="plan-environment-services" aria-label="环境服务">${services.length ? list(services) : "暂无共享服务"}</section>` +
+      uiHTML`<section class="plan-environment-services" aria-label="环境服务">${services.length ? list(services) : "暂无共享服务"}</section>` +
         (local.length ? list(local) : empty("暂无变量")),
     ],
     [
@@ -120,7 +121,7 @@ export function planStepInspection(request) {
 function mountTabs(root, entries) {
   const key = root.id;
   root.innerHTML =
-    '<div role="tablist" aria-label="查看内容" class="plan-inspection-tabs">' +
+    uiHTML('<div role="tablist" aria-label="查看内容" class="plan-inspection-tabs">') +
     entries
       .map(
         ([label], index) =>

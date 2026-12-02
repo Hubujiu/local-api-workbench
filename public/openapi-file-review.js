@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const countKinds = {
   create: "created",
   update: "updated",
@@ -199,11 +200,11 @@ export function openAPIReviewMarkup({
         : canApply
           ? "本次确认将导入全部计划项，不支持逐项选择。"
           : "该计划包含本安全导入入口不支持的变更，未导入任何内容。";
-  return `<section class="openapi-file-review" tabindex="-1" aria-label="文件导入计划">
+  return uiHTML`<section class="openapi-file-review" tabindex="-1" aria-label="文件导入计划">
     <div class="openapi-file-summary" aria-label="资源数量">${advertised.map((kind) => `<span${scope && kind === "api" ? ' id="openapi-review-count" role="status"' : ""}>${kindLabels[kind]}（${scope && kind === "api" ? count(kind) + "/" : ""}${count(kind)}）</span>`).join("")}</div>
     <p class="openapi-file-destination">${esc(fileName)} · 导入到「${esc(projectName)}」</p>
-    ${scope ? `<div class="openapi-file-selection-tools"><label><input type="checkbox" id="openapi-review-all" checked>全选接口</label><button type="button" id="openapi-review-refresh">更新预览</button></div><p id="openapi-review-selection-status" role="status">${canApply ? "" : "请更新预览以核对实际导入的依赖。"}</p>` : ""}
-    ${rows.length ? `<ul class="openapi-file-items" aria-label="计划导入资源">${rows.join("")}</ul>` : ""}
+    ${scope ? uiHTML`<div class="openapi-file-selection-tools"><label><input type="checkbox" id="openapi-review-all" checked>全选接口</label><button type="button" id="openapi-review-refresh">更新预览</button></div><p id="openapi-review-selection-status" role="status">${canApply ? "" : "请更新预览以核对实际导入的依赖。"}</p>` : ""}
+    ${rows.length ? uiHTML`<ul class="openapi-file-items" aria-label="计划导入资源">${rows.join("")}</ul>` : ""}
     <p class="openapi-file-note">${notice} 此预览不保存项目或发送请求。${preview.warnings.length ? ` 有 ${preview.warnings.length} 条警告。` : ""}${preview.blockers.length ? ` 有 ${preview.blockers.length} 处阻止导入的冲突。` : ""}</p>
     <p id="openapi-file-review-error" role="alert"></p>
   </section>`;

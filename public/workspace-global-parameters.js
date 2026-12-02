@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import {
   globalParameterKinds,
   validateGlobalParameters,
@@ -72,8 +73,8 @@ export function readGlobalParameterDraft(source, draft) {
 
 export function workspaceGlobalParametersHTML(issue) {
   if (issue)
-    return `<section class="environment-dialog-main environment-parameter-content" aria-label="项目全局参数"><p class="notice">${issue}</p></section>`;
-  return `<section class="environment-dialog-main environment-parameter-content" aria-label="项目全局参数">
+    return uiHTML`<section class="environment-dialog-main environment-parameter-content" aria-label="项目全局参数"><p class="notice">${issue}</p></section>`;
+  return uiHTML`<section class="environment-dialog-main environment-parameter-content" aria-label="项目全局参数">
     <p class="environment-dialog-notice">仅用于本项目中继承公共参数的 HTTP 接口；目录、接口同名值优先，原有快照不变。请勿填入跨站点通用密钥。支持 {{变量}}；这里保存的是草稿。</p>
     <div class="environment-parameter-tabs" role="tablist" aria-label="全局参数类别">${tabs.map(([key, label]) => `<button type="button" id="environment-parameter-tab-${key}" role="tab" data-workspace-parameter-tab="${key}" aria-controls="environment-parameter-panel">${label}</button>`).join("")}</div>
     <section id="environment-parameter-panel" role="tabpanel">
@@ -85,9 +86,9 @@ export function workspaceGlobalParametersHTML(issue) {
   </section>`;
 }
 function rowHTML(index, editing) {
-  return `<tr data-workspace-parameter-row="${index}"><td><input type="checkbox" data-workspace-parameter-enabled aria-label="启用参数"></td><td><input data-workspace-parameter-key aria-label="参数名" maxlength="200" autocomplete="off"></td><td><span data-workspace-parameter-status></span><button type="button" data-workspace-parameter-edit aria-expanded="${editing}" aria-controls="environment-parameter-value-${index}">${editing ? "隐藏值" : "编辑值"}</button></td><td><button type="button" class="ghost" data-workspace-parameter-remove aria-label="删除参数">×</button></td></tr>${
+  return uiHTML`<tr data-workspace-parameter-row="${index}"><td><input type="checkbox" data-workspace-parameter-enabled aria-label="启用参数"></td><td><input data-workspace-parameter-key aria-label="参数名" maxlength="200" autocomplete="off"></td><td><span data-workspace-parameter-status></span><button type="button" data-workspace-parameter-edit aria-expanded="${editing}" aria-controls="environment-parameter-value-${index}">${editing ? "隐藏值" : "编辑值"}</button></td><td><button type="button" class="ghost" data-workspace-parameter-remove aria-label="删除参数">×</button></td></tr>${
     editing
-      ? `<tr id="environment-parameter-value-${index}"><td colspan="4"><label for="environment-parameter-value-input">参数值（JSON 字符串，使用双引号）</label><textarea id="environment-parameter-value-input" rows="3" spellcheck="false" autocomplete="off"></textarea></td></tr>`
+      ? uiHTML`<tr id="environment-parameter-value-${index}"><td colspan="4"><label for="environment-parameter-value-input">参数值（JSON 字符串，使用双引号）</label><textarea id="environment-parameter-value-input" rows="3" spellcheck="false" autocomplete="off"></textarea></td></tr>`
       : `<tr id="environment-parameter-value-${index}" hidden><td colspan="4"></td></tr>`
   }`;
 }
@@ -133,14 +134,14 @@ export function mountWorkspaceGlobalParameters(
       if (active) panel.setAttribute("aria-labelledby", button.id);
     }
     scope.textContent =
-      kind === "form"
+      uiText(kind === "form"
         ? "项目范围 · 仅表单文本（form-data / urlencoded）"
-        : "项目范围";
+        : "项目范围");
     body.innerHTML =
       rows()
         .map((row, index) => rowHTML(index, row === activeValue))
         .join("") ||
-      '<tr class="environment-empty-row"><td colspan="4">暂无项目全局参数</td></tr>';
+      uiHTML('<tr class="environment-empty-row"><td colspan="4">暂无项目全局参数</td></tr>');
     refreshToggle();
     for (const tr of body.querySelectorAll("[data-workspace-parameter-row]")) {
       const index = Number(tr.dataset.workspaceParameterRow),

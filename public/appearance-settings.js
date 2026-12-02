@@ -1,6 +1,9 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { bindSendSettings, sendSettingsMarkup } from "./send-settings.js";
 import {
   afterSendSettingsMarkup,
+  afterSendExampleKey,
+  readAfterSendExample,
   readAfterSendPresentation,
   readAfterSendResponse,
   saveAfterSendPresentation,
@@ -41,12 +44,14 @@ export function openAppearanceSettings(
     apply,
     readScale,
     applyScale,
+    applyLanguage,
     readBuild,
+    networkApi,
     storage,
   },
 ) {
   if (dialog.open) return;
-  dialog.innerHTML = `
+  dialog.innerHTML = uiHTML`
     <div class="appearance-layout">
       <aside class="appearance-sidebar">
         <h2 id="appearance-settings-heading">应用设置</h2>
@@ -59,7 +64,8 @@ export function openAppearanceSettings(
           <button type="button" class="appearance-tab" id="extension-settings-tab" role="tab" aria-controls="extension-settings-panel" aria-selected="false" tabindex="-1">${icon("▤")}扩展设置</button>
           <button type="button" class="appearance-tab" id="appearance-version-tab" role="tab" aria-controls="appearance-version-panel" aria-selected="false" tabindex="-1">${icon("info")}版本信息</button>
         </div>
-        <button id="send-timeout-reset" type="button" class="ghost" hidden>恢复默认超时</button>
+        <button id="send-timeout-reset" type="button" class="ghost" hidden>恢复默认发送设置</button>
+        <button id="network-settings-reset" type="button" class="ghost" disabled hidden>重置代理和证书</button>
         <button id="after-send-reset" type="button" class="ghost" hidden>恢复默认发送后设置</button>
         <button id="extension-settings-reset" type="button" class="ghost" hidden>恢复默认扩展设置</button>
         <button id="appearance-reset" type="button" class="ghost">恢复默认外观</button>
@@ -75,13 +81,13 @@ export function openAppearanceSettings(
             ]
               .map(
                 ([theme, label]) =>
-                  `<label class="appearance-option"><input type="radio" name="appearance-theme" value="${theme}" aria-label="${label}"><span class="appearance-preview appearance-preview--${theme}" aria-hidden="true"><span class="appearance-preview-ui"></span><span class="appearance-preview-check">${icon("check")}</span></span></label>`,
+                  `<label class="appearance-option"><input type="radio" name="appearance-theme" value="${theme}" aria-label="${uiText(label)}"><span class="appearance-preview appearance-preview--${theme}" aria-hidden="true"><span class="appearance-preview-ui"></span><span class="appearance-preview-check">${icon("check")}</span></span></label>`,
               )
               .join("")}
           </div>
         </fieldset>
         ${appearanceFontScaleHTML()}
-        <div class="appearance-font-scale-row"><label for="appearance-language">语言</label><select id="appearance-language"><option>简体中文 / CN</option><option disabled>英语 / EN（待接入）</option></select></div>
+        <div class="appearance-font-scale-row"><label for="appearance-language">语言</label><select id="appearance-language" aria-describedby="appearance-language-note"><option value="zh-CN" lang="zh-CN">简体中文 / CN</option><option value="en" lang="en">English / EN</option></select></div><p id="appearance-language-note" class="muted" lang="en" hidden>Some advanced screens and messages are available in Chinese.</p>
       </div>
       ${sendSettingsMarkup()}
       ${afterSendSettingsMarkup()}
@@ -97,12 +103,14 @@ export function openAppearanceSettings(
     key,
     input: dialog.querySelector("#after-send-" + key),
   }));
+  const examplePolicy = dialog.querySelector("#after-send-example-policy");
   const syncAfterSend = () => {
+    examplePolicy.value = readAfterSendExample(storage);
     openResponse.checked = readAfterSendResponse(storage);
     for (const { key, input } of presentation)
       input.checked = readAfterSendPresentation(storage, key);
     resetAfterSend.disabled =
-      !openResponse.checked && !presentation.some(({ input }) => input.checked);
+      examplePolicy.value === "off" && !openResponse.checked && !presentation.some(({ input }) => input.checked);
   };
   const choices = [
     ...dialog.querySelectorAll('input[name="appearance-theme"]'),
@@ -126,6 +134,7 @@ export function openAppearanceSettings(
     reset.hidden = selected !== 0;
     dialog.querySelector("#send-timeout-reset").hidden =
       tabs[selected].id !== "send-settings-tab";
+    dialog.querySelector("#network-settings-reset").hidden = !["proxy-settings-tab","certificate-settings-tab"].includes(tabs[selected].id);
     resetAfterSend.hidden = tabs[selected].id !== "after-send-settings-tab";
     dialog.querySelector("#extension-settings-reset").hidden =
       tabs[selected].id !== "extension-settings-tab";
@@ -164,7 +173,7 @@ export function openAppearanceSettings(
   });
   updateProductVersion(dialog, readBuild?.() || productBuild());
   bindSendSettings(dialog, storage, options);
-  bindWorkbenchSettings(dialog, storage, options);
+  bindWorkbenchSettings(dialog, storage, options, networkApi);
   for (const { key, input } of presentation)
     input.addEventListener(
       "change",
@@ -174,6 +183,11 @@ export function openAppearanceSettings(
       },
       options,
     );
+  examplePolicy.addEventListener("change", () => {
+    if (examplePolicy.value === "off") storage.removeItem(afterSendExampleKey);
+    else storage.setItem(afterSendExampleKey, examplePolicy.value);
+    syncAfterSend();
+  }, options);
   openResponse.addEventListener(
     "change",
     () => {
@@ -187,6 +201,7 @@ export function openAppearanceSettings(
     "click",
     () => {
       if (!dialog.open || resetAfterSend.disabled) return;
+      storage.removeItem(afterSendExampleKey);
       saveAfterSendResponse(storage, false);
       for (const { key } of presentation)
         saveAfterSendPresentation(storage, key, false);
@@ -206,13 +221,29 @@ export function openAppearanceSettings(
     options,
   });
   const close = (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     if (!dialog.open) return;
     listeners.abort();
     dialog.close();
     const target = opener.isConnected ? opener : findOpener();
     target?.focus({ preventScroll: true });
   };
+  const language = dialog.querySelector("#appearance-language");
+  const languageNote = dialog.querySelector("#appearance-language-note");
+  language.value = dialog.ownerDocument.documentElement.lang;
+  languageNote.hidden = language.value !== "en";
+  language.addEventListener("change", async () => {
+    try {
+      await applyLanguage(language.value);
+      close();
+    } catch (error) {
+      language.value = dialog.ownerDocument.documentElement.lang;
+      languageNote.hidden = false;
+      languageNote.textContent = error.message;
+      languageNote.lang = language.value;
+      language.focus();
+    }
+  }, options);
   for (const choice of choices)
     choice.addEventListener(
       "change",

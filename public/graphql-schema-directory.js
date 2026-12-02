@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 export const LOCAL_SCHEMA_LIMIT = 2 * 1024 * 1024;
 const maxTypes = 2048;
 const typeKinds = new Set([
@@ -90,7 +91,7 @@ export function createGraphQLSchemaDirectory() {
 }
 
 export function graphQLSchemaDirectoryHTML() {
-  return `<aside class="graphql-schema-directory" aria-label="GraphQL Schema 类型目录">
+  return uiHTML`<aside class="graphql-schema-directory" aria-label="GraphQL Schema 类型目录">
     <div class="graphql-schema-title"><h3>GraphQL Schema</h3><button type="button" id="graphql-schema-clear" class="ghost" hidden>清除</button></div>
     <div class="graphql-schema-content">
       <p id="graphql-schema-empty">暂无数据</p>

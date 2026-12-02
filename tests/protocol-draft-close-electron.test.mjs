@@ -40,6 +40,7 @@ function fixture({
     win,
     dialog,
     original,
+    app: { quit: () => win.close() },
     BrowserWindow: { getAllWindows: () => [win] },
   };
 }

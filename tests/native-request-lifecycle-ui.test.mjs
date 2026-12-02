@@ -321,7 +321,10 @@ test("actual application wiring awaits native controller and guards ordinary sav
   );
   const restoreTrash = app.slice(
     app.indexOf("async function restoreRecycleBinEntry("),
-    app.indexOf("function render(", app.indexOf("async function restoreRecycleBinEntry(")),
+    app.indexOf(
+      "function render(",
+      app.indexOf("async function restoreRecycleBinEntry("),
+    ),
   );
   const execute = new Function(
     "project",
@@ -336,6 +339,8 @@ test("actual application wiring awaits native controller and guards ordinary sav
     `let current="r1",activeDocumentId=null,response, editVersion=0, modalRevision=0, page="apis", busy=false, saving=false;
       const handlers={};const on=(s,e,f)=>handlers[s]=f;
       const workspaceDocument=()=>null, $=()=>({ open:true, focus(){} });
+      const visibleExtraTab=()=>null;
+      const apiWorkspaceVisible=()=>page==="apis";
       const modal=(title,_html,submit)=>{modalRevision++;handlers.title=title;handlers.confirm=submit};
       const collect=()=>{};
       const toast=()=>{};

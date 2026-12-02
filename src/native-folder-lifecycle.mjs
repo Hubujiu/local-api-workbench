@@ -4,6 +4,7 @@ import {
   validateAPIResourceTrash,
   folderSettingKeys,
 } from "./api-resource-lifecycle.mjs";
+const folderPresentationSettings = ["folderDescriptions", "folderDisplayNames"];
 const fail = (message) => {
   throw Error("原生继承图：目录回收" + message);
 };
@@ -101,8 +102,9 @@ export function readNativeFolderLifecycle(project, state) {
       batch.selectedTargetIds.length !== 1 ||
       !batch.selectedTargetIds[0].startsWith("folder:") ||
       batch.documents.length ||
-      Object.values(batch.folderSettings).some(
-        (map) => Object.keys(map).length,
+      Object.entries(batch.folderSettings).some(
+        ([key, map]) =>
+          !folderPresentationSettings.includes(key) && Object.keys(map).length,
       ) ||
       batch.requestIds.some((requestId) => !state.bound.has(requestId))
     )
@@ -138,6 +140,14 @@ export function readNativeFolderLifecycle(project, state) {
           ?.deletedAt !== batch.deletedAt
       )
         fail("接口必须与目录批次同时回收");
+    if (
+      folderPresentationSettings.some((key) =>
+        Object.keys(project.settings[key] || {}).some((path) =>
+          within(path, root.path),
+        ),
+      )
+    )
+      fail("回收路径存在活动目录名称或说明");
     refuseOtherResources(project, root.path);
     recycled.push({ entry, batch, folders, requestIds });
   }
@@ -216,6 +226,11 @@ export function editNativeFolderLifecycle(project, state, operation, context) {
         restoredIds.has(folder.sourceId),
     )
     .map((folder) => folder.path);
+  for (const key of folderPresentationSettings) {
+    const values = selected.batch.folderSettings[key];
+    if (values && Object.keys(values).length)
+      next.settings[key] = { ...next.settings[key], ...values };
+  }
   for (const request of next.requests)
     if (selected.requestIds.includes(request.id)) delete request.deletedAt;
   return next;

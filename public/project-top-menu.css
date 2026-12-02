@@ -40,3 +40,39 @@ body.dark header.top #new-project[aria-expanded="true"] {
   color: var(--accent-contrast);
   background: var(--accent);
 }
+
+.project-top-new-symbol {
+  display: none;
+}
+@media (max-width: 530px) {
+  header.top {
+    gap: 4px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  header.top .brand-name,
+  header.top .brand .subtle,
+  header.top .top-plan-caption,
+  header.top .project-top-new-caption {
+    display: none;
+  }
+  header.top .project-top-new-symbol {
+    display: grid;
+    place-items: center;
+  }
+  .project-top-new-symbol svg {
+    width: 15px;
+    height: 15px;
+  }
+  header.top .project-group {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+  header.top .project-group > button:not(#project-search-trigger) {
+    flex: none;
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+  header.top .top-actions > button {
+    padding-inline: 5px;
+  }
+}

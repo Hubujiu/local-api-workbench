@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { folderTree, moveFolderTree } from "../public/folder-tree.js";
+import {
+  allocateFolderPath,
+  folderTree,
+  moveFolderTree,
+  reservedFolderPaths,
+  setFolderDisplayName,
+} from "../public/folder-tree.js";
 test("nested folders retain exact paths, implicit parents, and prefix isolation", () => {
   const roots = folderTree([
     "Orders/Recent/Today",
@@ -22,6 +28,8 @@ test("subtree rename moves all resource kinds and settings without changing snap
     documents: [{ folder: "Orders" }],
     protocols: [{ folder: "Orders/Child" }],
     settings: {
+      grpcDefinitions: [{ folder: "Orders/Missing" }],
+      socketioDefinitions: [{ folder: "Orders" }, { folder: "Orders2" }],
       folderParameters: { "Orders/Child": { query: [] } },
       folderAuth: { Orders: { type: "none" } },
       folderScripts: { "Orders/Child": { beforeScript: "x" } },
@@ -34,6 +42,11 @@ test("subtree rename moves all resource kinds and settings without changing snap
   assert.equal(result.requests[0].folder, "Sales/Child");
   assert.equal(result.documents[0].folder, "Sales");
   assert.equal(result.protocols[0].folder, "Sales/Child");
+  assert.equal(result.settings.grpcDefinitions[0].folder, "Sales/Missing");
+  assert.deepEqual(
+    result.settings.socketioDefinitions.map(({ folder }) => folder),
+    ["Sales", "Orders2"],
+  );
   assert(result.settings.folderParameters["Sales/Child"]);
   assert.equal(result.settings.folderServices.Sales, "s");
   assert.equal(result.plans[0].steps[0].request.folder, "Orders/Child");
@@ -72,4 +85,31 @@ test("legacy opaque folder names can be renamed safely without allowing new unsa
   assert.equal(moved.requests[0].folder, "Renamed");
   assert.equal(p.requests[0].folder, "constructor");
   assert.throws(() => moveFolderTree(moved, "Renamed", "__proto__"));
+});
+
+test("folder allocation keeps same-name siblings independent through recycling", () => {
+  const project = {
+    folders: ["Parent/Orders"],
+    apiResourceTrash: {
+      batches: [{ folderPaths: ["Parent/Orders (2)"] }],
+    },
+    settings: {},
+  };
+  const path = allocateFolderPath(
+    reservedFolderPaths(project),
+    "Parent",
+    "Orders",
+  );
+  assert.equal(path, "Parent/Orders (3)");
+  project.folders.push(path, "Parent/Orders (4)");
+  setFolderDisplayName(project.settings, path, "Orders");
+  const [parent] = folderTree(project.folders, project.settings);
+  assert.deepEqual(
+    parent.children.map(({ path, name }) => [path, name]),
+    [
+      ["Parent/Orders", "Orders"],
+      ["Parent/Orders (3)", "Orders"],
+      ["Parent/Orders (4)", "Orders (4)"],
+    ],
+  );
 });

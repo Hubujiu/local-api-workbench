@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { renderStepPicker } from "./plan-step-picker.js";
 import { isHTTPPlanStep, planStepSummary } from "./plan-step-types.js";
 import { assertionState } from "./assertion-state.js";
@@ -25,7 +26,7 @@ export function renderPlans({
     ? [lastRun, ...project.runs.filter((run) => run.id !== lastRun.id)]
     : project.runs;
   const tabs =
-    '<div class="plan-tabs" aria-label="计划与记录"><button data-plan-tab="plans" aria-pressed="' +
+    uiHTML('<div class="plan-tabs" aria-label="计划与记录"><button data-plan-tab="plans" aria-pressed="') +
     (tab === "plans") +
     '" class="' +
     (tab === "plans" ? "primary" : "") +
@@ -35,11 +36,11 @@ export function renderPlans({
     (tab === "runs" ? "primary" : "") +
     '">执行记录</button></div>';
   return (
-    '<div class="page plans-page"><header class="plans-heading"><h1>AI执行计划</h1><p>手动编排接口步骤，执行后查看报告；AI 可通过已授权的 MCP 连接协助操作。</p></header>' +
+    uiHTML('<div class="page plans-page"><header class="plans-heading"><h1>AI执行计划</h1><p>手动编排接口步骤，执行后查看报告；AI 可通过已授权的 MCP 连接协助操作。</p></header>') +
     (tab === "runs"
       ? '<div class="plan-history-controls">' +
         tabs +
-        '<div class="plan-history-actions"><button type="button" class="ghost" id="refresh-plan-history" title="只读刷新已保存记录，不运行计划或保存草稿。">刷新执行记录</button><span id="plan-history-refresh-status" role="status" class="subtle"></span></div></div>'
+        uiHTML('<div class="plan-history-actions"><button type="button" class="ghost" id="refresh-plan-history" title="只读刷新已保存记录，不运行计划或保存草稿。">刷新执行记录</button><span id="plan-history-refresh-status" role="status" class="subtle"></span></div></div>')
       : tabs) +
     '<p id="mcp-plan-status" class="subtle"></p>' +
     '<div class="plan-layout' +
@@ -47,7 +48,7 @@ export function renderPlans({
     '">' +
     (tab === "runs"
       ? ""
-      : '<aside class="plan-list"><div class="row"><strong class="grow">执行计划</strong><button id="new-plan" class="primary">新建计划</button></div>' +
+      : uiHTML('<aside class="plan-list"><div class="row"><strong class="grow">执行计划</strong><button id="new-plan" class="primary">新建计划</button></div>') +
         project.plans
           .map(
             (item) =>
@@ -62,7 +63,7 @@ export function renderPlans({
           .join("") +
         (project.plans.length
           ? ""
-          : '<p class="plan-list-empty">暂无执行计划</p>') +
+          : uiHTML('<p class="plan-list-empty">暂无执行计划</p>')) +
         "</aside>") +
     '<section class="plan-main' +
     (tab === "plans" && plan ? " plan-editor" : "") +
@@ -71,7 +72,7 @@ export function renderPlans({
       ? '<div id="plan-run-records">' + renderRuns(runs, lastRun) + "</div>"
       : plan
         ? renderEditor(plan, busy, project, requests, Boolean(draft))
-        : '<div class="plan-selection-empty"><p>请选择或新建一个执行计划</p></div>') +
+        : uiHTML('<div class="plan-selection-empty"><p>请选择或新建一个执行计划</p></div>')) +
     "</section></div></div>"
   );
 }
@@ -81,10 +82,10 @@ function renderEditor(plan, busy, project, requests, creating) {
     plan.environmentId || project.currentEnvironmentId || environments[0]?.id;
   const hasEnvironment = environments.some(({ id }) => id === environmentId);
   return (
-    '<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2>' +
+    uiHTML('<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2>') +
     (creating
       ? ""
-      : '<time class="subtle">最近修改：' +
+      : uiHTML('<time class="subtle">最近修改：') +
         esc(historyDate(plan.updatedAt || plan.createdAt)) +
         "</time>") +
     "</div>" +
@@ -95,27 +96,27 @@ function renderEditor(plan, busy, project, requests, creating) {
         ">" +
         (busy ? "执行中…" : "执行计划") +
         "</button>") +
-    (!creating && busy ? '<button id="cancel">停止</button>' : "") +
-    '<button id="delete-plan" class="danger">删除计划</button></div>' +
+    (!creating && busy ? uiHTML('<button id="cancel">停止</button>') : "") +
+    uiHTML('<button id="delete-plan" class="danger">删除计划</button></div>') +
     (Object.values(plan.provenance?.fields || {}).includes("ai") ||
     Object.values(plan.provenance?.steps || {}).includes("ai")
-      ? '<div class="notice ai-value">橙色内容由 AI 创建或修改；你可以检查并直接修改。</div>'
+      ? uiHTML('<div class="notice ai-value">橙色内容由 AI 创建或修改；你可以检查并直接修改。</div>')
       : "") +
-    '<div class="plan-editor-fields"><label for="plan-name">计划名称</label><input id="plan-name" placeholder="例如：用户下单验证" class="' +
+    uiHTML('<div class="plan-editor-fields"><label for="plan-name">计划名称</label><input id="plan-name" placeholder="例如：用户下单验证" class="') +
     ai(plan, "name") +
     '" value="' +
     esc(plan.name) +
-    '"><label for="plan-description">计划说明</label><textarea id="plan-description" placeholder="说明该执行计划的验证目标" class="' +
+    uiHTML('"><label for="plan-description">计划说明</label><textarea id="plan-description" placeholder="说明该执行计划的验证目标" class="') +
     ai(plan, "description") +
     '">' +
     esc(plan.description || "") +
     "</textarea>" +
-    '<label for="plan-env">执行环境</label><div class="plan-environment-field"><select id="plan-env" class="' +
+    uiHTML('<label for="plan-env">执行环境</label><div class="plan-environment-field"><select id="plan-env" class="') +
     ai(plan, "environmentId") +
     '">' +
     (hasEnvironment
       ? ""
-      : '<option value="" selected disabled>环境不可用</option>') +
+      : uiHTML('<option value="" selected disabled>环境不可用</option>')) +
     environments
       .map(
         (env) =>
@@ -129,30 +130,30 @@ function renderEditor(plan, busy, project, requests, creating) {
       )
       .join("") +
     "</select>" +
-    '<button type="button" id="view-plan-environment" aria-label="查看执行环境" aria-haspopup="dialog" aria-controls="plan-environment-inspection"' +
+    uiHTML('<button type="button" id="view-plan-environment" aria-label="查看执行环境" aria-haspopup="dialog" aria-controls="plan-environment-inspection"') +
     (hasEnvironment ? "" : " disabled") +
     ">查看</button></div></div>" +
-    '<dialog id="plan-environment-inspection" aria-labelledby="plan-environment-inspection-title"><header><button type="button" aria-label="关闭执行环境">×</button><h2 id="plan-environment-inspection-title"></h2></header><div class="plan-environment-scroll"><p>查看当前项目的环境和全局变量。变量值不显示，不会运行计划。</p><div id="plan-environment-inspection-tabs"></div></div></dialog>' +
-    '<section class="plan-editor-workflow"><h3>执行步骤</h3>' +
-    renderStepPicker(requests) +
+    uiHTML('<dialog id="plan-environment-inspection" aria-labelledby="plan-environment-inspection-title"><header><button type="button" aria-label="关闭执行环境">×</button><h2 id="plan-environment-inspection-title"></h2></header><div class="plan-environment-scroll"><p>查看当前项目的环境和全局变量。变量值不显示，不会运行计划。</p><div id="plan-environment-inspection-tabs"></div></div></dialog>') +
+    uiHTML('<section class="plan-editor-workflow"><h3>执行步骤</h3>') +
+    renderStepPicker(requests, project.settings) +
     plan.steps
       .map((step, index) => renderPlanStep(step, index, plan))
       .join("") +
     (!plan.steps.length
-      ? '<p class="muted plan-empty-steps">请添加需要按顺序执行的接口</p>'
+      ? uiHTML('<p class="muted plan-empty-steps">请添加需要按顺序执行的接口</p>')
       : "") +
-    '<div class="plan-save"><button id="save-plan-details" class="primary">保存计划</button></div></section>' +
+    uiHTML('<div class="plan-save"><button id="save-plan-details" class="primary">保存计划</button></div></section>') +
     (creating
       ? ""
       : '<section class="plan-editor-advanced">' +
-        '<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="' +
+        uiHTML('<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="') +
         ai(plan, "statusPolicy") +
         '"><option value="assertions" ' +
         (plan.statusPolicy !== "strict200" ? "selected" : "") +
         '>默认 2xx，可用状态断言指定预期错误</option><option value="strict200" ' +
         (plan.statusPolicy === "strict200" ? "selected" : "") +
         ">原版兼容：仅 200，断言不能豁免非 200</option></select>" +
-        '<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>')
+        uiHTML('<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>'))
   );
 }
 function stepOverview(
@@ -186,14 +187,14 @@ function stepOverview(
     esc(summary.detail) +
     "</div>" +
     (step.enabled === false || inheritedDisabled
-      ? '<span class="muted">已禁用（含上层禁用）</span>'
+      ? uiHTML('<span class="muted">已禁用（含上层禁用）</span>')
       : "") +
     "</div>"
   );
 }
 function nestedSteps(step, position, inheritedDisabled = false, depth = 0) {
   if (!["repeat", "if"].includes(step.type)) return "";
-  if (depth >= 8) return '<p class="notice">结构过深，请使用 JSON 检查。</p>';
+  if (depth >= 8) return uiHTML('<p class="notice">结构过深，请使用 JSON 检查。</p>');
   return (
     '<div class="plan-step-children">' +
     (step.steps || [])
@@ -221,7 +222,7 @@ function renderPlanStep(step, index, plan) {
     '" draggable="true" data-step-drag="' +
     index +
     '">' +
-    '<span class="drag-handle" title="拖动排序">⠿</span>' +
+    uiHTML('<span class="drag-handle" title="拖动排序">⠿</span>') +
     '<input type="checkbox" data-step-enable="' +
     index +
     '" ' +
@@ -249,12 +250,12 @@ function renderPlanStep(step, index, plan) {
       ? ""
       : '<section class="plan-snapshot-inspection" id="plan-snapshot-' +
         index +
-        '" aria-label="请求快照" hidden><h4>请求 <span>步骤快照 · 不读取源接口</span></h4><div id="plan-snapshot-tabs-' +
+        uiHTML('" aria-label="请求快照" hidden><h4>请求 <span>步骤快照 · 不读取源接口</span></h4><div id="plan-snapshot-tabs-') +
         index +
         '" class="plan-snapshot-tabs"></div></section>') +
     nestedSteps(step, index + 1) +
     (advanced
-      ? '<p class="subtle">循环/条件可视化修改；协议和结构详情使用完整 JSON，未修改字段保留。</p>'
+      ? uiHTML('<p class="subtle">循环/条件可视化修改；协议和结构详情使用完整 JSON，未修改字段保留。</p>')
       : "") +
     "</section>"
   );
@@ -265,9 +266,9 @@ function historyDate(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-US");
 }
 export function renderRuns(runs, lastRun) {
-  if (!runs.length) return '<p class="plan-history-empty">暂无执行记录</p>';
+  if (!runs.length) return uiHTML('<p class="plan-history-empty">暂无执行记录</p>');
   return (
-    '<p class="plan-history-limit">为避免本地文件过大，执行记录仅保留最近 50 条</p>' +
+    uiHTML('<p class="plan-history-limit">为避免本地文件过大，执行记录仅保留最近 50 条</p>') +
     runs
       .map(
         (run) =>
@@ -283,7 +284,7 @@ export function renderRuns(runs, lastRun) {
               : run.source === "cli"
                 ? "CLI"
                 : "来源未知") +
-          '</span><span class="plan-run-title">业务流程执行 · ' +
+          uiHTML('</span><span class="plan-run-title">业务流程执行 · ') +
           esc(run.planName) +
           '</span><time class="plan-run-time subtle">' +
           esc(historyDate(run.createdAt)) +
@@ -303,7 +304,7 @@ export function renderRuns(runs, lastRun) {
                 : "结果待核对") +
           '</span></summary><div class="plan-run-body">' +
           run.results.map(renderRunStep).join("") +
-          '<div class="plan-run-evidence-footer"><p class="subtle plan-run-hash">快照 SHA256: ' +
+          uiHTML('<div class="plan-run-evidence-footer"><p class="subtle plan-run-hash">快照 SHA256: ') +
           esc(run.planHash) +
           '</p><button data-export-run="' +
           esc(run.id) +
@@ -367,7 +368,7 @@ function renderRunStep(step, index) {
     (step.response?.duration || 0) +
     "ms" +
     (compactMismatch
-      ? '<span class="plan-step-status-mismatch failed">接口返回状态码 ' +
+      ? uiHTML('<span class="plan-step-status-mismatch failed">接口返回状态码 ') +
         failure.actual +
         "，期望 " +
         failure.value +
@@ -382,7 +383,7 @@ function renderStepEvidence(step) {
   const assertions = step.assertions || [];
   return (
     (step.error ? '<p class="notice failed">' + esc(step.error) + "</p>" : "") +
-    '<section class="step-assertions"><h4>断言结果</h4>' +
+    uiHTML('<section class="step-assertions"><h4>断言结果</h4>') +
     (assertions.length
       ? assertions
           .map(
@@ -418,7 +419,7 @@ function renderStepEvidence(step) {
               "</div>",
           )
           .join("")
-      : '<p class="subtle">无断言记录</p>') +
+      : uiHTML('<p class="subtle">无断言记录</p>')) +
     "</section>" +
     evidenceBlock(
       step.requestUnresolved ? "请求配置（未发送）" : "请求",

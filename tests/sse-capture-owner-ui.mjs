@@ -220,6 +220,9 @@ try {
         expected,
       id,
     );
+    await page.locator('.rail [data-page="apis"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="protocols"]').click();
     await select("b");
   };
   await switchTo(other.id);

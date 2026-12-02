@@ -268,6 +268,7 @@ import { scriptStages } from "../public/shared-scripts.js";
 import { isModernApipost, importModernApipost } from "./apipost-modern.mjs";
 import { builtinVariable } from "./builtin-variables.mjs";
 import { apipostDocument, importApipost } from "./apipost-import.mjs";
+import { normalizeInterfaceTags } from "../public/resource-view.js";
 import { validateAuth } from "../public/auth-model.js";
 import { resolveDynamicRequest } from "./dynamic-values.mjs";
 import { extractXML } from "./xml-extraction.mjs";
@@ -486,6 +487,7 @@ export function normalizeRequest(r = {}) {
   )
     throw Error("仅支持 HTTP/HTTPS URL");
   const redirect = normalizeRedirect(r.redirect);
+  const tags = normalizeInterfaceTags(r.tags);
   return {
     ...(nativeInheritance === undefined ? {} : { nativeInheritance }),
     ...(redirect === undefined ? {} : { redirect }),
@@ -514,6 +516,7 @@ export function normalizeRequest(r = {}) {
       ? r.importNotes.slice(0, 20).map((note) => String(note).slice(0, 2000))
       : [],
     statusId: String(r.statusId || ""),
+    ...(tags === undefined ? {} : { tags }),
     attributes: r.attributes || {},
     method,
     url,
@@ -816,6 +819,7 @@ export async function runPlan(
     signal,
     onStep,
     prepareRequest,
+    interpolateRequestValue = interpolate,
     variableScopes,
     collectionScopes,
     onScopeChanges,
@@ -1638,7 +1642,7 @@ export async function runPlan(
             ...localVariables,
           },
           snapshot.functions || [],
-          interpolate,
+          interpolateRequestValue,
           finalizedBody,
           beforeControls
             ? { ...beforeControls, workerSignal: beforeSignal }

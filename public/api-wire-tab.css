@@ -69,8 +69,112 @@
   align-content: start;
   gap: 0.4rem;
 }
+.protocol-message-rows {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+.protocol-message-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.2rem;
+}
+.protocol-message-row [data-protocol-message],
+.protocol-message-row input {
+  flex: 1;
+  min-width: 0;
+}
+.protocol-message-row [data-protocol-message] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+.protocol-message-remove {
+  flex: none;
+  padding: 0.3rem;
+  opacity: 0;
+}
+.protocol-message-row:hover .protocol-message-remove,
+.protocol-message-row:focus-within .protocol-message-remove {
+  opacity: 1;
+}
 .wire-message .wire-fields {
   margin-top: 0.45rem;
+}
+.wire-response-example {
+  margin-block-start: 0.85rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.wire-response-example label {
+  margin-block-start: 0.65rem;
+}
+.wire-listener-editor {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.wire-listener-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.75rem;
+}
+.wire-listener-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.wire-listener-controls span {
+  color: var(--muted);
+}
+.wire-listeners-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.wire-listeners-table th,
+.wire-listeners-table td {
+  padding: 0.35rem 0.55rem;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+.wire-listeners-table th {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.wire-listeners-table th:first-child,
+.wire-listeners-table th:last-child {
+  width: 2.8rem;
+}
+.wire-listeners-table th:nth-child(3) {
+  width: 4.6rem;
+}
+.wire-listeners-table :is(input:not([type="checkbox"]), textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.wire-listeners-table textarea {
+  display: block;
+  min-height: 2rem;
+  resize: vertical;
+}
+.wire-listeners-table .setting-toggle {
+  width: 40px;
+  vertical-align: middle;
+}
+.wire-listeners-table button {
+  padding: 0.35rem;
+}
+.wire-listeners-table [data-listener-move] {
+  cursor: grab;
 }
 .wire-response {
   min-width: 0;

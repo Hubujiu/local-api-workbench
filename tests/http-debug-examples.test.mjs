@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { importDocument } from "../src/core.mjs";
 import {
+  captureAfterSendExample,
   createDebugExampleDrafts,
   debugExampleChoices,
   editableDebugExample,
@@ -175,7 +176,7 @@ test("direct typing materializes independent defaults only on meaningful text an
     r.examples.map(({ status, body }) => [status, body]),
     [
       [200, "  {}"],
-      [400, "未通过"],
+      [404, "未通过"],
     ],
   );
   assert.deepEqual(ok.headers, { "content-type": "text/plain" });
@@ -222,4 +223,71 @@ test("clean lineage is exact to the current version, row and project owner", () 
   assert.equal(drafts.returnToPreset(request, a, ""), "success");
   assert.equal(drafts.soleImplicitEdit(owner, a, 6, true), false);
   assert.deepEqual(request.examples, [b]);
+});
+
+test("automatic capture uses the chosen example without overwriting the other slot or managed responses", () => {
+  const request = {
+    examples: [
+      {
+        name: "成功",
+        status: 201,
+        headers: { "X-Demo": "keep" },
+        body: "original",
+      },
+    ],
+  };
+  const body = ' {"message":"captured"} ';
+  const result = {
+    status: 200,
+    headers: {
+      "content-type": "application/json",
+      "set-cookie": "local=example",
+    },
+    body,
+  };
+  assert.equal(captureAfterSendExample(request, "failure", result), true);
+  assert.deepEqual(request.examples, [
+    {
+      name: "成功",
+      status: 201,
+      headers: { "X-Demo": "keep" },
+      body: "original",
+    },
+    {
+      name: "失败",
+      status: 404,
+      headers: { "content-type": "application/json" },
+      body,
+    },
+  ]);
+  assert.equal(captureAfterSendExample(request, "failure", result), false);
+  assert.equal(
+    captureAfterSendExample(request, "success", { ...result, status: 422 }),
+    true,
+  );
+  assert.deepEqual(request.examples[0], {
+    name: "成功",
+    status: 201,
+    headers: { "X-Demo": "keep" },
+    body,
+  });
+  assert.equal(
+    captureAfterSendExample(request, "success", { error: "canceled" }),
+    false,
+  );
+  assert.equal(
+    captureAfterSendExample(request, "success", {
+      ...result,
+      rawBodyBase64: "YWJj",
+    }),
+    false,
+  );
+  assert.equal(
+    captureAfterSendExample(
+      { ...request, nativeInheritance: {} },
+      "failure",
+      result,
+    ),
+    false,
+  );
 });

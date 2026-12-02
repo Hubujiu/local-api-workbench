@@ -249,7 +249,7 @@ try {
     );
     await compositionSession.send("Input.insertText", { text: "失败样例" });
     assert.equal(await body.inputValue(), "失败样例");
-    assert.match(await format.textContent(), /纯文本 · 400/);
+    assert.match(await format.textContent(), /纯文本 · 404/);
     assert.equal(await active(body), true);
   } finally {
     await compositionSession.detach();
@@ -413,7 +413,7 @@ try {
     },
     {
       name: "失败",
-      status: 400,
+      status: 404,
       body: "失败样例",
       headers: { "content-type": "text/plain" },
     },

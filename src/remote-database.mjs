@@ -23,6 +23,10 @@ import { queryMongo } from "./mongodb.mjs";
 import { queryRedis } from "./redis.mjs";
 /** Read-only DB connections; credentials are request-scoped and never persisted here. */
 export async function queryRemoteDatabase(input, dependencies = {}) {
+  if (input.type === "goldendb") {
+    if (input.allowWrite) throw Error("GoldenDB 仅支持只读查询");
+    input = { ...input, type: "mysql" };
+  }
   const signal = dependencies.signal;
   checkDatabaseSignal(signal);
   if (
@@ -196,4 +200,24 @@ export function remoteConnectionConfig(input) {
         }
       : {}),
   };
+}
+
+export async function testRemoteDatabase(input, signal) {
+  const fixed = { ...input, allowWrite: false, parameters: [] };
+  if (input.type === "mongodb") {
+    if (input.ssh !== undefined) throw Error("MongoDB 暂不支持 SSH");
+    await queryMongo(fixed, { signal, ping: true });
+  } else if (input.type === "redis") {
+    await queryRemoteDatabase({ ...fixed, command: ["PING"] }, { signal });
+  } else if (
+    ["postgres", "mysql", "goldendb", "clickhouse"].includes(input.type)
+  ) {
+    await queryRemoteDatabase(
+      { ...fixed, sql: "SELECT 1 AS connected" },
+      { signal },
+    );
+  } else {
+    throw Error("此类型未接入独立连接测试");
+  }
+  return { connected: true };
 }

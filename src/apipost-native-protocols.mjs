@@ -10,6 +10,7 @@ const types = new Set([
   "socketio",
   "grpc",
 ]);
+export const isApipostNativeProtocol = (type) => types.has(type);
 const object = (x) => x && typeof x === "object" && !Array.isArray(x);
 const empty = (x) =>
   x == null ||
@@ -170,9 +171,11 @@ function textTemplateMode(raw, label) {
   }
   return { templateMode: "variables" };
 }
-export function prepareNativeProtocols(source, resource) {
+export function prepareNativeProtocols(source, resource, { clipboard } = {}) {
   const nodes = source.apis,
     native = nodes.filter((n) => types.has(n?.target_type));
+  const wireTabEditors = {},
+    tcpWorkspaces = {};
   if (!native.length)
     return {
       nodes,
@@ -181,6 +184,7 @@ export function prepareNativeProtocols(source, resource) {
       socketio: [],
       grpc: [],
       plans: [],
+      protocolSettings: {},
     };
   if (native.length > 1000) fail("资源数量");
   const ids = new Map();
@@ -204,8 +208,15 @@ export function prepareNativeProtocols(source, resource) {
       const parent = ids.get(id);
       if (!parent || !["folder", "socket"].includes(parent.target_type))
         fail("父目录");
+      if (
+        clipboard &&
+        parent.target_type === "socket" &&
+        (node.target_type !== "socket_method" || id !== node.parent_id)
+      )
+        fail("剪贴板 TCP 父子关系");
       if (parent.target_type === "folder") noInherited(parent.request);
-      names.unshift(text(parent.name, "目录名称", 200));
+      if (!clipboard || parent.target_type === "folder")
+        names.unshift(text(parent.name, "目录名称", 200));
       id = parent.parent_id;
     }
     return names.join("/");
@@ -240,6 +251,7 @@ export function prepareNativeProtocols(source, resource) {
         "ack",
         "msg_data",
         "protos",
+        ...(node.target_type === "socketio" ? ["active_id"] : []),
       ],
       "资源字段",
     );
@@ -250,6 +262,11 @@ export function prepareNativeProtocols(source, resource) {
     const name = text(node.name, "名称", 200),
       path = folder(node),
       request = node.request ?? {};
+    const organization = clipboard ? { ...clipboard(node), folder: path } : {};
+    if (clipboard) {
+      no(node.response, "剪贴板协议响应示例");
+      if (node.target_type !== "socket") no(node.description, "剪贴板协议描述");
+    }
     if (!["websocket2", "socketio"].includes(node.target_type)) {
       no(node.config, "非WebSocket配置");
       no(node.message, "非WebSocket消息");
@@ -264,15 +281,17 @@ export function prepareNativeProtocols(source, resource) {
     // Inactive provider editors can contain credentials; never retain them.
     if (sourceCopy.request?.auth)
       sourceCopy.request.auth = { type: sourceCopy.request.auth.type };
-    const add = (suffix, definition) =>
-      protocols.push(
-        normalizeProtocol({
-          id: resource("protocol", suffix),
-          name,
-          folder: path,
-          ...definition,
-        }),
-      );
+    const add = (suffix, definition) => {
+      const saved = normalizeProtocol({
+        id: resource("protocol", suffix),
+        name,
+        folder: path,
+        ...organization,
+        ...definition,
+      });
+      protocols.push(saved);
+      return saved;
+    };
     if (["socketio", "grpc"].includes(node.target_type)) {
       const handshake =
         node.target_type === "socketio"
@@ -288,9 +307,22 @@ export function prepareNativeProtocols(source, resource) {
         noInherited,
         noHTTPExtras,
         rawBody,
+        ...(clipboard ? { clipboard: true } : {}),
       });
-      socketio.push(...extended.socketio);
-      grpc.push(...extended.grpc);
+      if (clipboard) {
+        no(handshake?.requiredHeaders, "剪贴板握手绑定");
+        const definitions = [...extended.socketio, ...extended.grpc];
+        if (definitions.length !== 1) fail("剪贴板协议须包含一个已配置的端点");
+        const definition = { ...definitions[0], ...organization, name };
+        no(definition.requiredMetadata, "剪贴板 gRPC Metadata 绑定");
+        if (extended.editor) wireTabEditors[definition.id] = extended.editor;
+        (node.target_type === "socketio" ? socketio : grpc).push(definition);
+      } else {
+        if (extended.editor)
+          wireTabEditors[extended.socketio[0].id] = extended.editor;
+        socketio.push(...extended.socketio);
+        grpc.push(...extended.grpc);
+      }
       plans.push(...extended.plans);
       sourceNotes.push(...(extended.notes || []));
     } else if (node.target_type === "socket") {
@@ -323,6 +355,18 @@ export function prepareNativeProtocols(source, resource) {
         u.hash
       )
         fail("TCP地址");
+      if (clipboard) {
+        const { id } = add(node.target_id, {
+          type: "tcp",
+          url: u.hostname.replace(/^\[|\]$/g, ""),
+          port: Number(u.port),
+          completion: "first-data",
+          duration: request.timeout * 1000,
+        });
+        tcpWorkspaces[id] = {
+          description: text(node.description ?? "", "TCP描述"),
+        };
+      }
     } else if (node.target_type === "socket_method") {
       keys(request, ["body", "configs", "post_tasks"], "TCP方法");
       noTasks(request, "TCP");
@@ -336,7 +380,7 @@ export function prepareNativeProtocols(source, resource) {
       no(request.configs.func.response, "TCP响应加工");
       const u = new URL("tcp://" + parent.url),
         message = rawBody(request.body, "TCP正文", true);
-      add(node.target_id, {
+      const { id } = add(node.target_id, {
         type: "tcp",
         url: u.hostname.replace(/^\[|\]$/g, ""),
         port: Number(u.port),
@@ -345,6 +389,10 @@ export function prepareNativeProtocols(source, resource) {
         completion: "first-data",
         duration: parent.request.timeout * 1000,
       });
+      if (clipboard)
+        tcpWorkspaces[id] = {
+          parentId: resource("protocol", parent.target_id),
+        };
     } else if (node.target_type === "websocket2") {
       keys(request, ["header", "query", "cookie"], "WebSocket请求");
       noTasks(request, "WebSocket");
@@ -353,6 +401,7 @@ export function prepareNativeProtocols(source, resource) {
         sourceCopy,
         "websocket",
       );
+      if (clipboard) no(handshake?.requiredHeaders, "剪贴板握手绑定");
       keys(
         node.config ?? {},
         [
@@ -375,11 +424,17 @@ export function prepareNativeProtocols(source, resource) {
         fail("WebSocket非默认配置");
       if (
         !Array.isArray(node.message) ||
-        !node.message.length ||
+        (!clipboard && !node.message.length) ||
         node.message.length > 100
       )
         fail("WebSocket消息");
       const seen = new Set();
+      const messages = [];
+      const connection = {
+        type: "websocket",
+        ...(handshake ? { handshake } : {}),
+        url: urlQuery(node),
+      };
       for (const message of node.message) {
         keys(
           message,
@@ -406,18 +461,38 @@ export function prepareNativeProtocols(source, resource) {
           payload = rawBody(message.request, "WebSocket正文", true);
           if (message.request.mode !== "text") fail("WebSocket消息模式");
         }
-        add(node.target_id + ":" + message.param_id, {
-          type: "websocket",
-          ...(handshake ? { handshake } : {}),
-          url: urlQuery(node),
+        const messageName = text(message.name, "消息名称", 200);
+        const definition = {
+          ...connection,
           message: payload ?? "",
           ...(!binary && (payload ?? "") === ""
             ? { sendEmptyMessage: true }
             : {}),
           ...(!binary ? textTemplateMode(payload, "WebSocket正文") : {}),
-          name: name + " / " + text(message.name, "消息名称", 200),
-        });
+        };
+        if (clipboard) {
+          no(message.response?.raw, "剪贴板 WebSocket 响应示例");
+          const { id } = messages.length
+            ? normalizeProtocol(definition)
+            : add(node.target_id, definition);
+          messages.push({
+            name: messageName,
+            format: binary
+              ? payload.encoding === "hex"
+                ? "Hex"
+                : "Base64"
+              : "Text",
+            body: binary ? payload.data : (payload ?? ""),
+          });
+          if (messages.length === 1) wireTabEditors[id] = { messages };
+        } else {
+          add(node.target_id + ":" + message.param_id, {
+            ...definition,
+            name: name + " / " + messageName,
+          });
+        }
       }
+      if (clipboard && !messages.length) add(node.target_id, connection);
     } else {
       keys(
         request,
@@ -438,6 +513,7 @@ export function prepareNativeProtocols(source, resource) {
         keys(request.restful, ["parameter"], "SSE路径配置");
       no(request.restful?.parameter, "SSE路径参数");
       const handshake = nativeProtocolHandshake(request, sourceCopy, "sse");
+      if (clipboard) no(handshake?.requiredHeaders, "剪贴板握手绑定");
       if (!["", "http/1.1", undefined].includes(node.protocol))
         fail("SSE协议版本");
       if (node.method !== undefined && !["GET", "POST"].includes(node.method))
@@ -484,10 +560,14 @@ export function prepareNativeProtocols(source, resource) {
     socketio,
     grpc,
     plans,
+    protocolSettings: {
+      ...(Object.keys(wireTabEditors).length ? { wireTabEditors } : {}),
+      ...(Object.keys(tcpWorkspaces).length ? { tcpWorkspaces } : {}),
+    },
     nodes: nodes.flatMap((n) =>
       !types.has(n.target_type)
         ? [n]
-        : n.target_type === "socket"
+        : n.target_type === "socket" && !clipboard
           ? [
               {
                 target_id: n.target_id,

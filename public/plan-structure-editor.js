@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { snapshotInterfaceForPlan } from "./plan-snapshots.js";
 const control = (node) => ["repeat", "if"].includes(node?.type);
 const forbidden = new Set(["__proto__", "constructor", "prototype"]);
@@ -130,7 +131,7 @@ const esc = (value) =>
       ],
   );
 export function planStructureEditor() {
-  return '<div data-plan-structure><p class="notice">结构编辑只修改草稿，不执行请求。新组必须选择一个已有接口作为首个快照；快照不复制接口脚本。仅支持同层移动，最后一个子步骤不能单独删除。预检不替代最终保存。</p><p data-structure-error role="alert" hidden></p><fieldset data-structure-fields></fieldset><details><summary>完整草稿 JSON（可复制）</summary><textarea data-structure-json readonly rows="12"></textarea></details></div>';
+  return uiHTML('<div data-plan-structure><p class="notice">结构编辑只修改草稿，不执行请求。新组必须选择一个已有接口作为首个快照；快照不复制接口脚本。仅支持同层移动，最后一个子步骤不能单独删除。预检不替代最终保存。</p><p data-structure-error role="alert" hidden></p><fieldset data-structure-fields></fieldset><details><summary>完整草稿 JSON（可复制）</summary><textarea data-structure-json readonly rows="12"></textarea></details></div>');
 }
 export function bindPlanStructureEditor(
   container,
@@ -156,10 +157,10 @@ export function bindPlanStructureEditor(
       nodes
         .map((node, index) => {
           const here = [...path, index];
-          return `<fieldset><legend>${esc(here.map((i) => i + 1).join("."))} · ${esc(node.name || node.request?.name || node.type || "HTTP")}</legend><div class="row"><button type="button" data-structure-action="up" data-parent="${pathKey(path)}" data-index="${index}" ${index === 0 ? "disabled" : ""}>上移</button><button type="button" data-structure-action="down" data-parent="${pathKey(path)}" data-index="${index}" ${index === nodes.length - 1 ? "disabled" : ""}>下移</button><button type="button" data-structure-action="remove" data-parent="${pathKey(path)}" data-index="${index}" ${path.length && nodes.length === 1 ? "disabled" : ""}>移除${control(node) ? "整组" : "步骤"}</button></div>${control(node) ? list(node.steps, here) : `<p>${esc(node.request?.url || "保留原协议定义与引用")}</p>`}</fieldset>`;
+          return uiHTML`<fieldset><legend>${esc(here.map((i) => i + 1).join("."))} · ${esc(node.name || node.request?.name || node.type || "HTTP")}</legend><div class="row"><button type="button" data-structure-action="up" data-parent="${pathKey(path)}" data-index="${index}" ${index === 0 ? "disabled" : ""}>上移</button><button type="button" data-structure-action="down" data-parent="${pathKey(path)}" data-index="${index}" ${index === nodes.length - 1 ? "disabled" : ""}>下移</button><button type="button" data-structure-action="remove" data-parent="${pathKey(path)}" data-index="${index}" ${path.length && nodes.length === 1 ? "disabled" : ""}>移除${control(node) ? "整组" : "步骤"}</button></div>${control(node) ? list(node.steps, here) : `<p>${esc(node.request?.url || "保留原协议定义与引用")}</p>`}</fieldset>`;
         })
         .join("") +
-      `<div class="row"><label>新步骤<select data-new-kind="${pathKey(path)}"><option value="http">HTTP快照</option><option value="repeat">循环组（1次）</option><option value="if">条件组（true等于true）</option></select></label><label>首个接口快照<select data-new-request="${pathKey(path)}">${sourceOptions}</select></label><button type="button" data-structure-action="add" data-parent="${pathKey(path)}" ${sourceOptions ? "" : "disabled"}>添加到此层</button></div></div>`;
+      uiHTML`<div class="row"><label>新步骤<select data-new-kind="${pathKey(path)}"><option value="http">HTTP快照</option><option value="repeat">循环组（1次）</option><option value="if">条件组（true等于true）</option></select></label><label>首个接口快照<select data-new-request="${pathKey(path)}">${sourceOptions}</select></label><button type="button" data-structure-action="add" data-parent="${pathKey(path)}" ${sourceOptions ? "" : "disabled"}>添加到此层</button></div></div>`;
     fields.innerHTML = list(draft.steps);
     json.value = JSON.stringify(draft, null, 2);
   }

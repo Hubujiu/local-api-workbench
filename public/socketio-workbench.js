@@ -1,4 +1,13 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { formatProtocolEventTime } from "./api-wire-tab.js";
+import { prettyResponseJSON } from "./http-success-response.js";
+import { protocolMessageListHTML } from "./protocol-message-list.js";
+import {
+  bindSocketIOListenerEditor,
+  sameSocketIOListeners,
+  socketIOListenerHTML,
+  socketIOListenerNames,
+} from "./socketio-listeners.js";
 const esc = (x) =>
   String(x ?? "").replace(
     /[&<>"']/g,
@@ -29,13 +38,14 @@ const fields = [
   "transport",
   "handshake",
 ];
-function definitionOf(state) {
+function definitionFields(definition) {
   return Object.fromEntries(
     fields
-      .filter((k) => state.definition[k] !== undefined)
-      .map((k) => [k, copy(state.definition[k])]),
+      .filter((k) => definition[k] !== undefined)
+      .map((k) => [k, copy(definition[k])]),
   );
 }
+const definitionOf = (state) => definitionFields(state.definition);
 export function createSocketIOState() {
   const state = {
     revision: 0,
@@ -49,6 +59,7 @@ export function createSocketIOState() {
     },
     saved: null,
     eventsText: "null",
+    listenerRows: [],
     auth: "{}",
     query: "{}",
     headers: "{}",
@@ -76,6 +87,7 @@ export function createSocketIOState() {
     stopProblems: [],
     stopReceipts: {},
     notice: "",
+    refreshError: "",
   };
   Object.defineProperties(state, {
     draftDirty: {
@@ -174,6 +186,25 @@ export function createSocketIOController(options) {
     onChange = () => {},
   } = options;
   const check = () => assertCurrent();
+  const connectionKey = (definition) => {
+    const fields = definitionFields(definition);
+    if (options.liveListeners) delete fields.events;
+    return canonical(fields);
+  };
+  const savedSessionMatches = (session) =>
+    state.saved &&
+    (options.liveListeners
+      ? connectionKey(state.definition) === connectionKey(state.saved)
+      : !state.draftDirty) &&
+    connectionKey(session.definition) === connectionKey(state.saved);
+  const draftSessionMatches = (session) =>
+    options.draftId &&
+    state.connectedDraft?.sessionId === session.id &&
+    state.connectedDraft.definition === connectionKey({
+      ...definitionOf(state),
+      id: options.draftId,
+      ...(options.liveListeners ? {} : { events: JSON.parse(state.eventsText) }),
+    });
   function persist() {
     if (options.persistEvidence?.(state) !== true)
       throw Error("无法保存本机会话恢复标记，已阻止新的连接或发送");
@@ -240,14 +271,48 @@ export function createSocketIOController(options) {
     } else throw Error("不支持的编辑字段");
     state.revision++;
   }
+  function editListeners(rows, all) {
+    if (!options.liveListeners) throw Error("请在接口标签页编辑监听事件");
+    edit("events", all ? "null" : JSON.stringify(socketIOListenerNames(rows)));
+    state.listenerRows = rows;
+    options.onListenerEdit?.();
+  }
+  async function applyListeners() {
+    check();
+    const session = state.session;
+    if (!options.liveListeners || session?.state !== "open") return refresh();
+    if (state.uncertainStart || !(draftSessionMatches(session) || savedSessionMatches(session))) {
+      state.notice = "当前连接与编辑设置不匹配，未应用监听";
+      return refresh();
+    }
+    const events = JSON.parse(state.eventsText);
+    if (sameSocketIOListeners(session.listeningEvents, events)) return refresh();
+    return operation("watch", async (current) => {
+      const value = await post(
+        "socketio-sessions/" + encodeURIComponent(session.id) + "/watch",
+        { events },
+      );
+      current();
+      const applied = snapshot(value, session.id);
+      if (
+        applied.state !== "open" ||
+        connectionKey(applied.definition) !== connectionKey(session.definition) ||
+        !sameSocketIOListeners(applied.listeningEvents, events)
+      )
+        throw Error("监听回执未确认，请刷新会话");
+      state.session = applied;
+      state.notice = "监听已应用到当前连接";
+    }, session.id);
+  }
   async function operation(kind, work, id) {
     check();
     if (state.pending || state.stopPending) throw Error("已有操作进行中");
     setBusy(true, kind);
     const token = {},
-      version = state.revision;
+      version = state.revision,
+      background = kind === "background-refresh";
     state.pending = { kind, token, sessionId: id };
-    state.notice = "";
+    if (!background) state.notice = state.refreshError = "";
     refresh();
     const current = () => {
       check();
@@ -269,7 +334,7 @@ export function createSocketIOController(options) {
       note();
       try {
         current();
-        state.notice =
+        state[background ? "refreshError" : "notice"] =
           (["connect", "send", "ack"].includes(kind)
             ? "结果未知，不会自动重发。"
             : "") + (error.message || "操作失败");
@@ -363,7 +428,7 @@ export function createSocketIOController(options) {
         ? null
         : {
             sessionId: state.session.id,
-            definition: canonical(definition),
+            definition: connectionKey(definition),
           };
       state.uncertainStart = false;
       try {
@@ -374,7 +439,9 @@ export function createSocketIOController(options) {
       }
       state.result = null;
       state.notice =
-        "已收到连接创建回执，不代表已连接；请手动刷新。不会自动重连。";
+        options.draftId && state.session.state === "open"
+          ? "连接成功"
+          : "已收到连接创建回执，不代表已连接；请手动刷新。不会自动重连。";
     });
   }
   async function list() {
@@ -399,7 +466,7 @@ export function createSocketIOController(options) {
       "已选择现有会话，仅用于读取/停止；不会重连。发送仍须检查会话定义及未知结果。";
     refresh();
   }
-  async function poll() {
+  async function poll({ background = false } = {}) {
     if (state.uncertainStart && state.creationIntent) {
       const intent = state.creationIntent;
       return operation("refresh", async (current) => {
@@ -439,11 +506,13 @@ export function createSocketIOController(options) {
     const id = state.session?.id;
     if (!id) throw Error("请先选择会话");
     return operation(
-      "refresh",
+      background ? "background-refresh" : "refresh",
       async (current) => {
         const value = await get("socketio-sessions/" + encodeURIComponent(id));
         current();
+        const previous = state.session?.state;
         state.session = snapshot(value, id);
+        state.refreshError = "";
         const sent = state.pendingSendRecovery;
         if (
           sent?.sessionId === id &&
@@ -467,7 +536,12 @@ export function createSocketIOController(options) {
             state.pendingSendRecovery = sent;
             throw error;
           }
-          state.notice = "已核对原发送的本地回执。远端业务结果请单独确认。";
+          const acknowledged =
+            state.result?.remoteOutcome === "acknowledged" &&
+            state.result.ownerOperation?.id === sent.id &&
+            state.result.ownerOperation.sequence === sent.sequence;
+          if (!background || !acknowledged)
+            state.notice = "已核对原发送的本地回执。远端业务结果请单独确认。";
           return;
         }
         const pending = state.pendingAckRecovery;
@@ -503,9 +577,16 @@ export function createSocketIOController(options) {
             throw error;
           }
         }
-        state.notice = confirmed
-          ? "已只读核对原入站确认的本机提交回执，未重发；不代表远端收到或业务成功。"
-          : "已只读刷新；未知发送标记保持，不会补存执行记录。";
+        if (confirmed)
+          state.notice = "已只读核对原入站确认的本机提交回执，未重发；不代表远端收到或业务成功。";
+        else if (!background)
+          state.notice = "已只读刷新；未知发送标记保持，不会补存执行记录。";
+        else if (state.session.state !== previous)
+          state.notice = {
+            open: "连接成功",
+            closed: "已断开连接",
+            error: "连接失败",
+          }[state.session.state] || state.notice;
       },
       id,
     );
@@ -518,20 +599,7 @@ export function createSocketIOController(options) {
     if (!s || s.state !== "open") throw Error("当前会话未打开，请先刷新核对");
     if (state.uncertainStart || state.uncertainSessions.includes(s.id))
       throw Error("前次结果未知，不能重发；请核对远端并停止会话");
-    const draftMatches =
-      options.draftId &&
-      state.connectedDraft?.sessionId === s.id &&
-      state.connectedDraft.definition ===
-        canonical({
-          ...definitionOf(state),
-          id: options.draftId,
-          events: JSON.parse(state.eventsText),
-        });
-    const savedMatches =
-      !state.draftDirty &&
-      state.saved &&
-      canonical(s.definition) === canonical(state.saved);
-    if (!draftMatches && !savedMatches)
+    if (!draftSessionMatches(s) && !savedSessionMatches(s))
       throw Error("当前会话与请求设置不匹配，请断开后重新连接");
     const args = JSON.parse(state.args);
     if (!Array.isArray(args)) throw Error("事件参数须为JSON数组");
@@ -625,11 +693,7 @@ export function createSocketIOController(options) {
       state.uncertainSessions.includes(s.id)
     )
       throw Error("前次结果待核对，不能回应或重发");
-    if (
-      state.draftDirty ||
-      !state.saved ||
-      canonical(s.definition) !== canonical(state.saved)
-    )
+    if (!savedSessionMatches(s))
       throw Error("会话与已保存定义不匹配");
     const ackId = state.incomingAckId;
     if (
@@ -778,6 +842,8 @@ export function createSocketIOController(options) {
   return {
     select,
     edit,
+    editListeners,
+    applyListeners,
     save,
     connect,
     list,
@@ -809,13 +875,15 @@ function socketIOTab(state, tab) {
     `<label>${label}<input id="socketio-${id}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${disabled}></label>`;
   let fields;
   if (panel === "message") {
-    fields = `<div class="wire-message"><aside aria-label="消息列表">${tab.messages.map((message, index) => `<button type="button" class="ghost ${tab.messageIndex === index ? "active" : ""}" data-socketio-message="${index}" ${disabled}>${esc(message.name)}</button>`).join("")}<button type="button" id="socketio-add-message" ${disabled}>＋ 新增</button></aside><div>${text("payload", "消息正文", state.tabPayload || "")}<div class="wire-fields"><label>格式<select id="socketio-payload-format" ${disabled}><option>Text</option><option ${state.tabPayloadFormat === "JSON" ? "selected" : ""}>JSON</option><option ${state.tabPayloadFormat === "参数数组" ? "selected" : ""}>参数数组</option></select></label>${input("event", "事件名", state.event, "默认 message")}<label><input id="socketio-expectAck" type="checkbox" ${state.expectAck ? "checked" : ""} ${disabled}>Ack</label><button id="socketio-send" type="button" ${!connected || busy || state.session?.state !== "open" || state.uncertainSessions.includes(state.session?.id) ? "disabled" : ""}>发送</button></div></div></div>`;
+    const example = tab.messages[tab.messageIndex]?.response;
+    const exampleEditor = uiHTML`<details id="socketio-example-editor" class="wire-response-example" ${tab.responseExampleOpen ? "open" : ""}>
+      <summary id="socketio-example-toggle">响应示例</summary>
+      <div class="wire-fields"><label>示例格式<select id="socketio-example-format" ${disabled}>${["Text", "JSON", "Binary"].map((format) => `<option${example?.format === format ? " selected" : ""}>${format}</option>`).join("")}</select></label><button id="socketio-example-schema" type="button" ${disabled || (example?.format === "JSON" ? "" : "disabled")}>数据结构</button></div>
+      ${text("example-body", uiText("响应示例正文"), socketIOResponseExampleBody(example))}
+    </details>`;
+    fields = uiHTML`<div class="wire-message">${protocolMessageListHTML(tab, esc, Boolean(disabled))}<div>${text("payload", "消息正文", state.tabPayload || "")}<div class="wire-fields"><label>格式<select id="socketio-payload-format" ${disabled}><option>Text</option><option ${state.tabPayloadFormat === "JSON" ? "selected" : ""}>JSON</option><option value="参数数组" ${state.tabPayloadFormat === "参数数组" ? "selected" : ""}>参数数组</option></select></label>${input("event", "事件名", state.event, "默认 message")}<label><input id="socketio-expectAck" type="checkbox" ${state.expectAck ? "checked" : ""} ${disabled}>Ack</label><button id="socketio-send" type="button" ${!connected || busy || state.session?.state !== "open" || state.uncertainSessions.includes(state.session?.id) ? "disabled" : ""}>发送</button></div>${exampleEditor}</div></div>`;
   } else if (panel === "events") {
-    fields = text(
-      "events",
-      "监听事件（JSON 字符串数组，null 表示全部）",
-      state.eventsText,
-    );
+    fields = socketIOListenerHTML(state, esc, disabled);
   } else if (panel === "headers" || panel === "query") {
     fields = text(
       panel,
@@ -829,18 +897,18 @@ function socketIOTab(state, tab) {
     } catch {}
     fields = input("cookie", "Cookie 请求头", cookie, "name=value");
   } else {
-    fields = `<div class="wire-fields">${input("path", "Engine.IO 路径", d.path)}<label>协议版本<select id="socketio-version" ${disabled}>${[4, 2].map((value) => `<option ${d.version === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>传输<select id="socketio-transport" ${disabled}>${["websocket", "polling", "auto"].map((value) => `<option ${d.transport === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>${input("ackTimeoutMs", "Ack 超时（毫秒）", state.ackTimeoutMs)}</div>${text("auth", "连接认证（JSON 对象）", state.auth)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>`;
+    fields = uiHTML`<div class="wire-fields">${input("path", "Engine.IO 路径", d.path)}<label>协议版本<select id="socketio-version" ${disabled}>${[4, 2].map((value) => `<option ${d.version === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><label>传输<select id="socketio-transport" ${disabled}>${["websocket", "polling", "auto"].map((value) => `<option ${d.transport === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>${input("ackTimeoutMs", "Ack 超时（毫秒）", state.ackTimeoutMs)}</div>${text("auth", "连接认证（JSON 对象）", state.auth)}<details><summary>TLS</summary>${["ca", "cert", "key"].map((key) => text(key, key.toUpperCase(), state[key])).join("")}</details>`;
   }
   const events = state.session?.events || [];
   const response =
     tab.response === "actual" ? state.session?.definition : state.result;
-  return `<section id="socketio-workbench" class="api-wire-tab" aria-label="Socket.IO 请求">
+  return uiHTML`<section id="socketio-workbench" class="api-wire-tab" aria-label="Socket.IO 请求">
     <header class="wire-title">${input("name", "会话名称", d.name)}<button type="button" id="socketio-save" ${disabled}>保存</button></header>
-    <div class="wire-address">${input("url", "URL", d.url, "输入 Socket.IO URL")}<button type="button" id="socketio-${connected ? "stop" : "connect"}" class="primary" ${disabled || (!connected && state.uncertainStart ? "disabled" : "")}>${connected ? "断开连接" : "连接"}</button></div>
+    <div class="wire-address">${input("url", "URL", d.url, "输入 Socket.IO URL")}<button type="button" id="socketio-${connected ? "stop" : "connect"}" class="primary" ${disabled || (!connected && state.uncertainStart ? "disabled" : "")}>${uiText(connected ? "断开连接" : "连接")}</button></div>
     <div class="wire-request"><div class="wire-panel-tabs" role="group" aria-label="请求参数">${options.map(([key, label]) => `<button type="button" class="ghost ${panel === key ? "active" : ""}" aria-pressed="${panel === key}" data-tabbed-protocol-panel="${key}">${label}</button>`).join("")}</div>${fields}</div>
-    <section class="wire-response"><div class="wire-panel-tabs" role="group" aria-label="响应视图"><button type="button" class="ghost ${tab.response === "result" ? "active" : ""}" data-tabbed-protocol-response="result">实时响应</button><button type="button" class="ghost ${tab.response === "actual" ? "active" : ""}" data-tabbed-protocol-response="actual">实际请求</button></div><p id="socketio-notice" role="status">${esc(state.notice || (state.session?.state === "open" ? "连接成功" : state.session?.state))}</p>
+    <section class="wire-response"><div class="wire-panel-tabs" role="group" aria-label="响应视图"><button type="button" class="ghost ${tab.response === "result" ? "active" : ""}" data-tabbed-protocol-response="result">实时响应</button><button type="button" class="ghost ${tab.response === "actual" ? "active" : ""}" data-tabbed-protocol-response="actual">实际请求</button></div><p id="socketio-notice" role="status">${esc(uiText(state.refreshError || state.notice || (state.session?.state === "open" ? "连接成功" : state.session?.state || "")))}</p>
     ${tab.response === "result" && events.length ? `<div class="wire-events"><ul id="socketio-events-result">${events.map((entry) => `<li><small>${esc(entry.event || entry.direction)}</small><code>${esc(JSON.stringify(entry.args ?? entry.data ?? ""))}</code><time>${esc(formatProtocolEventTime(entry.at))}</time></li>`).join("")}</ul></div>` : ""}
-    ${response ? `<pre id="socketio-result">${esc(JSON.stringify(response, null, 2))}</pre>` : !events.length ? '<div class="wire-empty">输入地址并连接后查看响应</div>' : ""}
+    ${response ? `<pre id="socketio-result">${esc(JSON.stringify(response, null, 2))}</pre>` : !events.length ? uiHTML('<div class="wire-empty">输入地址并连接后查看响应</div>') : ""}
     </section>
     <details><summary>会话记录与入站确认</summary>
       <div class="wire-fields"><button type="button" id="socketio-list" ${disabled}>列出已有会话</button><label>会话<select id="socketio-session" ${disabled}><option value="">请选择</option>${state.sessions.map((item) => `<option value="${esc(item.id)}" ${item.id === state.session?.id ? "selected" : ""}>${esc(item.definition.name + " · " + item.state)}</option>`).join("")}</select></label><button type="button" id="socketio-refresh" ${disabled}>刷新会话</button></div>
@@ -853,9 +921,14 @@ function socketIOTab(state, tab) {
         .join(
           "",
         )}</select></label>${text("incomingAckArgs", "回应 JSON 参数数组", state.incomingAckArgs)}<button type="button" id="socketio-ack" ${disabled}>回应入站确认</button>
-      ${state.stopProblems.length ? `<p>停止或记录保存仍需核对：${esc(state.stopProblems.join("、"))}</p>` : ""}
+      ${state.stopProblems.length ? uiHTML`<p>停止或记录保存仍需核对：${esc(state.stopProblems.join("、"))}</p>` : ""}
     </details>
   </section>`;
+}
+
+export function socketIOResponseExampleBody(example) {
+  const body = example?.body ?? "";
+  return example?.format === "JSON" ? (prettyResponseJSON(body) ?? body) : body;
 }
 
 export function renderSocketIO(state, definitions = [], { tab } = {}) {
@@ -863,7 +936,7 @@ export function renderSocketIO(state, definitions = [], { tab } = {}) {
   const d = state.definition,
     busy = !!(state.pending || state.stopPending),
     disabled = busy ? "disabled" : "";
-  return `<section id="socketio-workbench"><h1>Socket.IO 事件调试</h1><p>连接与发送只在明确点击后执行，不自动重连或重发。会话列表只读；页面刷新后须人工核对旧会话，不能假定旧连接不存在。</p><label>已保存定义<select id="socketio-definition" ${disabled}><option value="">新建定义</option>${definitions.map((x) => `<option value="${esc(x.id)}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>${["name", "url", "path"].map((k) => `<label>${{ name: "名称", url: "地址（含命名空间，无认证查询参数）", path: "Engine.IO传输路径" }[k]}<input id="socketio-${k}" value="${esc(d[k])}" ${disabled}></label>`).join("")}<label>协议版本<select id="socketio-version" ${disabled}>${[4, 2].map((x) => `<option value="${x}" ${(d.version ?? 4) === x ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>传输<select id="socketio-transport" ${disabled}>${["websocket", "polling", "auto"].map((x) => `<option ${x === (d.transport || "websocket") ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>监听事件 JSON数组或null（全部）<textarea id="socketio-events" ${disabled}>${esc(state.eventsText)}</textarea></label><button id="socketio-save" ${disabled}>保存定义（不含临时凭据）</button><details><summary>临时连接认证及TLS（离开面板清空）</summary>${["auth", "query", "headers", "ca", "cert", "key"].map((k) => `<label>${esc(k)}<textarea id="socketio-${k}" autocomplete="off" spellcheck="false" ${disabled}>${esc(state[k])}</textarea></label>`).join("")}</details><p>TLS保持证书验证。定义握手模板保持原样；临时认证不保存，但事件正文、ack及地址可能敏感，会进入会话及保存历史。入站确认仅显式回应一次；本地提交不代表远端业务成功。</p><button id="socketio-connect" ${disabled} ${state.uncertainStart ? "disabled" : ""}>显式连接</button><button id="socketio-list" ${disabled}>列出已有会话（不重连）</button><label>人工选择会话<select id="socketio-session" ${disabled}><option value="">请选择</option>${state.sessions.map((s) => `<option value="${esc(s.id)}" ${s.id === state.session?.id ? "selected" : ""}>${esc(s.id)} · ${esc(s.definition.name)} · ${esc(s.state)}</option>`).join("")}</select></label><button id="socketio-refresh" ${disabled}>只读刷新</button><p id="socketio-session-status">${state.session ? esc(state.session.id + " · " + state.session.state) : "尚未选择会话"}</p><label>事件名<input id="socketio-event" value="${esc(state.event)}" ${disabled}></label><label>参数JSON数组<textarea id="socketio-args" ${disabled}>${esc(state.args)}</textarea></label><label><input id="socketio-expectAck" type="checkbox" ${state.expectAck ? "checked" : ""} ${disabled}>等待对端ack</label><label>ack超时毫秒<input id="socketio-ackTimeoutMs" type="number" min="50" max="30000" value="${esc(state.ackTimeoutMs)}" ${disabled}></label><button id="socketio-send" ${disabled} ${state.uncertainStart || state.uncertainSessions.includes(state.session?.id) ? "disabled" : ""}>显式发送事件</button><label>入站确认ID（从当前事件选择）<select id="socketio-incomingAckId" ${disabled}><option value="">请选择收到的事件</option>${(
+  return uiHTML`<section id="socketio-workbench"><h1>Socket.IO 事件调试</h1><p>连接与发送只在明确点击后执行，不自动重连或重发。会话列表只读；页面刷新后须人工核对旧会话，不能假定旧连接不存在。</p><label>已保存定义<select id="socketio-definition" ${disabled}><option value="">新建定义</option>${definitions.map((x) => `<option value="${esc(x.id)}" ${x.id === d.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>${["name", "url", "path"].map((k) => `<label>${{ name: "名称", url: "地址（含命名空间，无认证查询参数）", path: "Engine.IO传输路径" }[k]}<input id="socketio-${k}" value="${esc(d[k])}" ${disabled}></label>`).join("")}<label>协议版本<select id="socketio-version" ${disabled}>${[4, 2].map((x) => `<option value="${x}" ${(d.version ?? 4) === x ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>传输<select id="socketio-transport" ${disabled}>${["websocket", "polling", "auto"].map((x) => `<option ${x === (d.transport || "websocket") ? "selected" : ""}>${x}</option>`).join("")}</select></label><label>监听事件 JSON数组或null（全部）<textarea id="socketio-events" ${disabled}>${esc(state.eventsText)}</textarea></label><button id="socketio-save" ${disabled}>保存定义（不含临时凭据）</button><details><summary>临时连接认证及TLS（离开面板清空）</summary>${["auth", "query", "headers", "ca", "cert", "key"].map((k) => `<label>${esc(k)}<textarea id="socketio-${k}" autocomplete="off" spellcheck="false" ${disabled}>${esc(state[k])}</textarea></label>`).join("")}</details><p>TLS保持证书验证。定义握手模板保持原样；临时认证不保存，但事件正文、ack及地址可能敏感，会进入会话及保存历史。入站确认仅显式回应一次；本地提交不代表远端业务成功。</p><button id="socketio-connect" ${disabled} ${state.uncertainStart ? "disabled" : ""}>显式连接</button><button id="socketio-list" ${disabled}>列出已有会话（不重连）</button><label>人工选择会话<select id="socketio-session" ${disabled}><option value="">请选择</option>${state.sessions.map((s) => `<option value="${esc(s.id)}" ${s.id === state.session?.id ? "selected" : ""}>${esc(s.id)} · ${esc(s.definition.name)} · ${esc(s.state)}</option>`).join("")}</select></label><button id="socketio-refresh" ${disabled}>只读刷新</button><p id="socketio-session-status">${state.session ? esc(state.session.id + " · " + state.session.state) : "尚未选择会话"}</p><label>事件名<input id="socketio-event" value="${esc(state.event)}" ${disabled}></label><label>参数JSON数组<textarea id="socketio-args" ${disabled}>${esc(state.args)}</textarea></label><label><input id="socketio-expectAck" type="checkbox" ${state.expectAck ? "checked" : ""} ${disabled}>等待对端ack</label><label>ack超时毫秒<input id="socketio-ackTimeoutMs" type="number" min="50" max="30000" value="${esc(state.ackTimeoutMs)}" ${disabled}></label><button id="socketio-send" ${disabled} ${state.uncertainStart || state.uncertainSessions.includes(state.session?.id) ? "disabled" : ""}>显式发送事件</button><label>入站确认ID（从当前事件选择）<select id="socketio-incomingAckId" ${disabled}><option value="">请选择收到的事件</option>${(
     state.session?.events || []
   )
     .filter((e) => e.direction === "received" && e.ackId)
@@ -873,7 +946,7 @@ export function renderSocketIO(state, definitions = [], { tab } = {}) {
     )
     .join(
       "",
-    )}</select></label><label>回应JSON参数数组<textarea id="socketio-incomingAckArgs" ${disabled}>${esc(state.incomingAckArgs)}</textarea></label><button id="socketio-ack" ${disabled}>显式回应入站确认</button><button id="socketio-stop" ${!state.session || state.stopPending || (state.pending && !["send", "ack"].includes(state.pending.kind)) ? "disabled" : ""}>停止并保存记录</button><p id="socketio-notice" role="status">${esc(state.notice)}</p>${state.uncertainStart ? "<p>曾有未知连接结果；列表不能证明未创建连接，不能直接重试。</p>" : ""}${state.uncertainSessions.length ? `<p>未知发送/停止记录：${esc(state.uncertainSessions.join("、"))}。只读刷新或停止不会证明远端未执行。</p>` : ""}${state.stopProblems.length ? `<p id="socketio-stop-warning">停止或记录保存仍需核对：${esc(state.stopProblems.join("、"))}；后续发送ack不能消除此证据。</p>` : ""}<pre id="socketio-stop-result">${esc(state.session && state.stopReceipts[state.session.id] ? JSON.stringify(state.stopReceipts[state.session.id], null, 2) : "尚无停止保存回执")}</pre><pre id="socketio-result">${esc(state.result ? JSON.stringify(state.result, null, 2) : "尚无发送回执")}</pre><details><summary>实际会话冻结定义（发送目标）</summary><pre>${esc(state.session ? JSON.stringify(state.session.definition, null, 2) : "尚无会话")}</pre></details><pre id="socketio-events-result">${esc(state.session ? JSON.stringify(state.session.events, null, 2) : "尚无会话事件")}</pre>${state.lateResult ? `<details><summary>迟到回执（需核对，可能敏感）</summary><pre>${esc(JSON.stringify(state.lateResult, null, 2))}</pre></details>` : ""}</section>`;
+    )}</select></label><label>回应JSON参数数组<textarea id="socketio-incomingAckArgs" ${disabled}>${esc(state.incomingAckArgs)}</textarea></label><button id="socketio-ack" ${disabled}>显式回应入站确认</button><button id="socketio-stop" ${!state.session || state.stopPending || (state.pending && !["send", "ack"].includes(state.pending.kind)) ? "disabled" : ""}>停止并保存记录</button><p id="socketio-notice" role="status">${esc(state.notice)}</p>${state.uncertainStart ? uiHTML("<p>曾有未知连接结果；列表不能证明未创建连接，不能直接重试。</p>") : ""}${state.uncertainSessions.length ? uiHTML`<p>未知发送/停止记录：${esc(state.uncertainSessions.join("、"))}。只读刷新或停止不会证明远端未执行。</p>` : ""}${state.stopProblems.length ? uiHTML`<p id="socketio-stop-warning">停止或记录保存仍需核对：${esc(state.stopProblems.join("、"))}；后续发送ack不能消除此证据。</p>` : ""}<pre id="socketio-stop-result">${esc(state.session && state.stopReceipts[state.session.id] ? JSON.stringify(state.stopReceipts[state.session.id], null, 2) : "尚无停止保存回执")}</pre><pre id="socketio-result">${esc(state.result ? JSON.stringify(state.result, null, 2) : "尚无发送回执")}</pre><details><summary>实际会话冻结定义（发送目标）</summary><pre>${esc(state.session ? JSON.stringify(state.session.definition, null, 2) : "尚无会话")}</pre></details><pre id="socketio-events-result">${esc(state.session ? JSON.stringify(state.session.events, null, 2) : "尚无会话事件")}</pre>${state.lateResult ? uiHTML`<details><summary>迟到回执（需核对，可能敏感）</summary><pre>${esc(JSON.stringify(state.lateResult, null, 2))}</pre></details>` : ""}</section>`;
 }
 export function bindSocketIO(root, options) {
   const controller = createSocketIOController(options),
@@ -885,6 +958,7 @@ export function bindSocketIO(root, options) {
         options.onChange?.();
       } catch {}
     };
+  bindSocketIOListenerEditor(root, options.state, controller, { ...options, error });
   for (const k of [
     "name",
     "url",
@@ -907,6 +981,7 @@ export function bindSocketIO(root, options) {
       el.oninput = () => {
         try {
           controller.edit(k, el.value);
+          if (k === "event") options.onMessageEdit?.();
         } catch (e) {
           error(e);
         }
@@ -918,6 +993,7 @@ export function bindSocketIO(root, options) {
       el.onchange = () => {
         try {
           controller.edit(k, k === "expectAck" ? el.checked : el.value);
+          if (k === "expectAck") options.onMessageEdit?.();
         } catch (e) {
           error(e);
         }
@@ -948,9 +1024,9 @@ export function bindSocketIO(root, options) {
       const payload = q("payload");
       if (payload) {
         const format = q("payload-format").value;
-        const value =
-          format === "Text" ? payload.value : JSON.parse(payload.value);
-        const args = format === "参数数组" ? value : [value];
+        const args = format === "参数数组"
+          ? JSON.parse(payload.value)
+          : [payload.value];
         if (!Array.isArray(args)) throw Error("参数必须是 JSON 数组");
         controller.edit("args", JSON.stringify(args));
       }
@@ -964,9 +1040,11 @@ export function bindSocketIO(root, options) {
   if (q("payload")) {
     q("payload").oninput = () => {
       options.state.tabPayload = q("payload").value;
+      options.onMessageEdit?.();
     };
     q("payload-format").onchange = () => {
       options.state.tabPayloadFormat = q("payload-format").value;
+      options.onMessageEdit?.();
     };
   }
   if (q("cookie"))

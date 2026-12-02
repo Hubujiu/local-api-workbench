@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { editSchemaNode, schemaRows, schemaTypes } from "./schema-editor.js";
 
 const orderedTypes = [
@@ -128,7 +129,7 @@ export function changeWorkspaceModelFieldType(schema, offset, target) {
 }
 
 export function modelFieldTypeMenuHTML() {
-  return '<div id="model-field-type-menu" class="model-field-type-menu" popover role="menu" aria-label="字段类型"></div>';
+  return uiHTML('<div id="model-field-type-menu" class="model-field-type-menu" popover role="menu" aria-label="字段类型"></div>');
 }
 
 export function bindModelFieldTypeMenu(container, { active, choose, notify }) {

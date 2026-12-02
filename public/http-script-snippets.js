@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { insertTextareaText } from "./textarea-edit-history.js";
 
 const shared = [
@@ -46,7 +47,7 @@ export function scriptSnippetInsertion(source, selectionEnd, code) {
 const snippetsLabel = "常用脚本";
 
 export function httpScriptSnippetWorkspaceHTML(editor, stage, folded) {
-  return `<div class="http-script-workspace" data-http-script-stage="${stage}" data-snippets-folded="${folded}">
+  return uiHTML`<div class="http-script-workspace" data-http-script-stage="${stage}" data-snippets-folded="${folded}">
     ${editor}
     <aside class="http-script-snippets" aria-label="常用脚本">
       <button type="button" class="ghost http-script-snippets-toggle" aria-label="${snippetsLabel}" aria-expanded="${!folded}" aria-controls="http-script-snippet-options">

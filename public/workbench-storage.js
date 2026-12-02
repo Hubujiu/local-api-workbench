@@ -1,3 +1,4 @@
+import { workbenchLanguageKey, workbenchLanguages } from "./workbench-language.js";
 import { fontScaleKey, validatedFontScale } from "./appearance-font-scale.js";
 import {
   newHTTPTimeoutKey,
@@ -15,8 +16,13 @@ const choice =
 const boolean = choice("true", "false");
 const switchValue = choice("on");
 const preferences = new Map([
+  [workbenchLanguageKey, choice(...workbenchLanguages)],
   ["theme", choice("light", "dark")],
+  ["send-recognize-mock", choice("off")],
+  ["send-jsonify", switchValue],
   ["compact-ui", boolean],
+  ["desktop-close-mode", choice("tray", "quit")],
+  ["desktop-close-remember", boolean],
   ["response-layout", choice("stacked", "split")],
   [sidebarWidthKey, normalizeSidebarWidth],
   [fontScaleKey, (value) => validatedFontScale(value)?.toString()],
@@ -27,6 +33,7 @@ const preferences = new Map([
       readNewHTTPRedirect({ getItem: () => value })?.maxHops.toString(),
   ],
   [afterSendResponseKey, switchValue],
+  ["after-send-example", choice("success", "failure")],
   ["after-send-pretty-response", switchValue],
   ["after-send-show-assertions", switchValue],
   [

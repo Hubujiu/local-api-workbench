@@ -296,7 +296,8 @@ try {
     afterStatus.requests.find(({ id }) => id === "write").statusId || "",
     "",
   );
-  assert.equal(await selectRead.isChecked(), true);
+  assert.equal(await selectRead.isChecked(), false);
+  await selectRead.check();
   assert.equal(await list.getByText("已完成", { exact: true }).count(), 1);
   assert.equal(
     await list
@@ -370,6 +371,7 @@ try {
   await trash
     .getByRole("button", { name: "恢复 查询订单", exact: true })
     .click();
+  await trash.getByRole("button", { name: "确认恢复", exact: true }).click();
   await list
     .getByRole("button", { name: "查询订单", exact: true })
     .waitFor({ state: "attached" });
@@ -415,6 +417,7 @@ try {
   await trash
     .getByRole("button", { name: "恢复 归档/业务", exact: true })
     .click();
+  await trash.getByRole("button", { name: "确认恢复", exact: true }).click();
   await movedFolder.waitFor({ state: "attached" });
   await trash.getByRole("button", { name: "关闭", exact: true }).click();
   assert.equal(

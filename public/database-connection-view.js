@@ -1,12 +1,13 @@
+import { uiHTML } from "./workbench-language.js";
 export function databaseConnectionHTML() {
-  return `<div class="page database-connection-page">
+  return uiHTML`<div class="page database-connection-page">
     <section class="database-connection-config" aria-labelledby="database-connection-heading">
       <header class="database-connection-heading">
         <h1 id="database-connection-heading">数据库连接</h1>
         <button type="button" class="ghost" data-page="database-manager">数据库管理</button>
       </header>
       <div class="form-grid database-connection-engine">
-        <label for="db-type">数据库类型</label><select id="db-type"><option value="sqlite">SQLite</option><option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option><option value="clickhouse">ClickHouse（HTTP只读）</option><option value="redis">Redis（默认只读）</option><option value="mongodb">MongoDB（find只读）</option></select>
+        <label for="db-type">数据库类型</label><select id="db-type"><option value="sqlite">SQLite</option><option value="postgres">PostgreSQL</option><option value="mysql">MySQL</option><option value="goldendb">GoldenDB（MySQL 协议，只读）</option><option value="clickhouse">ClickHouse（HTTP只读）</option><option value="redis">Redis（默认只读）</option><option value="mongodb">MongoDB（find只读）</option></select>
       </div>
       <p class="database-connection-safety">连接凭据仅本次使用，不自动保存。仅连接你有权访问的数据库；只读事务不能保证数据库自定义函数无外部副作用。</p>
       <section class="database-connection-parameters" aria-labelledby="database-connection-parameters-heading">
@@ -27,6 +28,8 @@ export function databaseConnectionHTML() {
           <label for="db-path">SQLite 文件路径</label><input id="db-path" placeholder="C:\\data\\app.db 或 /data/app.db">
         </div>
       </section>
+      <p id="db-goldendb-notice" class="notice" hidden>GoldenDB 使用 MySQL 协议，只读兼容连接已接入。GoldenDB 实库待验证。</p>
+      <div class="database-connection-test" hidden><button type="button" id="db-test">测试连接</button> <span id="db-test-status" role="status"></span></div>
       <p id="db-sqlserver-notice" class="notice" hidden>SQL Server 只读预览：必须验证TLS，目标数据库须为 READ_ONLY；仅显式 schema.table 列查询，参数使用 @p0。最多1000行，不支持写入/SSH。尚未完成真实服务与 Windows 验收。</p>
     </section>
     <section class="database-query-section" aria-labelledby="database-query-heading">

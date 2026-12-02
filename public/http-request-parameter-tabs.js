@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { designPathTabLabel } from "./design-path-draft.js";
 
 const tabs = [
@@ -30,7 +31,7 @@ export const namedFormRows = (request) =>
   (request.form || []).filter((row) => String(row.key || "").trim()).length;
 
 export function requestParameterTabs(request, active, pathLinked = false) {
-  return `<div class="param-tabs" role="group" aria-label="请求参数">${(request.graphqlEditorVersion ===
+  return uiHTML`<div class="param-tabs" role="group" aria-label="请求参数">${(request.graphqlEditorVersion ===
   1
     ? graphqlTabs
     : tabs
@@ -48,7 +49,7 @@ export function requestParameterTabs(request, active, pathLinked = false) {
       const text =
         key === "path" && pathLinked
           ? designPathTabLabel(request, { debug: true })
-          : label + (count ? " (" + count + ")" : "");
+          : uiText(label) + (count ? " (" + count + ")" : "");
       return `<button type="button" data-param="${key}" class="${selected ? "active" : ""}" aria-pressed="${selected}">${text}</button>`;
     })
     .join("")}</div>`;

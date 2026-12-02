@@ -1509,22 +1509,10 @@ try {
   await page.locator("#mcp-enabled").check();
   await page.locator("[data-mcp-project]").first().check();
   await page.locator("#dialog-save").click();
-  await page
-    .locator("#dialog-title")
-    .getByText("MCP 连接配置", { exact: true })
-    .waitFor();
-  await page.locator('[data-mcp-client="Codex"]').click();
-  assert(
-    (await page.locator("#mcp-client-code").innerText()).includes(
-      "[mcp_servers.localapi]",
-    ),
-  );
-  await page.locator('[data-mcp-client="VS Code"]').click();
-  assert(
-    JSON.parse(await page.locator("#mcp-client-code").innerText()).servers
-      .localapi,
-  );
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await page.locator("#dialog").waitFor({ state: "hidden" });
+  await page.getByText("已保存 MCP 授权", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "mcp-config");
+  assert(!/Bearer/.test(await page.locator("#mcp-inline-code").innerText()));
   assert.equal(await page.locator("#save").count(), 0);
   await page.locator("#mcp-reveal-config").click();
   await page.waitForFunction(() =>

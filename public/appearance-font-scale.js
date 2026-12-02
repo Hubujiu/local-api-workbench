@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 export const baseFontScale = 100;
 export const minFontScale = 80;
 export const maxFontScale = 120;
@@ -26,7 +27,7 @@ export function applyFontScale(root, scale) {
 }
 
 export function appearanceFontScaleHTML() {
-  return `<div class="appearance-font-scale-row"><label for="appearance-font-scale">字体缩放</label><div class="appearance-font-scale-control"><div class="appearance-font-scale-value"><input id="appearance-font-scale" type="number" min="${minFontScale}" max="${maxFontScale}" step="${fontScaleStep}" inputmode="numeric" aria-describedby="appearance-font-scale-error" required><span aria-hidden="true">%</span></div><div class="appearance-font-scale-arrows"><button type="button" data-font-scale-step="1" aria-label="增大字体"><span aria-hidden="true">⌃</span></button><button type="button" data-font-scale-step="-1" aria-label="减小字体"><span aria-hidden="true">⌄</span></button></div></div><p id="appearance-font-scale-error" role="status"></p></div>`;
+  return uiHTML`<div class="appearance-font-scale-row"><label for="appearance-font-scale">字体缩放</label><div class="appearance-font-scale-control"><div class="appearance-font-scale-value"><input id="appearance-font-scale" type="number" min="${minFontScale}" max="${maxFontScale}" step="${fontScaleStep}" inputmode="numeric" aria-describedby="appearance-font-scale-error" required><span aria-hidden="true">%</span></div><div class="appearance-font-scale-arrows"><button type="button" data-font-scale-step="1" aria-label="增大字体"><span aria-hidden="true">⌃</span></button><button type="button" data-font-scale-step="-1" aria-label="减小字体"><span aria-hidden="true">⌄</span></button></div></div><p id="appearance-font-scale-error" role="status"></p></div>`;
 }
 
 export function bindAppearanceFontScale(dialog, { read, apply, options }) {
@@ -53,7 +54,7 @@ export function bindAppearanceFontScale(dialog, { read, apply, options }) {
     const next = validatedFontScale(input.value);
     if (next === null) {
       input.setAttribute("aria-invalid", "true");
-      error.textContent = "请输入 80–120 之间以 10 为步长的数值。";
+      error.textContent = uiText("请输入 80–120 之间以 10 为步长的数值。");
       return;
     }
     set(next);

@@ -235,8 +235,7 @@ try {
       .filter({ hasText: key })
       .getByRole("button")
       .click();
-    const extras = JSON.parse(await page.locator("#modal-json").inputValue());
-    assert.equal(extras.example, expected);
+    assert.equal(await page.locator("#dict-example").inputValue(), expected);
     await page.keyboard.press("Escape");
     await page.locator("#dialog").waitFor({ state: "hidden" });
   };

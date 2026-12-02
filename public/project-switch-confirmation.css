@@ -60,3 +60,39 @@
   min-height: 32px;
   padding: 4px 15px;
 }
+#desktop-close-dialog {
+  width: min(390px, calc(100vw - 32px));
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 22px 24px;
+  background: var(--bg);
+  color: var(--text);
+}
+#desktop-close-dialog::backdrop {
+  background: var(--backdrop);
+}
+#desktop-close-dialog h2 {
+  margin: 0 0 14px;
+  font-size: calc(16 * var(--app-type-unit));
+}
+#desktop-close-dialog fieldset {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+#desktop-close-dialog legend {
+  margin-bottom: 8px;
+}
+#desktop-close-dialog label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 16px;
+}
+#desktop-close-dialog input {
+  width: auto;
+}
+#desktop-close-dialog [role="status"]:empty {
+  display: none;
+}

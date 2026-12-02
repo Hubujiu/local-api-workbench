@@ -79,6 +79,7 @@ export function freezeServiceBinding(
   });
   request = resolveNativeInheritance(project, request, {
     allowFrozen: allowNativeSnapshot,
+    includeSharedScripts,
   });
   return {
     ...applySharedAuth(

@@ -1,7 +1,8 @@
+import { uiHTML } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export function projectCreateForm() {
-  return `<section class="project-create-form">
+  return uiHTML`<section class="project-create-form">
     <label for="new-name">项目名称</label>
     <input id="new-name" maxlength="100" placeholder="请输入项目名称">
     <label for="new-directory">存储位置</label>

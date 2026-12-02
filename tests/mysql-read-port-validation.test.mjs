@@ -213,3 +213,38 @@ test("accepted decimal ports retain exact SSH target while old zero defaults rem
     );
   assert.equal(fixture.stats.forwarded.length, 2);
 });
+
+test("GoldenDB reads keep the MySQL port and text checks, and never admit writes", async () => {
+  const input = { ...base, type: "goldendb" };
+  await assert.rejects(
+    queryRemoteDatabase({ ...input, allowWrite: true }),
+    /只读/,
+  );
+  await assert.rejects(
+    queryRemoteDatabase({ ...input, port: "0xcea" }),
+    /MySQL端口无效/,
+  );
+  await assert.rejects(
+    queryRemoteDatabase({ ...input, sql: "DELETE FROM items" }),
+    /仅接受 SELECT/,
+  );
+  const sessions = new DatabaseSessions();
+  assert.throws(
+    () =>
+      sessions.register("fixture", {
+        ...input,
+        name: "Golden",
+        user: "\ud800",
+      }),
+    /Unicode/,
+  );
+  const grant = sessions.register("fixture", {
+    ...input,
+    name: "Golden",
+    port: 3306,
+  });
+  assert.equal(grant.type, "goldendb");
+  assert.deepEqual(sessions.list("other"), []);
+  sessions.revoke("fixture", grant.id);
+  assert.deepEqual(sessions.list("fixture"), []);
+});

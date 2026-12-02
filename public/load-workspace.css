@@ -141,3 +141,8 @@
     gap: 8px;
   }
 }
+@media (max-width: 650px) {
+  .shell:has(.editor[data-editor-mode="load"]) > .sidebar {
+    width: min(135px, 33vw);
+  }
+}

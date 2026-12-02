@@ -91,11 +91,7 @@ export async function exerciseMCPDatabaseUI(page, root) {
       );
     }
     await page.locator("#dialog-save").click();
-    await page
-      .locator("#dialog-title")
-      .getByText("MCP 连接配置", { exact: true })
-      .waitFor();
-    await page.getByRole("button", { name: "关闭", exact: true }).click();
+    await page.locator("#dialog").waitFor({ state: "hidden" });
     await page.waitForFunction(
       () => !document.querySelector("#mcp-db-fields").disabled,
     );

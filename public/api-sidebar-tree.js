@@ -1,4 +1,5 @@
-import { folderTree } from "./folder-tree.js";
+import { uiHTML, uiText } from "./workbench-language.js";
+import { folderDisplayPath, folderTree } from "./folder-tree.js";
 import { icon } from "./icons.js";
 
 const esc = (value) =>
@@ -62,7 +63,8 @@ export function workspaceTreeItems(project, search, searchType, drafts) {
   ].filter(
     (item) =>
       (searchType === "all" || item.kind === searchType) &&
-      (item.name + " " + (item.url || "") + " " + (item.folder || ""))
+      (item.name + " " + (item.url || "") + " " +
+        folderDisplayPath(item.folder || "", project?.settings))
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
@@ -110,11 +112,14 @@ export function renderWorkspaceTree({
         item.id === selectedProtocolId &&
         page === "protocols");
     const graphql = item.kind === "http" && item.graphqlEditorVersion === 1;
+    const socketio = item.kind === "socketio";
     const name = esc(graphql ? "GraphQL " + item.name : item.name);
-    const button = `<button type="button" class="tree-item${active ? " active" : ""}" ${active ? 'aria-current="true"' : ""} data-tree-kind="${esc(item.kind)}" data-tree-depth="${Math.min(depth, 4)}" ${selector}="${esc(identifier)}" title="${name}"${graphql ? ` aria-label="${name}"` : ""}><span class="method ${esc(item.badge || item.method || item.label)}"${graphql ? ' aria-hidden="true" title="GraphQL"' : ""}>${esc(item.label)}</span><span>${esc(item.name)}</span></button>`;
+    const accessible = socketio ? esc("Socket.IO " + item.name) : name;
+    const badgeTitle = graphql ? "GraphQL" : socketio ? "Socket.IO" : "";
+    const button = `<button type="button" class="tree-item${active ? " active" : ""}" ${active ? 'aria-current="true"' : ""} data-tree-kind="${esc(item.kind)}" data-tree-depth="${Math.min(depth, 4)}" ${selector}="${esc(identifier)}" title="${name}"${badgeTitle ? ` aria-label="${accessible}"` : ""}><span class="method ${esc(item.badge || item.method || item.label)}"${badgeTitle ? ` aria-hidden="true" title="${badgeTitle}"` : ""}>${socketio ? "IO" : esc(item.label)}</span><span>${esc(item.name)}</span></button>`;
     if (!isAPI || item.kind !== "http" || project.settings?.nativeInheritance)
       return button;
-    return `<div class="api-tree-request-row">${button}<button type="button" class="api-tree-row-menu-trigger" data-api-row-menu="${esc(item.id)}" aria-label="更多操作：${esc(item.name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="api-tree-row-menu"><span aria-hidden="true">${icon("more")}</span></button></div>`;
+    return `<div class="api-tree-request-row">${button}<button type="button" class="api-tree-row-menu-trigger" data-api-row-menu="${esc(item.id)}" aria-label="${esc(uiText("更多操作：{name}", { name: item.name }))}" aria-haspopup="menu" aria-expanded="false" aria-controls="api-tree-row-menu"><span aria-hidden="true">${icon("more")}</span></button></div>`;
   };
   const renderFolder = (node, depth = 0) => {
     const path = node.path;
@@ -132,12 +137,12 @@ export function renderWorkspaceTree({
     const settings = !path
       ? ""
       : isAPI
-        ? `<span class="folder-row-actions"><button type="button" class="ghost folder-create" data-folder-create="${esc(path)}" aria-label="在 ${esc(node.name)} 中新建" aria-expanded="false" aria-controls="api-create-menu">${icon("add")}</button><button type="button" class="ghost folder-edit" data-folder-menu="${esc(path)}" aria-label="${esc(node.name)} 的目录操作" aria-expanded="false" aria-controls="api-folder-row-menu" aria-haspopup="menu">${icon("more")}</button></span>`
-        : `<button type="button" class="ghost folder-edit" data-edit-folder="${esc(path)}" aria-label="编辑目录 ${esc(path)}">设置</button>`;
+        ? `<span class="folder-row-actions"><button type="button" class="ghost folder-create" data-folder-create="${esc(path)}" aria-label="${esc(uiText("在 {name} 中新建", { name: node.name }))}" aria-expanded="false" aria-controls="api-create-menu">${icon("add")}</button><button type="button" class="ghost folder-edit" data-folder-menu="${esc(path)}" aria-label="${esc(uiText("{name} 的目录操作", { name: node.name }))}" aria-expanded="false" aria-controls="api-folder-row-menu" aria-haspopup="menu">${icon("more")}</button></span>`
+        : uiHTML`<button type="button" class="ghost folder-edit" data-edit-folder="${esc(path)}" aria-label="${esc(uiText("编辑目录 {name}", { name: path }))}">设置</button>`;
     return `<details class="tree-folder" data-tree-folder="${esc(path)}" ${open ? "open" : ""}><summary class="folder${active ? " active" : ""}"${active ? ' aria-current="true"' : ""} data-tree-depth="${Math.min(depth, 4)}">${isAPI ? `<span class="tree-folder-caret" aria-hidden="true"></span>${icon("folder")}` : ""}<span class="tree-folder-name" title="${esc(node.name)}">${esc(node.name)}</span> <span class="tree-folder-count">(${total})</span>${settings}</summary>${direct.map((item) => renderItem(item, depth + 1)).join("")}${node.children.map((child) => renderFolder(child, depth + 1)).join("")}</details>`;
   };
   const root = items.filter((item) => !item.folder);
-  const branches = folderTree(folders)
+  const branches = folderTree(folders, project?.settings)
     .map((folder) => renderFolder(folder))
     .join("");
   const contents = isAPI
@@ -157,12 +162,16 @@ export function renderWorkspaceTree({
   return contents
     ? contents +
         (isAPI && folders.some(Boolean)
-          ? '<div id="api-folder-row-menu" popover role="menu" aria-label="目录操作"></div>'
+          ? uiHTML(
+              '<div id="api-folder-row-menu" popover role="menu" aria-label="目录操作"></div>',
+            )
           : "") +
         (isAPI &&
         !project.settings?.nativeInheritance &&
         items.some((item) => item.kind === "http")
-          ? '<div id="api-tree-row-menu" popover role="menu" aria-label="接口操作"></div>'
+          ? uiHTML(
+              '<div id="api-tree-row-menu" popover role="menu" aria-label="接口操作"></div>',
+            )
           : "")
-    : '<div class="notice">没有匹配的项目内容。</div>';
+    : uiHTML('<div class="notice">没有匹配的项目内容。</div>');
 }

@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import {
   isControlStep,
   controlEditor,
@@ -35,7 +36,7 @@ export function stepEditor(step) {
       '<div class="step-editor"><p class="notice">' +
       esc(planStepSummary(step).kind) +
       "：编辑此完整步骤定义，保留 ID、类型及未修改字段；不会展开或转换为 HTTP。子步骤与条件均在此 JSON 中编辑。保存前由服务端校验，不执行请求。</p>" +
-      '<label>步骤 JSON<textarea data-step-json spellcheck="false" rows="18">' +
+      uiHTML('<label>步骤 JSON<textarea data-step-json spellcheck="false" rows="18">') +
       esc(JSON.stringify(step, null, 2)) +
       "</textarea></label></div>"
     );
@@ -59,7 +60,7 @@ export function stepEditor(step) {
   return (
     '<div class="step-editor"><p class="notice">仅编辑此步骤快照；不修改源接口。变量使用 {{name}}。</p>' +
     input("name", "步骤名称", step.name) +
-    '<label>请求方法</label><select data-step-field="method">' +
+    uiHTML('<label>请求方法</label><select data-step-field="method">') +
     ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
       .map(
         (m) =>
@@ -93,7 +94,7 @@ export function stepEditor(step) {
           '">添加参数</button></details>',
       )
       .join("") +
-    '<details open><summary>请求体</summary><label>Body 类型</label><select data-step-field="bodyType">' +
+    uiHTML('<details open><summary>请求体</summary><label>Body 类型</label><select data-step-field="bodyType">') +
     ["none", "json", "raw", "form-data", "urlencoded", "binary", "msgpack"]
       .map(
         (t) =>
@@ -106,17 +107,17 @@ export function stepEditor(step) {
       .join("") +
     "</select>" +
     textarea("body", "JSON / 文本 / Base64 内容", r.body) +
-    '<details><summary>Raw Body动态值</summary><p class="muted">JSON输出自动转义，不要再给占位符加引号。移除会删除当前正文中的同名占位符，保存前可取消。</p><div data-step-body-dynamics>' +
+    uiHTML('<details><summary>Raw Body动态值</summary><p class="muted">JSON输出自动转义，不要再给占位符加引号。移除会删除当前正文中的同名占位符，保存前可取消。</p><div data-step-body-dynamics>') +
     Object.entries(r.bodyDynamic || {})
       .map(([id, spec]) => bodyDynamicRow(id, spec))
       .join("") +
-    '</div><button type="button" data-step-body-add>添加Body动态值</button></details>' +
-    '<details><summary>表单字段（form-data / urlencoded）</summary><div data-step-pairs="form">' +
+    uiHTML('</div><button type="button" data-step-body-add>添加Body动态值</button></details>') +
+    uiHTML('<details><summary>表单字段（form-data / urlencoded）</summary><div data-step-pairs="form">') +
     (r.form || []).map((row, index) => pairRow("form", index, row)).join("") +
-    '</div><button data-step-add="form">添加表单字段</button></details><p class="muted">文件由你选择后保存在步骤快照，最多6MiB；参数动态值可在各行配置，Raw Body占位符在上方独立编辑。</p></details>' +
-    '<details><summary>连接与证书</summary><label>超时（100–60000ms）</label><input type="number" min="100" max="60000" data-step-field="timeout" value="' +
+    uiHTML('</div><button data-step-add="form">添加表单字段</button></details><p class="muted">文件由你选择后保存在步骤快照，最多6MiB；参数动态值可在各行配置，Raw Body占位符在上方独立编辑。</p></details>') +
+    uiHTML('<details><summary>连接与证书</summary><label>超时（100–60000ms）</label><input type="number" min="100" max="60000" data-step-field="timeout" value="') +
     esc(r.timeout ?? 15000) +
-    '"><label>协议版本</label><select data-step-field="httpVersion"><option value="1.1" ' +
+    uiHTML('"><label>协议版本</label><select data-step-field="httpVersion"><option value="1.1" ') +
     (r.httpVersion !== "2" ? "selected" : "") +
     '>HTTP/1.1</option><option value="2" ' +
     (r.httpVersion === "2" ? "selected" : "") +
@@ -139,10 +140,10 @@ export function stepEditor(step) {
           "</textarea>",
       )
       .join("") +
-    '<label>私钥口令</label><input type="password" data-step-tls="passphrase" value="' +
+    uiHTML('<label>私钥口令</label><input type="password" data-step-tls="passphrase" value="') +
     esc(r.tls?.passphrase || "") +
-    '"><p class="notice">TLS验证始终开启。证书与私钥会保存到本地计划快照，导出前请清除敏感凭据。HTTP/2代理使用CONNECT隧道。</p></details>' +
-    '<details><summary>认证</summary><div id="step-auth">' +
+    uiHTML('"><p class="notice">TLS验证始终开启。证书与私钥会保存到本地计划快照，导出前请清除敏感凭据。HTTP/2代理使用CONNECT隧道。</p></details>') +
+    uiHTML('<details><summary>认证</summary><div id="step-auth">') +
     authPanel(r.auth, { acquire: false }) +
     "</div></details>" +
     ["assertions", "extract"]
@@ -163,15 +164,15 @@ export function stepEditor(step) {
           "</button></details>",
       )
       .join("") +
-    "<details><summary>本步骤脚本</summary>" +
-    `<label>脚本兼容模式<select data-step-field="scriptDialect">${scriptDialectOptions(r.scriptDialect)}</select></label><p class="muted">${scriptDialectNotice}</p>` +
+    uiHTML("<details><summary>本步骤脚本</summary>") +
+    uiHTML`<label>脚本兼容模式<select data-step-field="scriptDialect">${scriptDialectOptions(r.scriptDialect)}</select></label><p class="muted">${scriptDialectNotice}</p>` +
     textarea("beforeScript", "前置脚本（隔离 VM）", r.beforeScript) +
     textarea("afterScript", "后置脚本（隔离 VM）", r.afterScript) +
     "</details></div>"
   );
 }
 function bodyDynamicRow(id, spec) {
-  return `<div data-step-body-dynamic="${esc(id)}"><code>{{@value:${esc(id)}}}</code><label>输出格式<select data-step-body-format><option value="json" ${spec.format !== "text" ? "selected" : ""}>JSON值</option><option value="text" ${spec.format === "text" ? "selected" : ""}>原始文本</option></select></label><button type="button" data-step-body-insert>插入正文光标处</button><button type="button" data-step-body-remove>移除定义和占位符</button>${dynamicEditor(spec)}</div>`;
+  return uiHTML`<div data-step-body-dynamic="${esc(id)}"><code>{{@value:${esc(id)}}}</code><label>输出格式<select data-step-body-format><option value="json" ${spec.format !== "text" ? "selected" : ""}>JSON值</option><option value="text" ${spec.format === "text" ? "selected" : ""}>原始文本</option></select></label><button type="button" data-step-body-insert>插入正文光标处</button><button type="button" data-step-body-remove>移除定义和占位符</button>${dynamicEditor(spec)}</div>`;
 }
 export function pairRow(key, index, row = {}) {
   if (key === "form")
@@ -182,11 +183,11 @@ export function pairRow(key, index, row = {}) {
       (row.enabled !== false ? "checked" : "") +
       ' aria-label="启用参数"><input data-step-key aria-label="参数名" value="' +
       esc(row.key) +
-      '"><select data-step-form-type aria-label="表单类型"><option value="text" ' +
+      uiHTML('"><select data-step-form-type aria-label="表单类型"><option value="text" ') +
       (row.type !== "file" ? "selected" : "") +
       '>文本</option><option value="file" ' +
       (row.type === "file" ? "selected" : "") +
-      '>文件</option></select><input data-step-value aria-label="参数值" value="' +
+      uiHTML('>文件</option></select><input data-step-value aria-label="参数值" value="') +
       esc(row.type === "file" ? "" : row.value) +
       '" ' +
       (row.type === "file" ? "hidden" : "") +
@@ -194,7 +195,7 @@ export function pairRow(key, index, row = {}) {
       (row.type === "file" ? "" : "hidden") +
       '><span class="step-file-status">' +
       esc(row.type === "file" ? row.filename || "未选择文件" : "") +
-      '</span><button data-step-remove aria-label="移除参数">×</button>' +
+      uiHTML('</span><button data-step-remove aria-label="移除参数">×</button>') +
       dynamicEditor(row.dynamic) +
       "</div>"
     );
@@ -209,7 +210,7 @@ export function pairRow(key, index, row = {}) {
     esc(row.key) +
     '" placeholder="参数名" aria-label="参数名"><input data-step-value value="' +
     esc(row.value) +
-    '" placeholder="参数值" aria-label="参数值"><button data-step-remove aria-label="移除参数">×</button>' +
+    uiHTML('" placeholder="参数值" aria-label="参数值"><button data-step-remove aria-label="移除参数">×</button>') +
     dynamicEditor(row.dynamic) +
     "</div>"
   );
@@ -395,7 +396,7 @@ export function stepRuleRow(kind, index, rule = {}) {
         ) +
         input("path", rule.path || "", "路径 / Header / XPath") +
         input("group", rule.group ?? 0, "捕获组");
-  return `<div class="row step-rule-row" data-step-rule-row="${kind}:${index}">${fields}<button data-step-rule-remove aria-label="移除规则">×</button></div>`;
+  return uiHTML`<div class="row step-rule-row" data-step-rule-row="${kind}:${index}">${fields}<button data-step-rule-remove aria-label="移除规则">×</button></div>`;
 }
 export function bindStepEditor(container, step) {
   if (isControlStep(step)) return bindControlEditor(container, step);
@@ -495,7 +496,7 @@ export function bindStepEditor(container, step) {
         row.querySelector("[data-step-file]").hidden = state.type !== "file";
         row.querySelector("[data-step-file]").value = "";
         row.querySelector("[data-step-value]").value = "";
-        status.textContent = state.type === "file" ? "未选择文件" : "";
+        status.textContent = uiText(state.type === "file" ? "未选择文件" : "");
       };
       row.querySelector("[data-step-file]").onchange = async (event) => {
         const file = event.target.files[0];

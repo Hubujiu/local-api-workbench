@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { escapeCode as esc, highlightJSON } from "./code-format.js";
 import { httpResponseHeaderRows } from "./http-response-headers.js";
 import { prettyResponseJSON } from "./http-success-response.js";
@@ -5,7 +6,7 @@ import { icon } from "./icons.js";
 import { mockURL } from "./mock-target.js";
 
 const empty = () =>
-  `<div class="recent-preview-empty muted">${icon("body-empty")}<p>暂无数据</p></div>`;
+  uiHTML`<div class="recent-preview-empty muted">${icon("body-empty")}<p>暂无数据</p></div>`;
 const text = (value) =>
   typeof value === "object" && value !== null
     ? JSON.stringify(value, null, 2)
@@ -63,7 +64,7 @@ export function savedPreviewContent({
       ? pairTable(pairs(example.headers), "示例响应头")
       : "") + body(example.body),
   ]);
-  return `<div class="recent-preview-title"><h2>${esc(definition.name || "未命名接口")}</h2>${status ? `<span class="recent-preview-chip">${esc(status)}</span>` : ""}</div>
+  return uiHTML`<div class="recent-preview-title"><h2>${esc(definition.name || "未命名接口")}</h2>${status ? `<span class="recent-preview-chip">${esc(status)}</span>` : ""}</div>
     <div class="recent-preview-address">${method(definition.method || "")}<span>${esc(definition.url)}</span></div>
     <p class="recent-preview-meta muted">更新时间 <time datetime="${esc(updated)}">${esc(new Date(updated).toLocaleString("zh-CN", { hour12: false }))}</time></p>
     ${definition.description ? `<p class="recent-preview-description">${esc(definition.description)}</p>` : ""}
@@ -100,7 +101,7 @@ export function sentPreviewContent(record) {
   const requestBody = ["urlencoded", "form-data"].includes(request.bodyType)
     ? pairTable(pairs(request.form), "请求体")
     : body(request.body);
-  return `<div class="recent-preview-address">${method(request.method || "")}<span>${esc(request.url || record.name)}</span></div>
+  return uiHTML`<div class="recent-preview-address">${method(request.method || "")}<span>${esc(request.url || record.name)}</span></div>
     <div class="recent-preview-meta muted">${Number.isInteger(status) && status > 0 ? `<span class="recent-preview-chip ${status < 400 ? "success" : "failed"}">${status}</span>` : ""}${metrics.map((metric) => `<span>${esc(metric)}</span>`).join("")}</div>
     ${response.error || (!response.status && record.failure) ? `<p class="failed">${esc(response.error || text(record.failure))}</p>` : ""}
     <details class="recent-preview-section" open><summary>请求详情</summary>
@@ -132,7 +133,7 @@ export async function openRecentPreview(
   dialog.dataset.kind = kind;
   download.hidden = !exportRecord;
   download.onclick = exportRecord || null;
-  content.innerHTML = '<p role="status" class="muted">正在读取预览…</p>';
+  content.innerHTML = uiHTML('<p role="status" class="muted">正在读取预览…</p>');
   dialog.addEventListener(
     "close",
     () => {

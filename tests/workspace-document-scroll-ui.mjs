@@ -131,8 +131,8 @@ try {
   assert.deepEqual(visualMetrics, {
     footerY: 931,
     frameBottom: 958,
-    previewInk: "rgb(96, 98, 102)",
-    h2Rule: "rgb(220, 220, 226)",
+    previewInk: "rgb(23, 28, 38)",
+    h2Rule: "rgb(226, 230, 239)",
     h2RuleWidth: "1px",
   });
 

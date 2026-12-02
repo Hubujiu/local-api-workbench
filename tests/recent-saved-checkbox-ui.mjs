@@ -103,6 +103,7 @@ try {
           height: 16,
         },
         caret: "hide",
+        animations: "disabled",
       });
       return pixels
         .evaluate(async (data) => {
@@ -142,15 +143,15 @@ try {
     const expected =
       theme === "dark"
         ? {
-            row: "#1e1a12",
-            border: "#756956",
-            fill: "#bea278",
-            tick: "#241d13",
+            row: "#141821",
+            border: "#323e56",
+            fill: "#6380ff",
+            tick: "#ffffff",
           }
         : {
             row: "#ffffff",
-            border: "#978870",
-            fill: "#8f7950",
+            border: "#cdd4e3",
+            fill: "#3b5bdb",
             tick: "#ffffff",
           };
     const idle = await sample("idle");
@@ -160,9 +161,12 @@ try {
     assert.equal((await style()).appearance, "none");
     await capture("idle");
     await check.hover();
+    await check.evaluate((element) =>
+      Promise.allSettled(element.getAnimations().map((item) => item.finished)),
+    );
     assert.notEqual(
       (await style()).border,
-      theme === "dark" ? "rgb(117, 105, 86)" : "rgb(151, 136, 112)",
+      theme === "dark" ? "rgb(50, 62, 86)" : "rgb(205, 212, 227)",
     );
     await check.press("Space");
     assert(await check.isChecked());

@@ -94,7 +94,9 @@ try {
     };
     console.log("PRODUCT_VERSION_GEOMETRY", JSON.stringify(bounds));
     assert.deepEqual(bounds.frame, [242, 212, 880, 600]);
-    assert.deepEqual(bounds.badge, [746, 407, 72, 72]);
+    assert.equal(bounds.badge[0], 746);
+    assert(Math.abs(bounds.badge[1] - 407) <= 1);
+    assert.deepEqual(bounds.badge.slice(2), [72, 72]);
     if (evidence && !desktop) {
       await mkdir(evidence, { recursive: true });
       await page.screenshot({

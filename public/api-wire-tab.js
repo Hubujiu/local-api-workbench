@@ -1,6 +1,8 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { highlightJSON } from "./code-format.js";
 import { prettyResponseJSON } from "./http-success-response.js";
 import { icon } from "./icons.js";
+import { activeFolderPaths, folderDisplayPath } from "./folder-tree.js";
 import {
   directoryDescriptionHTML,
   directoryListHTML,
@@ -99,20 +101,12 @@ function strip(entries, active, attribute, label) {
 }
 
 export function directoryOptions(project) {
-  const paths = new Set();
-  const entries = [
-    ...(project.folders || []),
-    ...[project.requests, project.documents, project.protocols,
-      project.settings?.grpcDefinitions, project.settings?.socketioDefinitions]
-      .flatMap((items) => (items || []).filter(({ deletedAt }) => !deletedAt).map(({ folder }) => folder)),
-  ];
-  for (const path of entries) {
-    if (!path) continue;
-    const parts = path.split("/");
-    for (let depth = 1; depth <= parts.length; depth++)
-      paths.add(parts.slice(0, depth).join("/"));
-  }
-  return [["", "根目录"], ...[...paths].sort((a, b) => a.localeCompare(b))];
+  const options = [...activeFolderPaths(project)].map((path) => [
+    path,
+    folderDisplayPath(path, project.settings),
+  ]);
+  options.sort((a, b) => a[1].localeCompare(b[1]));
+  return [["", "根目录"], ...options];
 }
 
 export function renderDirectoryTab(tab, project) {
@@ -131,9 +125,8 @@ export function renderDirectoryTab(tab, project) {
     "folder",
     "上级目录",
     directoryOptions(project).filter(
-      (path) =>
+      ([path]) =>
         !tab.path ||
-        Array.isArray(path) ||
         (path !== tab.path && !path.startsWith(tab.path + "/")),
     ),
     tab.folder,
@@ -150,7 +143,7 @@ export function renderDirectoryTab(tab, project) {
 }
 
 function frame(tab, html, address = "") {
-  return `<section class="api-wire-tab${tab.type === "folder" ? " api-directory-tab" : ""}" aria-label="${esc(wireTabBadges[tab.type])} 工作区"><header class="wire-title">${field("name", "名称", tab.name)}${tab.type === "tcp" ? '<button type="button" id="wire-new-method">新建TCP方法</button>' : ""}${tab.definition || (tab.type === "folder" && tab.path) ? '<button type="button" id="wire-share">分享</button>' : ""}<button type="button" id="wire-save" class="primary">保存</button></header>${address}${html}</section>`;
+  return uiHTML`<section class="api-wire-tab${tab.type === "folder" ? " api-directory-tab" : ""}" aria-label="${esc(wireTabBadges[tab.type])} 工作区"><header class="wire-title">${field("name", "名称", tab.name)}${tab.type === "tcp" ? uiHTML('<button type="button" id="wire-new-method">新建TCP方法</button>') : ""}${tab.definition || (tab.type === "folder" && tab.path) ? uiHTML('<button type="button" id="wire-share">分享</button>') : ""}<button type="button" id="wire-save" class="primary">保存</button></header>${address}${html}</section>`;
 }
 
 function addressBar(tab, target, status) {
@@ -159,8 +152,8 @@ function addressBar(tab, target, status) {
   const controls =
     tab.type === "tcp"
       ? ""
-      : `<button type="button" id="wire-send" class="primary"${tab.running || status?.phase === "stopping" ? " disabled" : ""}>${status?.canStop ? (sse ? "关闭连接" : "断开连接") : sse || tcp ? "发送" : "连接"}</button>`;
-  return `<div class="wire-address">${sse ? select("method", "方法", sseMethods, tab.method) : tcp ? '<span class="method">TCP</span>' : ""}${field("address", tcp ? "服务器地址" : "URL", target.address, `placeholder="${tcp ? "127.0.0.1:12345" : sse ? "输入事件流 URL" : "ws:// 或 wss://"}" ${status?.canStop || tab.running ? "disabled" : ""}`)}${controls}${tab.running ? '<button type="button" id="wire-cancel">取消</button>' : ""}</div>`;
+      : `<button type="button" id="wire-send" class="primary"${tab.running || status?.phase === "stopping" ? " disabled" : ""}>${uiText(status?.canStop ? (sse ? "关闭连接" : "断开连接") : sse || tcp ? "发送" : "连接")}</button>`;
+  return `<div class="wire-address">${sse ? select("method", "方法", sseMethods, tab.method) : tcp ? '<span class="method">TCP</span>' : ""}${field("address", tcp ? "服务器地址" : "URL", target.address, `placeholder="${tcp ? "127.0.0.1:12345" : sse ? "输入事件流 URL" : "ws:// 或 wss://"}" ${status?.canStop || tab.running ? "disabled" : ""}`)}${controls}${tab.running ? uiHTML('<button type="button" id="wire-cancel">取消</button>') : ""}</div>`;
 }
 
 function tcpSettings(tab) {
@@ -178,7 +171,7 @@ function tcpSettings(tab) {
 
 function messageEditor(tab) {
   const message = tab.messages[tab.messageIndex];
-  return `<div class="wire-message"><aside aria-label="消息列表">${tab.messages
+  return uiHTML`<div class="wire-message"><aside aria-label="消息列表">${tab.messages
     .map(
       (draft, index) =>
         `<button type="button" class="ghost ${index === tab.messageIndex ? "active" : ""}" data-wire-message="${index}">${esc(draft.name)}</button>`,
@@ -224,7 +217,7 @@ function requestPanel(tab, target) {
           ["xml", "raw · XML"],
         ],
         tab.bodyType,
-      )}${tab.bodyType === "none" ? '<div class="wire-empty">当前请求未包含 Body</div>' : area("body", "请求正文", tab.body, { "form-data": "name=value", urlencoded: "name=value", binary: "Base64", msgpack: "JSON" }[tab.bodyType] || "")}`;
+      )}${tab.bodyType === "none" ? uiHTML('<div class="wire-empty">当前请求未包含 Body</div>') : area("body", "请求正文", tab.body, { "form-data": "name=value", urlencoded: "name=value", binary: "Base64", msgpack: "JSON" }[tab.bodyType] || "")}`;
     case "settings":
       return tab.type === "websocket"
         ? field(
@@ -299,7 +292,7 @@ export function wireStatus(tab) {
         : "neutral";
   const duration =
     Date.parse(result?.finishedAt) - Date.parse(result?.createdAt);
-  return `<span class="wire-status-indicator" data-tone="${tone}">${label ? `<span class="wire-status-label">${label}</span>` : ""}${result?.status ? `<span class="wire-status-code" data-tone="${failure ? "error" : "success"}"><span class="wire-visually-hidden">状态码 </span>${esc(result.status)}</span>` : ""}${Number.isFinite(duration) && duration >= 0 ? `<span class="wire-status-metric">${duration < 1000 ? duration + " ms" : (duration / 1000).toFixed(2) + " s"}</span>` : ""}</span>`;
+  return `<span class="wire-status-indicator" data-tone="${tone}">${label ? `<span class="wire-status-label">${label}</span>` : ""}${result?.status ? uiHTML`<span class="wire-status-code" data-tone="${failure ? "error" : "success"}"><span class="wire-visually-hidden">状态码 </span>${esc(result.status)}</span>` : ""}${Number.isFinite(duration) && duration >= 0 ? `<span class="wire-status-metric">${duration < 1000 ? duration + " ms" : (duration / 1000).toFixed(2) + " s"}</span>` : ""}</span>`;
 }
 
 function wireEventBadge(event) {
@@ -318,7 +311,7 @@ function wireEventStream(tab, events) {
     ? data.filter((_, index) => events[index].direction === "received").join("")
     : wireEventData(selected);
   const pretty = prettyResponseJSON(content);
-  return `<div class="wire-event-stream">
+  return uiHTML`<div class="wire-event-stream">
     <section class="wire-event-feed" aria-label="事件列表">
       <div class="wire-event-toolbar"><strong>事件列表</strong><span class="wire-event-count">${events.length} 条</span></div>
       <ul class="wire-event-list">${events.map((event, index) => `<li><button type="button" class="wire-event-row" data-wire-event-id="${esc(event.id)}"${!tab.aggregate && event === selected ? ' aria-current="true"' : ""}><span class="wire-event-row-head">${wireEventBadge(event)}${event.sse?.id ? `<span class="wire-event-id">#${esc(event.sse.id)}</span>` : ""}${wireEventTime(event)}</span><code class="wire-event-preview">${esc(data[index] || "空事件")}</code></button></li>`).join("")}</ul>
@@ -329,10 +322,10 @@ function wireEventStream(tab, events) {
           <button type="button" data-wire-live-view="event" aria-pressed="${!tab.aggregate}">事件详情</button>
           <button type="button" data-wire-live-view="aggregate" aria-pressed="${Boolean(tab.aggregate)}">消息聚合</button>
         </div>
-        <span class="wire-content-format">${pretty === null ? "文本" : "JSON"}</span>
+        <span class="wire-content-format">${uiText(pretty === null ? "文本" : "JSON")}</span>
       </div>
-      ${tab.aggregate ? "" : `<div class="wire-event-meta">${wireEventBadge(selected)}${selected.sse?.id ? `<span class="wire-event-id">ID ${esc(selected.sse.id)}</span>` : ""}${wireEventTime(selected)}${selected.truncated ? '<span class="wire-event-id">内容已截断</span>' : ""}</div>`}
-      <div class="wire-event-code" tabindex="0" aria-label="${tab.aggregate ? "聚合正文" : "事件正文"}"><pre>${pretty === null ? esc(content) : highlightJSON(pretty)}</pre></div>
+      ${tab.aggregate ? "" : `<div class="wire-event-meta">${wireEventBadge(selected)}${selected.sse?.id ? `<span class="wire-event-id">ID ${esc(selected.sse.id)}</span>` : ""}${wireEventTime(selected)}${selected.truncated ? uiHTML('<span class="wire-event-id">内容已截断</span>') : ""}</div>`}
+      <div class="wire-event-code" tabindex="0" aria-label="${uiText(tab.aggregate ? "聚合正文" : "事件正文")}"><pre>${pretty === null ? esc(content) : highlightJSON(pretty)}</pre></div>
     </section>
   </div>`;
 }
@@ -346,7 +339,7 @@ export function wireResponse(tab) {
     const canSave =
       events.some((event) => event.direction === "received") ||
       result?.body !== undefined;
-    return `<button type="button" id="wire-add-example"${canSave ? "" : " disabled"}>保存当前响应为示例</button>${tab.examples.map((example, index) => `<details><summary>示例 ${index + 1}</summary><pre>${esc(example)}</pre><button type="button" data-wire-remove-example="${index}">移除此示例</button></details>`).join("")}`;
+    return uiHTML`<button type="button" id="wire-add-example"${canSave ? "" : " disabled"}>保存当前响应为示例</button>${tab.examples.map((example, index) => uiHTML`<details><summary>示例 ${index + 1}</summary><pre>${esc(example)}</pre><button type="button" data-wire-remove-example="${index}">移除此示例</button></details>`).join("")}`;
   }
   if (tab.response === "headers" || tab.response === "cookies") {
     const rows =
@@ -355,7 +348,7 @@ export function wireResponse(tab) {
         : headers;
     return rows.length
       ? `<dl class="wire-headers">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`
-      : '<div class="wire-empty">暂无数据</div>';
+      : uiHTML('<div class="wire-empty">暂无数据</div>');
   }
   if (tab.response === "actual" && actual)
     return `<pre>${esc(JSON.stringify(actual, null, 2))}</pre>`;
@@ -382,7 +375,7 @@ export function wireResponse(tab) {
   }
   if (result?.body !== undefined || result?.error)
     return `<pre>${esc(result.error || result.body)}</pre>`;
-  return `<div class="wire-empty wire-response-empty"><span class="wire-empty-icon" aria-hidden="true">${icon(tab.type === "sse" ? "protocol-sse" : "protocol-http")}</span><span>${tab.running || tab.session?.canStop ? "等待服务端响应" : result?.state === "closed" ? "连接已结束，未收到消息" : "输入地址并发送请求后查看响应"}</span></div>`;
+  return `<div class="wire-empty wire-response-empty"><span class="wire-empty-icon" aria-hidden="true">${icon(tab.type === "sse" ? "protocol-sse" : "protocol-http")}</span><span>${uiText(tab.running || tab.session?.canStop ? "等待服务端响应" : result?.state === "closed" ? "连接已结束，未收到消息" : "输入地址并发送请求后查看响应")}</span></div>`;
 }
 
 export function renderWireTab(tab, target, project) {
@@ -418,7 +411,7 @@ export function renderWireTab(tab, target, project) {
         ];
   return frame(
     tab,
-    `<div class="wire-request">${strip(tabs, tab.param, "data-wire-param", "请求参数")}${request}</div><section class="wire-response" aria-label="响应"><div class="wire-response-top">${strip(results, tab.response, "data-wire-response", "响应视图")}<div id="wire-status" role="status">${wireStatus(tab)}</div></div><p id="wire-session-notice" class="wire-session-notice" role="status" hidden></p><div id="wire-result">${wireResponse(tab)}</div></section>`,
+    uiHTML`<div class="wire-request">${strip(tabs, tab.param, "data-wire-param", "请求参数")}${request}</div><section class="wire-response" aria-label="响应"><div class="wire-response-top">${strip(results, tab.response, "data-wire-response", "响应视图")}<div id="wire-status" role="status">${wireStatus(tab)}</div></div><p id="wire-session-notice" class="wire-session-notice" role="status" hidden></p><div id="wire-result">${wireResponse(tab)}</div></section>`,
     addressBar(tab, target, tab.session),
   );
 }

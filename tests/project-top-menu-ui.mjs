@@ -110,7 +110,7 @@ try {
   assert.equal(desktop.popup.x, desktop.trigger.x);
   assert.deepEqual(
     [desktop.popup.y, desktop.popup.width, desktop.popup.height],
-    [45, 129, 82],
+    [45, 129, 78],
   );
   assert.equal(desktop.import.y - desktop.create.y, 32);
   await page.mouse.click(990, 150);
@@ -145,6 +145,20 @@ try {
   assert(await page.locator(".recent-workspace").isVisible());
 
   await page.setViewportSize({ width: 430, height: 760 });
+  for (const selector of [
+    "#new-project",
+    "#project-search-trigger",
+    "#open-location",
+    "#save-project",
+    ".top-plan",
+    "#theme",
+  ]) {
+    const control = await box(page.locator(selector));
+    assert(
+      control.width > 16 && control.x >= 0 && control.x + control.width <= 430,
+      selector,
+    );
+  }
   await open();
   const narrow = await box(popup);
   assert(narrow.x >= 8 && narrow.x + narrow.width <= 422);

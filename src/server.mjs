@@ -1,4 +1,7 @@
+import { expandManualMockParameters, interpolateManualParameters } from "./manual-send-parameters.mjs";
+import { captureTextPreviewBytes, manualTextPreviewBytes, decodeResponseText } from "./http-response-encoding.mjs";
 import { checkedProductVersion } from "../public/product-version.js";
+import { readWorkbenchPort, saveWorkbenchPort } from "./data-root-files.mjs";
 import { listenForWorkbench } from "./workbench-listener.mjs";
 import { GrpcOwnerOperations } from "./grpc-owner-operations.mjs";
 import { SessionCreationIntents } from "./grpc-creation-intents.mjs";
@@ -23,6 +26,7 @@ import {
 import { postmanRawExportDefinition } from "./postman-raw-body.mjs";
 import { manualImportError } from "./manual-import.mjs";
 import { projectOwnerResponse } from "./project-owner-projection.mjs";
+import { copyDirectoryClipboard } from "./directory-clipboard.mjs";
 import { nativeOAuth2GrantInput } from "./native-oauth2-grant.mjs";
 import {
   writeDebugVariables,
@@ -149,24 +153,20 @@ import {
 import { recentSavedDefinitions } from "./recent-saved-definitions.mjs";
 import { OAuthManager } from "./oauth.mjs";
 import { ProtocolSessions } from "./protocol-sessions.mjs";
-import { queryRemoteDatabase } from "./remote-database.mjs";
+import { queryRemoteDatabase, testRemoteDatabase } from "./remote-database.mjs";
 import { mutatePostgres } from "./postgres-write.mjs";
 import { mutateMySQL } from "./mysql-write.mjs";
 import { mutateRedis } from "./redis.mjs";
 import { captureSSE, exchangeTCP, exchangeWebSocket } from "./protocols.mjs";
 import { querySQLiteBounded, mutateSQLiteBounded } from "./database.mjs";
 import http from "node:http";
-import { exportDocumentation } from "../public/document-export.js";
-import {
-  documentShareRoute,
-  localShareAvailable,
-  readDocumentShares,
-  selectedShareProject,
-} from "../public/document-share-model.js";
+import { documentShareRoute } from "../public/document-share-model.js";
+import { createDocumentShareAccess } from "./document-share-access.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
+import { WorkbenchNetworkSettings, applyWorkbenchNetwork } from "./workbench-network-settings.mjs";
 import { Store, executeRequest } from "./runtime.mjs";
 import {
   id,
@@ -194,7 +194,16 @@ async function runtimePackageVersion() {
 export async function createApp({
   root = process.env.LOCAL_API_DATA || ".local-api",
   port = Number(process.env.PORT) || 4318,
+  rememberPort = false,
+  resolveSystemProxy,
 } = {}) {
+  const networkSettings = new WorkbenchNetworkSettings(path.resolve(root));
+  const manualHttpRequest = (request, signal, options) => executeRequest(request, signal, {
+    ...options, captureTextPreviewBytes,
+    async configureTransport(normalized, target) {
+      return applyWorkbenchNetwork(normalized, target, await networkSettings.read(), resolveSystemProxy);
+    },
+  });
   const requestedPort = port;
   const version = await runtimePackageVersion();
   const store = new Store(path.resolve(root));
@@ -203,6 +212,7 @@ export async function createApp({
     store,
     request: executeRequest,
   });
+  const documentAccess = createDocumentShareAccess(store);
   const saveWireSession = createWireSessionRecorder(store);
   const protocolSessions = new ProtocolSessions({ onFinish: saveWireSession });
   const protocolIntents = new ProtocolSessionIntents(protocolSessions);
@@ -327,6 +337,11 @@ export async function createApp({
     mcpToken = savedToken;
     if (port === 0) port = savedPort;
   }
+  const previousWorkbenchPort = rememberPort && requestedPort === 0
+    ? await readWorkbenchPort(path.resolve(root))
+    : 0;
+  if (!port) port = previousWorkbenchPort;
+  let documentLinkWarning = "";
   const rememberedMCPSnapshot = () =>
     mcp.remember
       ? {
@@ -469,28 +484,7 @@ export async function createApp({
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
       const sharePath = documentShareRoute.exec(u.pathname);
-      if (sharePath) {
-        res.setHeader("Cache-Control", "no-store");
-        res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.setHeader(
-          "Content-Security-Policy",
-          "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-        );
-        if (req.method !== "GET") {
-          res.setHeader("Allow", "GET");
-          res.writeHead(405);
-          return res.end();
-        }
-        const [, projectId, id] = sharePath;
-        const shareProject = !u.search && await store.get(projectId).catch(() => null);
-        const share = shareProject && !shareProject.archived &&
-          readDocumentShares(shareProject).find((record) => record.id === id);
-        if (!share || !localShareAvailable(share)) {
-          res.writeHead(404);
-          return res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>文档不可用 · Local API</title><main><h1>文档不可用</h1><p>分享可能已关闭、过期或删除。</p></main></html>');
-        }
-        return res.end(exportDocumentation(selectedShareProject(shareProject, share), "html", { attributeKeys: share.attributes }));
-      }
+      if (sharePath) return await documentAccess.reader(req, res, u, sharePath);
       if (u.pathname === "/api/session" && req.method === "GET") {
         if (req.headers["x-local-token"] !== token)
           return json(res, 403, {
@@ -500,6 +494,7 @@ export async function createApp({
           token,
           version,
           instanceId: protocolIntents.instanceId,
+          ...(documentLinkWarning && { documentLinkWarning }),
         });
       }
       if (/^\/oauth1\/callback\/[a-f0-9]{48}$/.test(u.pathname)) {
@@ -1064,6 +1059,17 @@ export async function createApp({
             ),
           );
         }
+        if (u.pathname === "/api/http-response/decode") {
+          res.setHeader("Cache-Control", "no-store");
+          if (req.method !== "POST") return json(res, 405, {error:"响应解码仅支持 POST"});
+          return json(res, 200, decodeResponseText(await body(req)));
+        }
+        if (u.pathname === "/api/workbench/network") {
+          res.setHeader("Cache-Control", "no-store");
+          if (req.method === "GET") return json(res, 200, await networkSettings.summary());
+          if (req.method === "POST") return json(res, 200, await networkSettings.update(await body(req, 1)));
+          return json(res, 405, {error: "此网络设置操作不受支持"});
+        }
         if (u.pathname === "/api/mcp/config") {
           if (req.method === "POST") {
             const generation = mcpPublication.captureRevocation();
@@ -1234,7 +1240,10 @@ export async function createApp({
         }
         if (parts[1] === "projects" && parts[2]) {
           const action = parts[3];
-          if (!action && req.method === "PUT")
+          if (
+            (!action && req.method === "PUT") ||
+            (["directory-clipboard", "api-resource-purge"].includes(action) && req.method === "POST")
+          )
             ownerPutOutcome = createOwnerProjectPutOutcome(parts[2]);
           // Existing terminal evidence must remain readable while its project
           // storage is damaged or requires recovery. Ownership is checked below;
@@ -1254,6 +1263,50 @@ export async function createApp({
                     ["cancel", "reconcile"].includes(parts[5])))));
           const p = evidenceOnly ? { id: parts[2] } : await store.get(parts[2]);
           ownerPutOutcome?.validatedRead();
+          if (action === "directory-clipboard" && parts.length === 4) {
+            if (
+              req.method === "GET" &&
+              u.searchParams.size === 1 &&
+              u.searchParams.has("folder")
+            )
+              return json(res, 200, {
+                text: copyDirectoryClipboard(p, u.searchParams.get("folder")),
+              });
+            if (req.method === "POST" && !u.searchParams.size) {
+              const input = await body(req);
+              if (
+                typeof input?.folder !== "string" ||
+                typeof input.text !== "string" ||
+                Object.keys(input).length !== 4 ||
+                !Number.isSafeInteger(input.configRevision) ||
+                typeof input.fingerprint !== "string" ||
+                !/^[0-9a-f]{64}$/.test(input.fingerprint)
+              )
+                throw Error("目录粘贴参数无效");
+              if (
+                input.configRevision !== (p.configRevision ?? p.revision) ||
+                input.fingerprint !== p._diskFingerprint
+              )
+                throw Error("项目已有其他修改，请刷新项目后重试");
+              const saved = await ownerPutOutcome.save(() => store.save(p, {
+                directoryPaste: { folder: input.folder, text: input.text },
+              }));
+              return json(res, 200, saved);
+            }
+            return json(res, 400, { error: "目录剪贴板参数或操作无效" });
+          }
+          if (action === "document-share-password") {
+            const id = parts[4];
+            if (parts.length !== 5 || u.search || !documentShareRoute.test(`/docs/share/${p.id}/${id}`))
+              return json(res, 400, { error: "分享路径无效" });
+            if (req.method === "GET")
+              return json(res, 200, { password: await documentAccess.ownerPassword(p, id) });
+            if (req.method === "POST") {
+              const { password } = await body(req, 1 / 1024);
+              return json(res, 200, await documentAccess.credential(p.id, id, password));
+            }
+            return json(res, 405, { error: "Method not allowed" });
+          }
           if (action === "recent-saved-definitions") {
             res.setHeader("Cache-Control", "no-store");
             if (parts.length !== 4 || u.search)
@@ -1284,11 +1337,13 @@ export async function createApp({
             req.method === "POST"
           ) {
             if (u.searchParams.size) throw Error("继承图操作不接受查询参数");
-            return json(
-              res,
-              200,
-              await store.editNativeInheritance(p.id, await body(req)),
-            );
+            const input = await body(req);
+            if (input?.operation?.type === "edit-folder") {
+              ownerPutOutcome = createOwnerProjectPutOutcome(p.id);
+              ownerPutOutcome.validatedRead();
+              return json(res, 200, await ownerPutOutcome.save(() => store.editNativeInheritance(p.id, input)));
+            }
+            return json(res, 200, await store.editNativeInheritance(p.id, input));
           }
           if (
             action === "curl-draft" &&
@@ -1455,7 +1510,7 @@ export async function createApp({
           }
 
           if (
-            ["api-resource-trash", "api-resource-restore"].includes(action) &&
+            ["api-resource-trash", "api-resource-restore", "api-resource-purge"].includes(action) &&
             parts.length === 4 &&
             req.method === "POST"
           ) {
@@ -1466,7 +1521,9 @@ export async function createApp({
               200,
               action === "api-resource-trash"
                 ? await store.trashAPIResources(p.id, input)
-                : await store.restoreAPIResources(p.id, input),
+                : action === "api-resource-purge"
+                  ? await ownerPutOutcome.save(() => store.purgeAPIResources(p.id, input))
+                  : await store.restoreAPIResources(p.id, input),
             );
           }
           if (action === "cookies") {
@@ -2459,6 +2516,20 @@ export async function createApp({
               return json(res, 200, { revoked: true });
             }
           }
+          if (action === "database-test" && parts.length === 4 && req.method === "POST" && !u.search) {
+            const config = await body(req);
+            const controller = new AbortController();
+            const cancel = () => { if (!res.writableFinished) controller.abort(); };
+            res.once("close", cancel);
+            if (res.destroyed) return;
+            try {
+              const result = await testRemoteDatabase(config, controller.signal);
+              if (!res.destroyed) return json(res, 200, result);
+            } finally {
+              res.off("close", cancel);
+            }
+            return;
+          }
           if (action === "database" && req.method === "POST") {
             const b = await body(req);
             if (b.allowWrite !== undefined && typeof b.allowWrite !== "boolean")
@@ -2647,6 +2718,9 @@ export async function createApp({
                 env,
                 request.postmanCollectionId,
               );
+              if (b.recognizeMock !== undefined && typeof b.recognizeMock !== "boolean")
+                throw Error("请求 Mock 识别选项必须为布尔值");
+              const resolveService = createServiceRequestResolver(p, context.environment.id);
               const single = await runPlan(
                 snapshotPlan(
                   {
@@ -2657,7 +2731,7 @@ export async function createApp({
                   { preWaitAdmission: manualHTTPPreWait },
                 ),
                 env,
-                executeRequest,
+                manualHttpRequest,
                 {
                   ...scoped,
                   preWaitAdmission: manualHTTPPreWait,
@@ -2669,10 +2743,8 @@ export async function createApp({
                     context.environment.id,
                   ),
                   signal: controller.signal,
-                  prepareRequest: createServiceRequestResolver(
-                    p,
-                    context.environment.id,
-                  ),
+                  interpolateRequestValue: b.recognizeMock === undefined ? undefined : interpolateManualParameters,
+                  prepareRequest: (value) => resolveService(b.recognizeMock ? expandManualMockParameters(value) : value),
                 },
               );
               const result = single.results[0];
@@ -2702,6 +2774,7 @@ export async function createApp({
               );
               return json(res, 200, {
                 ...result.response,
+                textPreviewBytes: manualTextPreviewBytes(result.response),
                 runId,
                 ...receipt,
                 outcome: result.status,
@@ -3140,10 +3213,11 @@ export async function createApp({
     if (
       error.code !== "EADDRINUSE" ||
       requestedPort !== 0 ||
-      !persistedMCP?.remember
+      (!persistedMCP?.remember && !previousWorkbenchPort)
     )
       throw error;
-    await mcpPublication.run(async () => {
+    if (!persistedMCP?.remember) await listenForWorkbench(server, 0);
+    else await mcpPublication.run(async () => {
       mcp.enabled = false;
       mcpToken = "";
       mcpWarning =
@@ -3155,6 +3229,17 @@ export async function createApp({
         port: server.address().port,
       });
     });
+  }
+
+  if (rememberPort && requestedPort === 0 && previousWorkbenchPort !== server.address().port) {
+    if (previousWorkbenchPort)
+      documentLinkWarning = "本机访问端口已更改，请在文档分享中重新复制链接。";
+    try {
+      await saveWorkbenchPort(path.resolve(root), server.address().port);
+    } catch (error) {
+      await new Promise((resolve) => server.close(resolve));
+      throw error;
+    }
   }
 
   // Only the final listener owns application shutdown. Rebinding an OS-assigned

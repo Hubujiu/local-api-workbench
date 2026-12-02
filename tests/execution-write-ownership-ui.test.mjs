@@ -1,4 +1,5 @@
 import { createDebugExampleDrafts } from "../public/http-debug-examples.js";
+import { uiText } from "../public/workbench-language.js";
 import { createHTTPPreWaitDrafts } from "../public/http-pre-wait.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -101,6 +102,7 @@ function harness(initial = fixture()) {
     "debugExampleDrafts",
     "nativeRequestLifecycle",
     "adoptVariableWrites",
+    "uiText",
     "assert",
     `
  const debugAuthDrafts = new WeakMap();
@@ -137,6 +139,7 @@ function harness(initial = fixture()) {
       createDebugExampleDrafts(),
       native,
       adoptVariableWrites,
+      uiText,
       assert,
     ),
     calls,

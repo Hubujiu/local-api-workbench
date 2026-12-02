@@ -1,3 +1,5 @@
+import { directoryOpenAPIVersion } from "./directory-openapi-version.mjs";
+import { exportDirectoryProtocols } from "./directory-protocol-export.mjs";
 import {
   exportPostmanDefinition,
   POSTMAN_DEFINITION_FORMAT,
@@ -56,7 +58,8 @@ export function scopedExportArguments(
       : []),
   ]);
   if (Object.keys(value).some((key) => !allowed.has(key))) fail("未知参数");
-  const openAPI = allowOpenAPI && value.format === "openapi";
+  const openAPI =
+    allowOpenAPI && ["openapi", "openapi31", "swagger2"].includes(value.format);
   if (!formats.includes(value.format) && !openAPI)
     fail("format 必须为已支持的定义格式");
   if (
@@ -170,14 +173,24 @@ function build(project, args) {
   // their own semantic and readback validation, without running user code.
   let document;
   try {
+    const individualProtocols =
+      args.selection.mode === "explicit" &&
+      args.selection.resources.some(({ kind }) =>
+        ["protocol", "grpc", "socketio"].includes(kind),
+      );
+    if (individualProtocols && args.format !== "apipost")
+      throw Error("此格式无法单独表示协议接口");
     const convert = {
       [POSTMAN_DEFINITION_FORMAT]: exportPostmanDefinition,
-      apipost: exportApipost,
+      apipost: individualProtocols ? exportDirectoryProtocols : exportApipost,
       "apipost-directory": exportApipostDirectory,
       openapi: exportOpenAPI,
+      openapi31: exportOpenAPI,
+      swagger2: exportOpenAPI,
     }[args.format];
     document = convert(prepared.project, options);
-    if (args.format === "openapi") {
+    if (["openapi", "openapi31", "swagger2"].includes(args.format)) {
+      document = directoryOpenAPIVersion(document, args.format);
       const methods = new Set([
         "get",
         "put",
@@ -232,7 +245,10 @@ function build(project, args) {
         }
       : {}),
     warnings: [
-      ...(args.format === "openapi"
+      ...(args.format === "apipost" && document.apis?.some((node) => node.target_type === "socketio")
+        ? ["Apipost 单机版 2.0.1 手动导入文件时会跳过 Socket.IO。可在目录接口列表中逐条选择 Socket.IO，使用 Apipost 剪贴板迁移。"]
+        : []),
+      ...(["openapi", "openapi31", "swagger2"].includes(args.format)
         ? [
             "Swagger 文件包含接口规范及所需 Schema，环境和值、工作台辅助配置可能未写入。",
           ]

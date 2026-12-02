@@ -141,7 +141,7 @@ try {
   const desktop = await geometry();
   console.log("API_WELCOME_GEOMETRY", JSON.stringify(desktop));
   await capture("desktop");
-  assert(Math.abs(desktop.brand[0] - 549) <= 2);
+  assert.equal(desktop.brand[0], desktop.card[0]);
   assert(Math.abs(desktop.brand[1] - 219) <= 2);
   assert.equal(desktop.card[2], 620);
   assert(Math.abs(desktop.card[1] - 329) <= 4);
@@ -167,7 +167,10 @@ try {
   const theme = page.locator("#theme");
   const isDark = () => page.locator("body.dark").count();
   const palette = () =>
-    welcome.evaluate((view) => {
+    welcome.evaluate(async (view) => {
+      await Promise.allSettled(
+        view.getAnimations({ subtree: true }).map((item) => item.finished),
+      );
       const css = (selector) => getComputedStyle(view.querySelector(selector));
       const own = getComputedStyle(view);
       const doc = getComputedStyle(view.ownerDocument.body);
@@ -187,6 +190,7 @@ try {
         copy: css(".api-welcome-card p").color,
         intro: css(".api-welcome-intro").color,
         primary: primary.backgroundColor,
+        primarySurface: primary.borderTopColor,
         primaryText: primary.color,
         import: importButton.backgroundColor,
         importBorder: importButton.borderTopColor,
@@ -211,30 +215,31 @@ try {
   const light = await palette();
   assert.deepEqual(
     [light.canvas, light.panel, light.primary],
-    ["rgba(0, 0, 0, 0)", "rgb(249, 245, 234)", "rgb(138, 107, 60)"],
+    ["rgba(0, 0, 0, 0)", "rgb(247, 249, 252)", "rgba(0, 0, 0, 0)"],
   );
   await theme.click();
   assert.equal(await isDark(), 1);
   const dark = await palette();
   console.log("API_WELCOME_DARK_PALETTE", JSON.stringify(dark));
   assert.deepEqual(dark, {
-    canvas: "rgb(29, 26, 19)",
-    canvasFallback: "rgb(30, 26, 18)",
-    sidebar: "rgb(21, 18, 13)",
-    panel: "rgb(23, 20, 15)",
-    panelBorder: "rgb(44, 39, 33)",
-    copy: "rgb(166, 155, 131)",
-    intro: "rgb(166, 155, 131)",
-    primary: "rgb(228, 202, 145)",
-    primaryText: "rgb(32, 26, 16)",
-    import: "rgb(29, 26, 19)",
-    importBorder: "rgb(49, 44, 38)",
-    create: "rgb(29, 26, 19)",
-    createBorder: "rgb(49, 44, 38)",
+    canvas: "rgb(20, 24, 33)",
+    canvasFallback: "rgb(20, 24, 33)",
+    sidebar: "rgb(16, 20, 28)",
+    panel: "rgb(27, 33, 48)",
+    panelBorder: "rgb(35, 43, 60)",
+    copy: "rgb(180, 192, 212)",
+    intro: "rgb(180, 192, 212)",
+    primary: "rgba(0, 0, 0, 0)",
+    primarySurface: "rgb(99, 128, 255)",
+    primaryText: "rgb(20, 24, 33)",
+    import: "rgb(27, 33, 48)",
+    importBorder: "rgb(35, 43, 60)",
+    create: "rgb(27, 33, 48)",
+    createBorder: "rgb(35, 43, 60)",
   });
   assert(contrast(dark.copy, dark.panel) >= 4.5);
   assert(contrast(dark.intro, dark.canvas) >= 4.5);
-  assert(contrast(dark.primaryText, dark.primary) >= 4.5);
+  assert(contrast(dark.primaryText, dark.primarySurface) >= 4.5);
   assert.deepEqual(await geometry(), desktop);
   await capture("desktop-dark");
   await mcp.press("Tab");

@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { sseCaptureView } from "./sse-capture-owner.js";
 
 const esc = (value) =>
@@ -15,7 +16,7 @@ export function selectedSSEWorkbench(
 ) {
   if (item?.type !== "sse") return "";
   const captureView = sseCaptureView(capture, item.url);
-  return `<section class="selected-sse-workbench" aria-label="SSE 调试">
+  return uiHTML`<section class="selected-sse-workbench" aria-label="SSE 调试">
     <header class="sse-workbench-tab"><strong>SSE</strong><span>${esc(item.name)}</span></header>
     <section class="sse-workbench-setup" aria-label="连接配置">
       <div class="sse-workbench-name"><h1>实时协议调试</h1><input id="protocol-name" aria-label="连接名称" placeholder="连接名称" value="${esc(item.name)}"></div>

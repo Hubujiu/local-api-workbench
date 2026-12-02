@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const esc = (value) =>
@@ -18,6 +19,24 @@ export const interfaceStatuses = (settings) =>
   settings?.statuses ?? defaultInterfaceStatuses;
 export const interfaceDefaultStatus = (statuses) =>
   statuses.find(({ isDefault }) => isDefault) || statuses[0];
+
+export function normalizeInterfaceTags(tags) {
+  if (tags === undefined) return undefined;
+  if (
+    !Array.isArray(tags) ||
+    tags.length > 100 ||
+    tags.some(
+      (tag) =>
+        typeof tag !== "string" ||
+        !tag.trim() ||
+        tag.length > 100 ||
+        !tag.isWellFormed() ||
+        /[\r\n\0]/.test(tag),
+    )
+  )
+    throw Error("接口最多可保存 100 个标签，每个标签最多 100 字");
+  return [...new Set(tags.map((tag) => tag.trim()))];
+}
 
 export function requestStatusOptions(settings, statusId) {
   const statuses = settings?.statuses;
@@ -41,14 +60,14 @@ export function interfaceStatusPanel(project) {
     .map(({ id, name, color }) => {
       const current = id === defaultId;
       const safeColor = /^#[0-9a-f]{6}$/i.test(color) ? color : "#7083a8";
-      return `<tr>
+      return uiHTML`<tr>
       <td><div class="interface-status-name"><span class="interface-status-dot" data-status-color="${safeColor}" aria-hidden="true"></span><span>${esc(name)}</span>
-        ${current ? '<span class="interface-status-default">默认</span>' : `<button type="button" class="ghost interface-status-set-default" data-interface-status-default="${esc(id)}" aria-label="将 ${esc(name)} 设为默认状态">默认</button>`}</div></td>
+        ${current ? uiHTML('<span class="interface-status-default">默认</span>') : uiHTML`<button type="button" class="ghost interface-status-set-default" data-interface-status-default="${esc(id)}" aria-label="将 ${esc(name)} 设为默认状态">默认</button>`}</div></td>
       <td><button type="button" class="ghost interface-status-trash" data-interface-status-remove="${esc(id)}" aria-label="删除 ${esc(name)}"${current ? ' disabled title="默认状态受保护"' : ""}>${icon("♲")}</button></td>
     </tr>`;
     })
     .join("");
-  return `<section class="page settings-content interface-status-page" aria-labelledby="interface-status-title">
+  return uiHTML`<section class="page settings-content interface-status-page" aria-labelledby="interface-status-title">
     <header class="page-head"><h1 id="interface-status-title">接口状态</h1><button id="interface-status-add" type="button" class="primary">新建</button></header>
     <ol class="notice interface-status-help"><li>新建接口会使用默认状态。</li><li>默认状态不能删除。</li><li>删除其他状态后，使用该状态的接口会切换到默认状态。</li></ol>
     <div class="interface-status-table"><table aria-label="接口状态"><thead><tr><th scope="col">接口状态</th><th scope="col">操作</th></tr></thead><tbody>${rows}
@@ -165,10 +184,10 @@ export function settingsSidebar(
   collapsed = new Set(),
 ) {
   const link = (id, title, glyph) =>
-    `<button type="button" data-settings-anchor="${id}" class="${active === id ? "active" : ""}"${active === id ? ' aria-current="page"' : ""}>${glyph ? icon(glyph) : ""}${title}</button>`;
+    `<button type="button" data-settings-anchor="${id}" class="${active === id ? "active" : ""}"${active === id ? ' aria-current="page"' : ""}>${glyph ? icon(glyph) : ""}${uiText(title)}</button>`;
   const group = (id, title, glyph, content) =>
-    `<details data-settings-group="${id}"${collapsed.has(id) ? "" : " open"}><summary>${icon(glyph)}<span>${title}</span>${icon("chevron-down")}</summary><div>${content}</div></details>`;
-  return `<nav class="settings-nav" aria-label="项目配置">
+    `<details data-settings-group="${id}"${collapsed.has(id) ? "" : " open"}><summary>${icon(glyph)}<span>${uiText(title)}</span>${icon("chevron-down")}</summary><div>${content}</div></details>`;
+  return uiHTML`<nav class="settings-nav" aria-label="项目配置">
     ${link("settings-basic", "基本设置", "⚙")}
     ${group("mock", "Mock 服务", "helper-mock", link("settings-mock", "Mock 设置") + link("settings-mock-fields", "智能 Mock 匹配"))}
     ${group(
@@ -185,8 +204,8 @@ export function settingsSidebar(
         .map(([id, title]) => link(id, title))
         .join(""),
     )}
-    ${group("transfer", "导入 / 导出", "import-file", link("settings-import", "导入项目（手动）") + '<button type="button" id="export">导出项目</button>')}
+    ${group("transfer", "导入 / 导出", "import-file", link("settings-import", "导入项目（手动）") + uiHTML('<button type="button" id="export">导出项目</button>'))}
     ${link("settings-mcp", "MCP 连接", "⇄")}
-    ${group("more", "更多配置", "more", link("settings-environments", "环境与服务") + link("settings-global-parameters", "全局请求参数") + '<button type="button" data-page="database">数据库连接</button>')}
+    ${group("more", "更多配置", "more", link("settings-environments", "环境与服务") + link("settings-global-parameters", "全局请求参数") + uiHTML('<button type="button" data-page="database">数据库连接</button>'))}
   </nav>`;
 }
