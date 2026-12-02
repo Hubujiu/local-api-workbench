@@ -636,7 +636,7 @@ export function createWorkspace(session: string, desktop?: any) {
     field: string,
     scope: "project" | "settings",
     nextValue: (previous: any, snapshot: RecordData) => any,
-    updateReferences?: (project: RecordData) => RecordData,
+    updateReferences?: (project: RecordData, saved?: RecordData) => RecordData,
   ) {
     const owner = project(),
       epoch = generation,
@@ -645,12 +645,16 @@ export function createWorkspace(session: string, desktop?: any) {
       throw Error("请等待当前项目操作完成");
     const read = (p: RecordData) =>
       (scope === "settings" ? p.settings : p)?.[field];
-    const patch = (p: RecordData, value: any): RecordData => {
+    const patch = (
+      p: RecordData,
+      value: any,
+      saved?: RecordData,
+    ): RecordData => {
       const updated =
         scope === "project"
           ? { ...p, [field]: value }
           : { ...p, settings: { ...p.settings, [field]: value } };
-      return updateReferences ? updateReferences(updated) : updated;
+      return updateReferences ? updateReferences(updated, saved) : updated;
     };
     const path = projectPath();
     lifecycle.set(true);
@@ -679,7 +683,7 @@ export function createWorkspace(session: string, desktop?: any) {
       const live = project()!;
       const adopted =
         JSON.stringify(read(live)) === JSON.stringify(read(owner))
-          ? patch(live, read(saved))
+          ? patch(live, read(saved), saved)
           : live;
       project.set({
         ...adopted,

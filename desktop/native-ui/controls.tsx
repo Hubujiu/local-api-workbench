@@ -72,11 +72,14 @@ export const colors = () => (colorScheme() === "dark" ? dark : light);
 export const row: ViewStyle = { flexDirection: "row", alignItems: "center" };
 const assets = new Map<string, string>();
 export function Glyph(p: { name: string; size?: number; color?: string }) {
+  const sideways = () =>
+    p.name === "chevron-right" || p.name === "chevron-left";
   const source = () => {
-    const key = p.name + "@" + (p.color || colors().muted);
+    const name = sideways() ? "chevron-down" : p.name;
+    const key = name + "@" + (p.color || colors().muted);
     let src = assets.get(key);
     if (!src) {
-      const svg = icon(p.name)
+      const svg = icon(name)
         .replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
         .replace(/currentColor/g, p.color || colors().muted);
       src = "data:image/svg+xml;base64," + btoa(svg);
@@ -87,7 +90,18 @@ export function Glyph(p: { name: string; size?: number; color?: string }) {
   return (
     <Image
       src={source()}
-      style={{ width: p.size || 16, height: p.size || 16, flexShrink: 0 }}
+      style={{
+        width: p.size || 16,
+        height: p.size || 16,
+        flexShrink: 0,
+        ...(sideways()
+          ? {
+              transform: [
+                { rotate: p.name === "chevron-left" ? "90deg" : "-90deg" },
+              ],
+            }
+          : {}),
+      }}
     />
   );
 }

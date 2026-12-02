@@ -99,14 +99,21 @@ test("tab listeners update the existing connection and preserve sending with an 
       calls.push({ route, body });
       return route.endsWith("/watch")
         ? { ...snap(), listeningEvents: body.events, ownerSequence: 2 }
-        : { status: "acknowledged", remoteOutcome: "acknowledged", args: ["ok"] };
+        : {
+            status: "acknowledged",
+            remoteOutcome: "acknowledged",
+            args: ["ok"],
+          };
     },
   });
   f.state.session = { ...snap(), listeningEvents: null, ownerSequence: 2 };
-  f.controller.editListeners([
-    { name: "reply", description: "enabled", enabled: true },
-    { name: "ignored", description: "disabled", enabled: false },
-  ], false);
+  f.controller.editListeners(
+    [
+      { name: "reply", description: "enabled", enabled: true },
+      { name: "ignored", description: "disabled", enabled: false },
+    ],
+    false,
+  );
   assert.equal(f.state.draftDirty, true);
   await f.controller.applyListeners();
   assert.deepEqual(f.state.session.listeningEvents, ["reply"]);
@@ -118,7 +125,10 @@ test("tab listeners update the existing connection and preserve sending with an 
   await f.controller.applyListeners();
   assert.deepEqual(calls, [
     { route: "socketio-sessions/s/watch", body: { events: ["reply"] } },
-    { route: "socketio-sessions/s/send", body: { event: "message", args: [], ackTimeoutMs: 5000 } },
+    {
+      route: "socketio-sessions/s/send",
+      body: { event: "message", args: [], ackTimeoutMs: 5000 },
+    },
   ]);
   await assert.rejects(f.controller.send(), /设置不匹配/);
 });
@@ -712,3 +722,77 @@ test("ack correlation is persisted before dispatch and persistence refusal sends
   assert.equal(f.requests.length, 0);
   assert.deepEqual(f.state.uncertainSessions, ["s"]);
 });
+
+test("asynchronous desktop storage confirms creation intent before dispatch and rejects a departed view", async () => {
+  const storage = deferred(),
+    entered = deferred(),
+    actions = [];
+  const f = fixture({
+    ownerReceipts: true,
+    persistEvidence() {
+      entered.resolve();
+      return storage.promise;
+    },
+    async post(action) {
+      actions.push(action);
+      if (action === "socketio-creation-intents")
+        return {
+          phase: "reserved",
+          definitionId: definition.id,
+          instanceId: crypto.randomUUID(),
+          intentId: crypto.randomUUID(),
+        };
+      return snap();
+    },
+  });
+  const creating = f.controller.connect();
+  await entered.promise;
+  assert.deepEqual(actions, ["socketio-creation-intents"]);
+  invalidateSocketIO(f.state);
+  storage.resolve(true);
+  await creating;
+  assert.deepEqual(actions, ["socketio-creation-intents"]);
+  assert.equal(f.state.uncertainStart, true);
+});
+
+for (const kind of ["send", "ack"])
+  test(
+    "stop during a delayed " +
+      kind +
+      " ledger write never submits the peer operation",
+    async () => {
+      const storage = deferred(),
+        entered = deferred(),
+        actions = [];
+      const f = fixture({
+        ownerReceipts: true,
+        persistEvidence(state) {
+          if (state.pendingSendRecovery || state.pendingAckRecovery) {
+            entered.resolve();
+            return storage.promise;
+          }
+          return Promise.resolve(true);
+        },
+        async post(action) {
+          actions.push(action);
+          return { ...snap("closed"), recordSaved: true };
+        },
+      });
+      f.state.session = {
+        ...snap(),
+        ownerSequence: 0,
+        events: [{ direction: "received", ackId: "in-1", event: "incoming" }],
+      };
+      f.state.event = "outgoing";
+      f.state.incomingAckId = "in-1";
+      const sending =
+        kind === "ack" ? f.controller.acknowledge() : f.controller.send();
+      await entered.promise;
+      assert.equal(actions.length, 0);
+      await f.controller.stop();
+      storage.resolve(true);
+      await sending;
+      assert.deepEqual(actions, ["socketio-sessions/s/stop"]);
+      assert.equal(f.state.session.recordSaved, true);
+    },
+  );

@@ -1340,3 +1340,140 @@ test("archiving can be cancelled, then confirmed once, and the replacement proje
   await app.press("id:page-trash");
   await app.waitFor("text:默认项目");
 });
+
+test("a lost Socket.IO create receipt survives a native window restart without storing credentials or opening another connection", async () => {
+  const definition = {
+    id: "event-owner",
+    name: "事件恢复",
+    url: "http://127.0.0.1:3210/",
+    path: "/socket.io/",
+    events: [],
+    version: 4,
+    transport: "websocket",
+  };
+  const intentId = "33333333-3333-4333-8333-333333333333",
+    instanceId = "44444444-4444-4444-8444-444444444444";
+  const session = {
+    id: "session-recovered",
+    type: "socketio",
+    state: "open",
+    definition,
+    events: [],
+    listeningEvents: [],
+    ownerSequence: 0,
+    ownerSends: [],
+  };
+  const base = origin + "/api/projects/demo/socketio-";
+  const network = {
+    ...server({ settings: { socketioDefinitions: [definition] } }),
+    ["POST " + base + "creation-intents"]: {
+      body: {
+        phase: "reserved",
+        intentId,
+        instanceId,
+        definitionId: definition.id,
+      },
+    },
+    ["POST " + base + "sessions"]: {
+      status: 503,
+      body: { error: "连接回执丢失" },
+    },
+    ["GET " + base + "creation-intents/" + instanceId + "/" + intentId]: {
+      body: {
+        phase: "created",
+        intentId,
+        instanceId,
+        definitionId: definition.id,
+        sessionId: session.id,
+        session,
+      },
+    },
+    ["GET " + base + "sessions/" + session.id]: { body: session },
+  };
+  async function show(storage = {}, instance = "local-fixture") {
+    const app = await open("./workbench-fixture.tsx", {
+      width: 1188,
+      height: 848,
+      platform: "linux",
+      storage,
+      reducedMotion: true,
+      network: {
+        ...network,
+        ["GET " + origin + "/api/session"]: {
+          body: { version: "0.1.1", instanceId: instance },
+        },
+      },
+    });
+    await app.waitFor("text:事件恢复");
+    await app.press("text:事件恢复");
+    await app.waitUntil(() => app.enabled("id:socketio-save"));
+    return app;
+  }
+  const first = await show();
+  await first.press("text:请求头");
+  await first.clear("label:请求头（JSON 对象）");
+  await first.paste("label:请求头（JSON 对象）", {
+    text: '{"x-fixture":"private-header"}',
+  });
+  await first.press("text:发送消息");
+  await first.type("label:消息", "private-payload");
+  await first.press("id:protocol-connect");
+  await first.waitFor("text:核对连接");
+  const storage = first.storage(),
+    raw = Object.entries(storage).find(([key]) =>
+      key.startsWith("native.socketio.session."),
+    )![1];
+  expect(raw).toContain(intentId);
+  expect(raw.includes("private-")).toBe(false);
+  const restored = await show(storage);
+  await restored.press("id:protocol-connect");
+  await restored.waitFor("text:open");
+  expect(
+    restored
+      .requests()
+      .filter((r) => r.method === "POST" && r.url.startsWith(base)).length,
+  ).toBe(0);
+  expect(
+    restored
+      .requests()
+      .filter((r) => r.method === "GET" && r.url.includes(intentId)).length,
+  ).toBe(1);
+  const restarted = await show(storage, "another-service");
+  await restarted.waitFor("text:/本地服务已重启/");
+  expect(restarted.shows("text:连接")).toBe(true);
+  expect(restarted.requests().some((r) => r.url.startsWith(base))).toBe(false);
+});
+
+test("the selected protocol tab stays in view when the window narrows and the sidebar separator restores its keyboard width", async () => {
+  const app = await launch();
+  await app.waitFor("id:resize-sidebar");
+  await app.press("id:resize-sidebar");
+  await app.keyboard.press("right");
+  await app.waitUntil(
+    () =>
+      JSON.parse(app.storage()["native.preferences"] || "{}")[
+        "api-sidebar-width"
+      ] === "275",
+  );
+  await app.keyboard.press("home");
+  await app.waitUntil(
+    () =>
+      JSON.parse(app.storage()["native.preferences"] || "{}")[
+        "api-sidebar-width"
+      ] === "124",
+  );
+  await app.press("id:add-request");
+  await app.press("text:Socket.IO");
+  await app.waitFor("id:socketio-body");
+  await app.setViewport(420, 490);
+  const selected = () => app.layout("label:未命名Socket.IO会话"),
+    strip = () => app.layout("id:workspace-tab-strip");
+  await app.waitUntil(() => {
+    const a = selected(),
+      b = strip();
+    return !!a && !!b && a.x >= b.x - 1 && a.x < b.x + b.width - 14;
+  });
+  await app.press("text:事件");
+  await app.type("label:事件名 1", "sample-event");
+  expect(app.value("label:事件名 1")).toBe("sample-event");
+});

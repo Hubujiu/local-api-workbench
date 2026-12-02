@@ -16,6 +16,10 @@ import {
 import type { RecordData, Workspace } from "./workspace";
 import { createNativeGrpcStream } from "./grpc-stream";
 import { GrpcStream } from "./GrpcStream";
+import { createNativeSocketIO } from "./socketio";
+import { SocketIOEditor } from "./SocketIOEditor";
+
+import { wireTabTitles } from "../../public/protocol-tab-model.js";
 
 export const protocolNames: Record<string, string> = {
   sse: "Event Stream Request",
@@ -31,6 +35,7 @@ export function createWireTab(
   kind: string,
   saved?: RecordData,
   folder = "",
+  editor?: RecordData,
 ) {
   const type = typeOf(kind),
     id = saved?.id || crypto.randomUUID();
@@ -40,12 +45,18 @@ export function createWireTab(
   const def = signal<RecordData>(
     original || {
       id,
-      name: "未命名 " + kind,
+      name: (wireTabTitles as Record<string, string>)[type] || kind,
       folder,
       ...(type === "grpc"
         ? { target: "", proto: "", service: "", method: "", timeoutMs: 5000 }
         : type === "socketio"
-          ? { url: "", path: "/socket.io", events: [], version: 4 }
+          ? {
+              url: "",
+              path: "/socket.io/",
+              events: [],
+              version: 4,
+              transport: "websocket",
+            }
           : { type, url: "", ...(type === "tcp" ? { port: 0 } : {}) }),
     },
   );
@@ -53,12 +64,16 @@ export function createWireTab(
     id,
     project,
     type,
+    focusURL: !saved,
     def,
     stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
+    socket:
+      type === "socketio"
+        ? createNativeSocketIO(project, def(), !!saved, editor)
+        : undefined,
     streamMode: signal(false),
     session: signal(""),
     text: signal(""),
-    event: signal("message"),
     output: signal<RecordData | null>(null),
     pending: signal(false),
     dirty: signal(!saved),
@@ -74,10 +89,46 @@ export async function saveWire(w: Workspace, t: Wire) {
   if (w.project()?.id !== t.project) throw Error("协议项目已变化");
   t.pending.set(true);
   try {
+    if (t.socket) {
+      const editor = t.socket.editorData();
+      await w.commitProjectField(
+        "wireTabEditors",
+        "settings",
+        (previous) => ({ ...previous, [t.id]: editor }),
+        (project, saved) => {
+          const incoming = saved
+            ? saved.settings?.socketioDefinitions?.find(
+                (d: RecordData) => d.id === t.id,
+              )
+            : fields;
+          if (!incoming) throw Error("定义保存回执不匹配");
+          const list: RecordData[] =
+            project.settings?.socketioDefinitions || [];
+          return {
+            ...project,
+            settings: {
+              ...project.settings,
+              socketioDefinitions: list.some((d) => d.id === t.id)
+                ? list.map((d) => (d.id === t.id ? incoming : d))
+                : [...list, incoming],
+            },
+          };
+        },
+      );
+      const saved = w
+        .project()
+        ?.settings?.socketioDefinitions?.find((d: RecordData) => d.id === t.id);
+      if (w.project()?.id !== t.project || !saved || t.def() !== fields)
+        throw Error("协议草稿已经变化，请核对保存结果");
+      t.def.set(saved);
+      t.socket.acceptSaved(saved);
+      t.dirty.set(false);
+      return;
+    }
     if (w.dirty()) await w.save();
     if (w.dirty() || w.project()?.id !== t.project)
       throw Error("请先保存当前项目");
-    if (t.type === "socketio" || t.type === "grpc") {
+    if (t.type === "grpc") {
       const out = await w.api(
         w.projectPath() + "/" + t.type + "-definitions",
         "POST",
@@ -113,9 +164,17 @@ export function ProtocolEditor(p: {
   const w = p.w,
     t = p.tab,
     def = t.def;
+  if (t.socket)
+    return (
+      <SocketIOEditor
+        w={w}
+        tab={t}
+        register={p.register}
+        save={() => saveWire(w, t)}
+      />
+    );
   const root = "/projects/" + encodeURIComponent(t.project);
-  const endpoint =
-    t.type === "socketio" ? "socketio-sessions" : "protocol-sessions";
+  const endpoint = "protocol-sessions";
   const edit = (data: RecordData) => {
     def.set({ ...def(), ...data });
     t.dirty.set(true);
@@ -248,65 +307,37 @@ export function ProtocolEditor(p: {
     const headers = runtimeHeaders().trim()
       ? { headers: JSON.parse(runtimeHeaders()) }
       : {};
-    if (t.type === "socketio") {
-      const target = saved ? { definitionId: t.id } : { draft: fields };
-      const reservation = await w.api(
-        root + "/socketio-creation-intents",
-        "POST",
-        target,
-      );
-      if (disposed || fields !== def() || w.project()?.id !== t.project) return;
-      if (
-        reservation.phase !== "reserved" ||
-        reservation.definitionId !== t.id ||
-        !reservation.intentId ||
-        !reservation.instanceId
-      )
-        throw Error("创建意图回执无效");
-      snapshot = await w.api(routes(), "POST", {
-        ...target,
-        ...headers,
-        creationIntent: {
-          intentId: reservation.intentId,
-          instanceId: reservation.instanceId,
-        },
-      });
+    let target: RecordData;
+    if (saved) {
+      target = { definitionId: t.id };
     } else {
-      let target: RecordData;
-      if (saved) {
-        target = { definitionId: t.id };
-      } else {
-        if (fields.handshake) throw Error("请先保存连接定义，以应用握手配置");
-        target =
-          t.type === "tcp"
-            ? { type: t.type, host: fields.url, port: Number(fields.port) }
-            : { type: t.type, url: fields.url };
-        for (const key of [
-          "method",
-          "body",
-          "bodyType",
-          "templateMode",
-          "receiveEncoding",
-          "completion",
-          "delimiterHex",
-          "sendEmptyMessage",
-          "message",
-        ])
-          if (fields[key] !== undefined) target[key] = fields[key];
-      }
-      if (fields.templateMode === "variables")
-        target.environmentId = w.environment();
-      snapshot = await w.api(routes(), "POST", { ...target, ...headers });
+      if (fields.handshake) throw Error("请先保存连接定义，以应用握手配置");
+      target =
+        t.type === "tcp"
+          ? { type: t.type, host: fields.url, port: Number(fields.port) }
+          : { type: t.type, url: fields.url };
+      for (const key of [
+        "method",
+        "body",
+        "bodyType",
+        "templateMode",
+        "receiveEncoding",
+        "completion",
+        "delimiterHex",
+        "sendEmptyMessage",
+        "message",
+      ])
+        if (fields[key] !== undefined) target[key] = fields[key];
     }
+    if (fields.templateMode === "variables")
+      target.environmentId = w.environment();
+    snapshot = await w.api(routes(), "POST", { ...target, ...headers });
     t.session.set(snapshot.id);
     t.status.set(snapshot.state || "连接中");
     t.output.set(snapshot);
   }
   async function transmit() {
-    const body =
-      t.type === "socketio"
-        ? { event: t.event(), args: JSON.parse(t.text() || "[]") }
-        : { message: t.text() };
+    const body = { message: t.text() };
     const id = t.session();
     if (!id || t.status() !== "open") return;
     const out = await w.api(routes(id) + "/send", "POST", body);
@@ -461,37 +492,13 @@ export function ProtocolEditor(p: {
           </View>
         )}
       </If>
-      <If when={t.type === "socketio"}>
-        {() => (
-          <View style={{ ...row, gap: 8 }}>
-            <Field
-              label={caption("Engine.IO 路径")}
-              value={def().path}
-              change={(path) => edit({ path })}
-              style={{ flex: 1 }}
-            />
-            <Field
-              label={caption("事件")}
-              value={t.event()}
-              change={t.event.set}
-              style={{ flex: 1 }}
-            />
-          </View>
-        )}
-      </If>
       <If when={t.type !== "sse"}>
         {() => (
           <View style={{ ...row, gap: 6 }}>
             <Field
               label={caption("消息")}
               multiline
-              placeholder={
-                t.type === "grpc"
-                  ? "JSON 请求消息"
-                  : t.type === "socketio"
-                    ? "JSON 参数数组"
-                    : "消息内容"
-              }
+              placeholder={t.type === "grpc" ? "JSON 请求消息" : "消息内容"}
               value={t.text()}
               change={t.text.set}
               style={{ flex: 1, height: 72, fontFamily: "monospace" }}

@@ -1,3 +1,8 @@
+import {
+  encodeSocketIOEvidence,
+  markSocketIOEvidenceUnavailable,
+  readSocketIOEvidence,
+} from "./socketio-session-model.js";
 import { protocolOrganization, directoryResourceList } from "./protocol-organization.js";
 import { writeWorkbenchClipboard } from "./workbench-clipboard.js";
 import { uiHTML, uiText, applyWorkbenchLanguage, workbenchLanguageKey } from "./workbench-language.js";
@@ -750,97 +755,14 @@ function socketioEvidenceKey(id) {
   return "socketio-evidence-v1:" + id;
 }
 function persistSocketIOEvidence(id, state) {
-  sessionStorage.setItem(
-    socketioEvidenceKey(id),
-    JSON.stringify({
-      version: 1,
-      pendingAckRecovery: state.pendingAckRecovery || null,
-      pendingSendRecovery: state.pendingSendRecovery || null,
-      creationIntent: state.creationIntent || null,
-      uncertainStart: !!state.uncertainStart,
-      uncertainSessions: state.uncertainSessions,
-      stopProblems: state.stopProblems,
-      sessionId: state.session?.id || null,
-      sessionClosed:
-        state.session?.state === "closed" || state.session?.state === "error",
-    }),
-  );
+  sessionStorage.setItem(socketioEvidenceKey(id), encodeSocketIOEvidence(state));
   return true;
 }
 function restoreSocketIOEvidence(id, state) {
   try {
-    const raw = sessionStorage.getItem(socketioEvidenceKey(id));
-    if (!raw) return;
-    const value = JSON.parse(raw);
-    const boundedId = (id) =>
-      typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(id);
-    const uuid = (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
-    if (
-      value.version !== 1 ||
-      (value.creationIntent != null &&
-        (!uuid(value.creationIntent.instanceId) ||
-          !uuid(value.creationIntent.intentId) ||
-          !boundedId(value.creationIntent.definitionId))) ||
-      (value.pendingSendRecovery != null &&
-        (!uuid(value.pendingSendRecovery.id) ||
-          !boundedId(value.pendingSendRecovery.sessionId) ||
-          !Number.isSafeInteger(value.pendingSendRecovery.sequence) ||
-          value.pendingSendRecovery.sequence < 1)) ||
-      (value.pendingAckRecovery != null &&
-        (typeof value.pendingAckRecovery !== "object" ||
-          [
-            value.pendingAckRecovery.sessionId,
-            value.pendingAckRecovery.ackId,
-          ].some(
-            (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-          ))) ||
-      typeof value.uncertainStart !== "boolean" ||
-      !Array.isArray(value.uncertainSessions) ||
-      value.uncertainSessions.some(
-        (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-      ) ||
-      value.uncertainSessions.length > 100 ||
-      !Array.isArray(value.stopProblems) ||
-      value.stopProblems.length > 100 ||
-      value.stopProblems.some(
-        (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-      ) ||
-      (value.sessionId !== null &&
-        (typeof value.sessionId !== "string" ||
-          !/^[A-Za-z0-9_-]{1,200}$/.test(value.sessionId)))
-    )
-      throw Error("无效恢复记录");
-    if (value.creationIntent) {
-      const { instanceId, intentId, definitionId } = value.creationIntent;
-      state.creationIntent = { instanceId, intentId, definitionId };
-    }
-    if (value.pendingSendRecovery) {
-      const { id, sequence, sessionId } = value.pendingSendRecovery;
-      state.pendingSendRecovery = { id, sequence, sessionId };
-    }
-    state.pendingAckRecovery = value.pendingAckRecovery
-      ? {
-          sessionId: value.pendingAckRecovery.sessionId,
-          ackId: value.pendingAckRecovery.ackId,
-        }
-      : null;
-    state.uncertainStart = value.uncertainStart;
-    state.uncertainSessions = value.uncertainSessions;
-    state.stopProblems = value.stopProblems;
-    if (value.sessionId)
-      state.session = {
-        id: value.sessionId,
-        type: "socketio",
-        state: value.sessionClosed ? "closed" : "connecting",
-        events: [],
-        definition: {},
-      };
-    state.notice =
-      "已恢复本页操作标记；状态尚未核实，请只读刷新或列出会话。不会自动重连或重发。";
+    readSocketIOEvidence(state, sessionStorage.getItem(socketioEvidenceKey(id)));
   } catch {
-    state.uncertainStart = true;
-    state.notice =
-      "无法读取操作恢复标记，新连接已阻止。请核对原服务会话，不会自动重试。";
+    markSocketIOEvidenceUnavailable(state);
   }
 }
 function syncSocketIOWorkbench() {

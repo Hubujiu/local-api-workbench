@@ -11,6 +11,11 @@ import {
   createSocketIOController,
   invalidateSocketIO,
 } from "../public/socketio-workbench.js";
+import {
+  encodeSocketIOEvidence,
+  markSocketIOEvidenceUnavailable,
+  readSocketIOEvidence,
+} from "../public/socketio-session-model.js";
 const source = (
   await readFile(new URL("../public/app.js", import.meta.url), "utf8")
 ).replaceAll("\r\n", "\n");
@@ -62,6 +67,9 @@ function harness() {
     "selectSocketIO",
     "createSocketIOController",
     "invalidateSocketIO",
+    "encodeSocketIOEvidence",
+    "readSocketIOEvidence",
+    "markSocketIOEvidenceUnavailable",
     "storage",
     "protocolOrganization",
     `
@@ -92,6 +100,9 @@ function harness() {
       selectSocketIO,
       createSocketIOController,
       invalidateSocketIO,
+      encodeSocketIOEvidence,
+      readSocketIOEvidence,
+      markSocketIOEvidenceUnavailable,
       storage,
       protocolOrganization,
     ),

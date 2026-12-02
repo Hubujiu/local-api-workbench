@@ -1,3 +1,4 @@
+import { wireTabBadges } from "../../public/protocol-tab-model.js";
 import {
   Clipboard,
   Picker,
@@ -142,7 +143,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const closed = signal<string[]>([]),
     hover = signal(""),
     folderTarget = signal(""),
-    side = signal(263),
+    side = signal(0),
     menuAnchor = signal<{ x: number; y: number; pointer?: number } | null>(
       null,
     );
@@ -159,10 +160,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   let wireActions: { connect: () => void; save: () => void } | undefined;
   let drag = 0,
     startWidth = 0,
+    originalSide = 0,
     refProject: any,
     refAdd: any,
     refSearch: any,
     refStrip: any,
+    refSeparator: any,
     refList: any,
     refTabAdd: any,
     refTabActions: any,
@@ -172,7 +175,25 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     panelSequence = 0;
   const visibleSide = () => width() >= 610;
   const narrowChrome = () => width() < (610 * textScale()) / 100;
-  const sideWidth = () => Math.min(side(), Math.max(175, width() * 0.33));
+  const sideLimit = () =>
+    Math.min(370, Math.max(124, Math.floor(width() * 0.42)));
+  const boundedSide = (n: number) =>
+    Math.round(Math.max(124, Math.min(sideLimit(), n)));
+  const sideWidth = () =>
+    boundedSide(
+      side() ||
+        (width() <= 650
+          ? 155
+          : width() <= 900
+            ? 210
+            : activeWire()
+              ? 286
+              : 263),
+    );
+  const storeSide = (n: number) => {
+    side.set(boundedSide(n));
+    w.act(() => w.prefer("api-sidebar-width", String(side())));
+  };
   const current = () => w.current();
   const folders = () =>
     w.project()
@@ -365,7 +386,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (!owner) return;
     const tab =
       wires().find((t) => t.project === owner && t.id === saved?.id) ||
-      createWireTab(owner, name, saved, folderTarget());
+      createWireTab(
+        owner,
+        name,
+        saved,
+        folderTarget(),
+        saved && w.project()?.settings?.wireTabEditors?.[saved.id],
+      );
     if (!wires().includes(tab)) wires.set([...wires(), tab]);
     protocol.set(tab.id);
     w.pane.set("apis");
@@ -433,7 +460,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     split.set(prefs["response-layout"] === "split");
     compact.set(prefs["compact-ui"] === "true");
     const saved = Number(prefs["api-sidebar-width"]);
-    if (saved >= 170 && saved <= 420) side.set(saved);
+    if (saved >= 124 && saved <= 420) side.set(Math.min(370, saved));
   });
   const changeSplit = (value: boolean) =>
     w.act(() => w.prefer("response-layout", value ? "split" : "stacked"));
@@ -459,9 +486,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     folders: string[] = [],
   ) {
     if (tabs.some((t) => t.pending())) throw Error("请等待协议操作完成");
-    await Promise.all(tabs.map((t) => t.stream?.initialize(w)));
+    await Promise.all(tabs.map((t) => (t.stream || t.socket)?.initialize(w)));
     const changes = tabs.filter((t) => t.dirty()),
-      sessions = tabs.filter((t) => t.session() || t.stream?.needsClosure());
+      sessions = tabs.filter(
+        (t) => t.session() || (t.stream || t.socket)?.needsClosure(),
+      );
     if (changes.length || sessions.length) {
       const choice = await AlertDialog.show({
         title: "关闭标签",
@@ -486,28 +515,76 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         for (const t of changes) await saveWire(w, t);
     }
     await disconnect(sessions);
-    for (const id of ids) w.closeTab(id);
-    for (const folder of folders) w.closeFolder(folder);
+    for (const id of ids) {
+      tabNodes.delete("http/" + id);
+      w.closeTab(id);
+    }
+    for (const t of tabs) tabNodes.delete("wire/" + t.id);
+    for (const folder of folders) {
+      tabNodes.delete("folder/" + folder);
+      w.closeFolder(folder);
+    }
     wires.set(wires().filter((t) => !tabs.includes(t)));
     if (!activeWire()) protocol.set("");
   }
   async function disconnect(sessions: Wire[]) {
     for (const t of sessions) {
-      if (t.stream) {
-        await t.stream.close(w);
+      const managed = t.stream || t.socket;
+      if (managed) {
+        await managed.close(w);
         continue;
       }
       const url =
         "/projects/" +
         encodeURIComponent(t.project) +
-        "/" +
-        (t.type === "socketio" ? "socketio-sessions" : "protocol-sessions") +
-        "/" +
+        "/protocol-sessions/" +
         encodeURIComponent(t.session()) +
         "/stop";
       await w.api(url, "POST", {});
       t.session.set("");
     }
+  }
+  const tabNodes = new Map<string, any>();
+  const selectedTabKey = () =>
+    w.pane() === "directory"
+      ? "folder/" + w.activeFolder()
+      : w.pane() === "apis"
+        ? activeWire()
+          ? "wire/" + activeWire()!.id
+          : "http/" + w.selected()
+        : "";
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
+  function revealTab() {
+    if (revealTimer) clearTimeout(revealTimer);
+    revealTimer = setTimeout(
+      () =>
+        tabNodes
+          .get(selectedTabKey())
+          ?.reveal({
+            horizontal: "nearest",
+            vertical: "nearest",
+            animated: !reduceMotion(),
+          }),
+      0,
+    );
+  }
+  effect(() => {
+    void selectedTabKey();
+    void width();
+    void sideWidth();
+    revealTab();
+  });
+  cleanup(() => {
+    if (revealTimer) clearTimeout(revealTimer);
+    tabNodes.clear();
+  });
+  function bindTab(key: string, node: any) {
+    if (!node) {
+      tabNodes.delete(key);
+      return;
+    }
+    tabNodes.set(key, node);
+    if (key === selectedTabKey()) revealTab();
   }
   const scrollTabs = (direction: number) => {
     const pos = tabScroll();
@@ -549,9 +626,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       tabs.some((t) => t.pending())
     )
       throw Error("请等待当前项目操作完成");
-    await Promise.all(tabs.map((t) => t.stream?.initialize(w)));
+    await Promise.all(tabs.map((t) => (t.stream || t.socket)?.initialize(w)));
     const sessions = tabs.filter(
-      (t) => t.session() || t.stream?.needsClosure(),
+      (t) => t.session() || (t.stream || t.socket)?.needsClosure(),
     );
     const reply = await AlertDialog.show({
       title: "归档项目",
@@ -575,7 +652,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       owner === w.project()?.id &&
       !unsaved() &&
       !projectWires().some(
-        (t) => t.pending() || t.session() || t.stream?.needsClosure(),
+        (t) =>
+          t.pending() || t.session() || (t.stream || t.socket)?.needsClosure(),
       );
     await w.archiveProject(ready);
     wires.set(wires().filter((t) => t.project !== owner));
@@ -599,7 +677,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         const drafts = projectWires().filter((t) => t.dirty());
         if (
           drafts.some(
-            (t) => t.pending() || t.session() || t.stream?.needsClosure(),
+            (t) =>
+              t.pending() ||
+              t.session() ||
+              (t.stream || t.socket)?.needsClosure(),
           )
         )
           throw Error("请先断开正在使用的协议连接");
@@ -1271,35 +1352,55 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   </Scroll>
                   <View
                     role="adjustable"
+                    focusable
+                    ref={(v) => {
+                      refSeparator = v;
+                    }}
+                    testID="resize-sidebar"
+                    onPress={() => refSeparator?.focus()}
                     accessibilityLabel="调整侧栏宽度"
+                    accessibilityValue={{
+                      min: 124,
+                      max: sideLimit(),
+                      now: sideWidth(),
+                      text: sideWidth() + " 像素",
+                    }}
                     style={{
                       position: "absolute",
                       right: -2,
                       top: 0,
                       bottom: 0,
                       width: 5,
+                      cursor: "col-resize",
+                    }}
+                    focusVisibleStyle={{ backgroundColor: colors().blue }}
+                    captureKeys={["ArrowLeft", "ArrowRight", "Home", "End"]}
+                    onKeyDown={(e) => {
+                      const step = e.modifiers.shift ? 36 : 12;
+                      const next: Record<string, number> = {
+                        ArrowLeft: sideWidth() - step,
+                        ArrowRight: sideWidth() + step,
+                        Home: 124,
+                        End: sideLimit(),
+                      };
+                      if (e.key in next) storeSide(next[e.key]);
                     }}
                     onStartShouldSetResponder={() => true}
                     onResponderGrant={(e) => {
+                      refSeparator?.focus();
                       drag = e.pageX;
                       startWidth = sideWidth();
+                      originalSide = side();
                     }}
                     onResponderMove={(e) =>
-                      side.set(
-                        Math.min(
-                          420,
-                          Math.max(170, startWidth + e.pageX - drag),
-                        ),
-                      )
+                      side.set(boundedSide(startWidth + e.pageX - drag))
                     }
-                    onResponderRelease={() =>
-                      w.act(() =>
-                        w.prefer(
-                          "api-sidebar-width",
-                          String(Math.round(side())),
-                        ),
-                      )
-                    }
+                    onResponderRelease={(e) => {
+                      if (e.pageX !== drag)
+                        storeSide(startWidth + e.pageX - drag);
+                      else side.set(originalSide);
+                    }}
+                    onResponderTerminate={() => side.set(originalSide)}
                   />
                 </View>
               )}
@@ -1313,7 +1414,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   display: ["recent", "settings"].includes(w.pane())
                     ? "none"
                     : "flex",
-                  height: 38,
+                  height: activeWire() ? 43 : 38,
                   paddingRight: 16,
                   backgroundColor: colors().panel,
                   borderBottomWidth: 1,
@@ -1321,6 +1422,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 }}
               >
                 <Scroll
+                  testID="workspace-tab-strip"
+                  onLayout={revealTab}
                   horizontal
                   ref={(s) => {
                     refStrip = s;
@@ -1338,7 +1441,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <View
                     style={{
                       ...row,
-                      height: 37,
+                      height: activeWire() ? 42 : 37,
                       alignItems: "flex-end",
                       gap: 2,
                     }}
@@ -1346,6 +1449,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     <Each of={w.tabs()} key={(id) => id}>
                       {(id) => (
                         <View
+                          ref={(v) => bindTab("http/" + id(), v)}
                           style={{
                             ...row,
                             height: 32,
@@ -1398,29 +1502,92 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       )}
                     </Each>
                     <Each of={projectWires()} key={(t) => t.id}>
-                      {(tab) => (
-                        <View style={{ ...row, height: 32 }}>
-                          <Button
-                            label={tab().def().name}
-                            selected={activeWire() === tab()}
-                            onPress={() => {
-                              protocol.set(tab().id);
-                              w.pane.set("apis");
+                      {(tab) => {
+                        const active = () =>
+                          w.pane() === "apis" && activeWire() === tab();
+                        return (
+                          <View
+                            testID={"wire-tab-" + tab().id}
+                            ref={(v) => bindTab("wire/" + tab().id, v)}
+                            style={{
+                              ...row,
+                              height: 32,
+                              borderWidth: 1,
+                              borderTopWidth: 2,
+                              borderBottomWidth: 0,
+                              borderColor: colors().line,
+                              borderTopColor: active()
+                                ? colors().blue
+                                : colors().line,
+                              backgroundColor: active()
+                                ? colors().bg
+                                : colors().panel,
+                              borderTopLeftRadius: 6,
+                              borderTopRightRadius: 6,
                             }}
-                          />
-                          <Button
-                            title="关闭协议标签"
-                            icon="close"
-                            size={11}
-                            style={{ width: 24, paddingHorizontal: 0 }}
-                            onPress={() => w.act(() => closeTabs([], [tab()]))}
-                          />
-                        </View>
-                      )}
+                          >
+                            <Button
+                              role="tab"
+                              title={tab().def().name}
+                              selected={active()}
+                              style={{
+                                height: 29,
+                                paddingHorizontal: 10,
+                                backgroundColor: "transparent",
+                              }}
+                              onPress={() => {
+                                protocol.set(tab().id);
+                                w.pane.set("apis");
+                              }}
+                            >
+                              <Label bold size={10} color={colors().green}>
+                                {
+                                  (wireTabBadges as Record<string, string>)[
+                                    tab().type
+                                  ]
+                                }
+                              </Label>
+                              <Label
+                                bold={active()}
+                                color={
+                                  active() ? colors().text : colors().secondary
+                                }
+                              >
+                                {tab().def().name}
+                              </Label>
+                            </Button>
+                            <Button
+                              title="关闭协议标签"
+                              size={11}
+                              style={{ width: 24, paddingHorizontal: 0 }}
+                              onPress={() =>
+                                w.act(() => closeTabs([], [tab()]))
+                              }
+                            >
+                              <If
+                                when={tab().dirty()}
+                                else={<Glyph name="close" size={11} />}
+                              >
+                                {() => (
+                                  <View
+                                    style={{
+                                      width: 5,
+                                      height: 5,
+                                      borderRadius: 3,
+                                      backgroundColor: colors().red,
+                                    }}
+                                  />
+                                )}
+                              </If>
+                            </Button>
+                          </View>
+                        );
+                      }}
                     </Each>
                     <Each of={w.folderTabs()} key={(folder) => folder}>
                       {(folder) => (
                         <View
+                          ref={(v) => bindTab("folder/" + folder(), v)}
                           style={{
                             ...row,
                             height: 32,

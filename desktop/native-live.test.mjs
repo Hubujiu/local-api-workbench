@@ -34,6 +34,8 @@ test(
       websocket: [],
       tcp: [],
       socketio: [],
+      socketAcks: [],
+      socketConnections: 0,
       grpc: 0,
       streams: { Chat: [], Watch: [], Collect: [] },
       sse: [],
@@ -98,12 +100,21 @@ test(
     );
     const ioServer = http.createServer(),
       io = new SocketIOServer(ioServer);
-    io.on("connection", (socket) =>
+    io.on("connection", (socket) => {
+      hits.socketConnections++;
       socket.on("message", (value) => {
         hits.socketio.push(value);
         socket.emit("message", value);
-      }),
-    );
+      });
+      socket.on("review", (value, ack) => {
+        hits.socketio.push(value);
+        ack("对端已确认");
+        socket.emit("hidden-event", "未订阅消息");
+        socket.emit("review-reply", "回执请求", (...args) =>
+          hits.socketAcks.push(args),
+        );
+      });
+    });
     const rpc = new grpc.Server();
     const streamMethods = [
       ["Watch", false, true],
@@ -283,7 +294,9 @@ test(
     }
     assert.deepEqual(hits.websocket, ["native-ws"]);
     assert.equal(Buffer.concat(hits.tcp).toString(), "native-tcp");
-    assert.deepEqual(hits.socketio, ["native-io"]);
+    assert.deepEqual(hits.socketio, ["native-io", "native-ack"]);
+    assert.deepEqual(hits.socketAcks, [["本机回应", 2]]);
+    assert.equal(hits.socketConnections, 1);
     assert.deepEqual(hits.sse, [
       ["GET", "", undefined],
       ["POST", "收到 本地环境", "fixture"],
@@ -300,6 +313,16 @@ test(
     const [first] = await service.store.list(),
       project = await service.store.get(first.id);
     assert.equal(project.protocolRuns.length, 10);
+    const socket = project.settings.socketioDefinitions.find(
+      (d) => d.name === "原生事件调试",
+    );
+    assert.deepEqual(socket.events, ["review-reply"]);
+    const editor = project.settings.wireTabEditors[socket.id];
+    assert.equal(editor.messages[0].body, "native-ack");
+    assert.equal(editor.expectAck, true);
+    assert.deepEqual(editor.listenerRows, [
+      { name: "review-reply", description: "需回复", enabled: true },
+    ]);
     assert.equal(project.description, "本机原生配置验证");
     assert.equal(
       project.settings.statuses.find((status) => status.isDefault)?.name,
