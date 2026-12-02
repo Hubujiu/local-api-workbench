@@ -19,7 +19,7 @@ def build(output, tools):
                  'resources/app/package.json': json.dumps({'name': 'local-api-workbench', 'version': version, 'type': 'module', 'main': 'desktop/main.mjs'}).encode(),
                  'resources/app/desktop/main.mjs': b'INERT FIXTURE\n',
                  'resources/app/src/runtime.mjs': b'INERT FIXTURE\n',
-                 'resources/app/public/app.js': b'INERT FIXTURE\n',
+                 'resources/native/nsh/bundle.nshc': b'INERT FIXTURE\n',
                  'fixture-version.txt': (family + ':' + version).encode()}
         manifest = {'product': 'Local API Workbench', 'version': version, 'head': 'a' * 40, 'platform': 'win32', 'arch': 'x64', 'integrityVersion': 1, 'links': [],
                     'files': [{'path': n, 'sha256': hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())]}

@@ -1,3 +1,5 @@
+import { copyProjectData } from "./project-data-copy.js";
+
 export const folderSettingMaps = [
   "folderParameters",
   "folderAuth",
@@ -151,7 +153,7 @@ export function moveFolderTree(project, previous, next) {
   if (typeof previous !== "string" || !previous || previous.length > 1000)
     throw Error("源目录无效");
   if (next !== null) validateFolderPath(next);
-  if (next === previous) return structuredClone(project);
+  if (next === previous) return copyProjectData(project);
   if (next !== null && within(next, previous))
     throw Error("不能移入自己的子目录");
   const all = [
@@ -172,7 +174,7 @@ export function moveFolderTree(project, previous, next) {
       : path;
   for (const path of all.filter((x) => within(x, previous)))
     if (next !== null) validateFolderPath(change(path));
-  const result = structuredClone(project);
+  const result = copyProjectData(project);
   result.folders = [
     ...new Set((result.folders || []).map(change).filter(Boolean)),
   ];

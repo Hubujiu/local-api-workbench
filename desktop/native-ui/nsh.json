@@ -1,0 +1,40 @@
+{
+  "name": "Local API",
+  "id": "io.localapi.workbench",
+  "version": "0.1.1",
+  "build": 1,
+  "icon": "icon.png",
+  "singleInstance": true,
+  "window": {
+    "title": "Local API · 本地接口工作台",
+    "defaultSize": {
+      "width": 1440,
+      "height": 960
+    },
+    "minSize": {
+      "width": 400,
+      "height": 420
+    }
+  },
+  "capabilities": {
+    "network": {
+      "http": [
+        {
+          "host": "127.0.0.1",
+          "schemes": ["http"],
+          "pathPrefixes": ["/api"]
+        }
+      ]
+    },
+    "process": {
+      "env": ["LOCAL_API_NATIVE_SESSION", "LOCAL_API_NATIVE_HOST"]
+    },
+    "clipboard": true,
+    "windows": {
+      "kinds": ["normal"],
+      "max": 1
+    },
+    "application": true,
+    "picker": true
+  }
+}

@@ -53,7 +53,7 @@ class WindowsInstalledInventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Complete manifest mismatch'):
             self.verify()
         extra.unlink()
-        app = self.root / 'resources/app/public/app.js'
+        app = self.root / 'resources/native/nsh/bundle.nshc'
         original = app.read_bytes()
         app.write_bytes(b'not original')
         with self.assertRaisesRegex(ValueError, 'Complete manifest mismatch'):

@@ -27,7 +27,7 @@ test("downloaded journey must launch provided package rather than build director
         platform === "win32"
           ? "LocalAPI.exe"
           : platform === "darwin"
-            ? "LocalAPI.app/Contents/MacOS/Electron"
+            ? "LocalAPI.app/Contents/MacOS/LocalAPI"
             : "LocalAPI",
       ),
     );

@@ -127,13 +127,16 @@ class Inventory:
                 hashes[link["path"]] = self.hashes[link["resolved"]]
         files = [{"path": k, "sha256": hashes[k]} for k in sorted(hashes, key=js_sort_key)]
         require(manifest.get("files") == files and manifest.get("links") == links, "Complete manifest mismatch")
-        executable = {"linux": "LocalAPI", "darwin": "LocalAPI.app/Contents/MacOS/Electron", "win32": "LocalAPI.exe"}[platform]
+        executable = {"linux": "LocalAPI", "darwin": "LocalAPI.app/Contents/MacOS/LocalAPI", "win32": "LocalAPI.exe"}[platform]
         require(self.entries.get(executable, (None,))[0] == "file", "Missing regular launcher")
         if platform != "win32":
             require(self.modes[executable] & 0o111, "Launcher lost executable mode")
         app = "LocalAPI.app/Contents/Resources/app/" if platform == "darwin" else "resources/app/"
-        for filename in ("package.json", "desktop/main.mjs", "src/runtime.mjs", "public/app.js"):
+        for filename in ("package.json", "desktop/main.mjs", "src/runtime.mjs"):
             require(self.entries.get(app + filename, (None,))[0] == "file", "Missing application entrypoint")
+        native_bundle = "LocalAPI.app/Contents/Resources/nsh/bundle.nshc" if platform == "darwin" else "resources/native/nsh/bundle.nshc"
+        require(self.entries.get(native_bundle, (None,))[0] == "file", "Missing native NSH interface")
+        require(app + "public/app.js" not in self.entries and app + "public/index.html" not in self.entries, "Packaged browser workbench detected")
         return {"head": head, "platform": platform, "arch": manifest["arch"], "files": len(files), "links": len(links), "bytes": self.total}
 
 

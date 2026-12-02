@@ -3,11 +3,16 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "main": "main.mjs",
+  "main": "native-start.mjs",
   "scripts": {
-    "start": "electron ."
+    "start": "node native-start.mjs",
+    "test": "node --test native-host.test.mjs native-integrity.test.mjs native-live.test.mjs && node native-cli.mjs test",
+    "check": "node native-cli.mjs check"
   },
-  "devDependencies": {
-    "electron": "44.9.3"
+  "workspaces": [
+    "native-ui"
+  ],
+  "dependencies": {
+    "node-fs-dialogs": "1.1.2"
   }
 }

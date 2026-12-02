@@ -1,0 +1,167 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rename, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { exportDocumentation } from "../public/document-export.js";
+import { terminalLaunch } from "./terminal.mjs";
+
+// These actions belong to the desktop window. The project service and its API
+// stay usable independently, including when several browsers share a project.
+export async function openNativeHost({ store, preferences, fileDialogs }) {
+  const key = randomBytes(32).toString("hex");
+  let address;
+  const dialogs = async () =>
+    fileDialogs ?? (await import("node-fs-dialogs")).default;
+  const reply = (res, status, data) => {
+    res.writeHead(status, {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+    });
+    res.end(JSON.stringify(data));
+  };
+  async function readArgs(req, limit = 8192) {
+    const parts = [];
+    let size = 0;
+    for await (const part of req) {
+      size += part.length;
+      if (size > limit) throw Error("桌面操作参数太长");
+      parts.push(part);
+    }
+    return JSON.parse(Buffer.concat(parts).toString() || "{}");
+  }
+  async function saveFile(req, name) {
+    const filename = path.win32
+      .basename(path.posix.basename(name || "export"))
+      .replace(/[\x00-\x1f]/g, "")
+      .slice(0, 240);
+    const target = await (
+      await dialogs()
+    ).pickSaveFile({ defaultName: filename });
+    if (!target) {
+      req.resume();
+      return false;
+    }
+    const temp = await mkdtemp(
+      path.join(path.dirname(target), ".local-api-export-"),
+    );
+    try {
+      const file = path.join(temp, "content");
+      await pipeline(
+        req,
+        createWriteStream(file, { flags: "wx", mode: 0o600 }),
+      );
+      await rename(file, target);
+      return true;
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  }
+  async function openProject(id, terminal) {
+    await store.get(id);
+    const dir = path.dirname(store.file(id));
+    const spec = terminal
+      ? terminalLaunch(dir)
+      : {
+          command: { darwin: "open", linux: "xdg-open", win32: "explorer.exe" }[
+            process.platform
+          ],
+          args: [dir],
+          options: { detached: true, stdio: "ignore" },
+        };
+    const child = spawn(spec.command, spec.args, spec.options);
+    await once(child, "spawn");
+    child.unref();
+  }
+  const server = createServer(async (req, res) => {
+    if (
+      req.method !== "POST" ||
+      req.headers.host !== address ||
+      req.headers.origin ||
+      req.headers["x-native-token"] !== key
+    ) {
+      req.resume();
+      reply(res, 403, { error: "桌面会话无效" });
+      return;
+    }
+    try {
+      const url = new URL(req.url, "http://" + address);
+      if (url.pathname === "/api/desktop/save-file") {
+        reply(res, 200, await saveFile(req, url.searchParams.get("name")));
+        return;
+      }
+      const args = await readArgs(
+        req,
+        url.pathname === "/api/desktop/export-document"
+          ? 12 * 1024 * 1024
+          : 8192,
+      );
+      let value = null;
+      switch (url.pathname) {
+        case "/api/desktop/export-document": {
+          const project = await store.get(args.id);
+          const request = args.request;
+          if (
+            !request ||
+            typeof request.name !== "string" ||
+            typeof request.url !== "string" ||
+            !["html", "markdown"].includes(args.format)
+          )
+            throw Error("文档格式或接口无效");
+          const content = exportDocumentation(
+            {
+              ...project,
+              requests: [request],
+              documents: [],
+              shareProtocols: [],
+            },
+            args.format,
+            { attributeKeys: [] },
+          );
+          value = await saveFile(
+            Readable.from([content]),
+            request.name + (args.format === "html" ? ".html" : ".md"),
+          );
+          break;
+        }
+        case "/api/desktop/preferences":
+          value = preferences.read();
+          break;
+        case "/api/desktop/preference":
+          await preferences.write(args.key, args.value);
+          break;
+        case "/api/desktop/directory":
+          value = await (await dialogs()).pickDirectory();
+          break;
+        case "/api/desktop/location":
+          await openProject(args.id, false);
+          break;
+        case "/api/desktop/terminal":
+          await openProject(args.id, true);
+          break;
+        default:
+          reply(res, 404, { error: "未知桌面操作" });
+          return;
+      }
+      reply(res, 200, value);
+    } catch (error) {
+      if (!res.destroyed) reply(res, 400, { error: error.message });
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  address = "127.0.0.1:" + server.address().port;
+  return {
+    session: "http://" + address + "/#token=" + key,
+    async close() {
+      const closed = once(server, "close");
+      server.close();
+      await closed;
+      await preferences.close();
+    },
+  };
+}

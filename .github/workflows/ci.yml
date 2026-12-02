@@ -277,7 +277,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -288,8 +288,13 @@ jobs:
       - run: npm ci --prefix desktop --no-audit
       - run: npm run audit:ci
       - run: npm run audit:ci -- --prefix desktop
-      - run: npx --no install-electron
-        working-directory: desktop
+      - name: Install GTK development libraries for the NSH desktop runner
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk xvfb xauth
+      - name: Check the native desktop window
+        run: npm run check --prefix desktop
+      - name: Exercise the native workspace and dependency boundary
+        run: npm test --prefix desktop
       - run: npm install --no-save --ignore-scripts playwright@1.64.1
       - name: Install only production dependencies for the package
         run: |
@@ -299,6 +304,9 @@ jobs:
       - run: node --test tests/dameng-native-protocol.test.mjs tests/enterprise-database.test.mjs
       - run: node scripts/build-desktop.mjs
       - run: node tests/mcp-production-smoke.mjs
+      - name: Exercise the packaged NSH window, clipboard and restart
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py
       - run: node scripts/build-manifest.mjs
         env:
           BUILD_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -494,7 +502,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             artifact: Linux
             platform: linux
           - os: windows-latest
@@ -544,6 +552,11 @@ jobs:
       - name: Launch downloaded portable and verify clean restart
         if: runner.os != 'Linux'
         run: node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"
+      - name: Exercise the downloaded NSH window after a process crash
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xdotool imagemagick python3-tk xvfb xauth
+          xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash
       - name: Launch downloaded portable and verify clean restart (Xvfb)
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"

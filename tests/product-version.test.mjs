@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import vm from "node:vm";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,61 +25,19 @@ test("desktop build label cannot mislabel local fallback or display non-version 
   assert.equal(checkedProductVersion("1.02.3"), "");
 });
 
-test("actual preload uses a fixed no-argument channel and actual main handler validates sender", async () => {
-  const read = (name) =>
-    readFile(new URL("../desktop/" + name, import.meta.url), "utf8");
-  let exposed;
-  const invoked = [];
-  vm.runInNewContext(await read("preload.cjs"), {
-    process: { platform: "win32" },
-    require(name) {
-      assert.equal(name, "electron");
-      return {
-        contextBridge: {
-          exposeInMainWorld(key, value) {
-            assert.equal(key, "desktop");
-            exposed = value;
-          },
-        },
-        ipcRenderer: {
-          invoke: (...values) => {
-            invoked.push(values);
-            return "2.4.9";
-          },
-        },
-      };
-    },
-  });
-  assert.equal(exposed.appVersion("unused"), "2.4.9");
-  assert.deepEqual(invoked, [["read-app-version"]]);
-  const main = await read("main.mjs");
-  const start = main.indexOf('ipcMain.handle("read-app-version"');
-  const end = main.indexOf('ipcMain.handle("choose-directory"', start);
-  assert(start >= 0 && end > start);
-  let callback;
-  const trusted = {};
-  const reads = [];
-  vm.runInNewContext(main.slice(start, end), {
-    ipcMain: {
-      handle(name, handle) {
-        assert.equal(name, "read-app-version");
-        callback = handle;
-      },
-    },
-    validateSender(event) {
-      if (event !== trusted) throw Error("untrusted");
-    },
-    app: {
-      getVersion() {
-        reads.push("version");
-        return "2.4.9";
-      },
-    },
-  });
-  assert.throws(() => callback({}), /untrusted/);
-  assert.deepEqual(reads, []);
-  assert.equal(callback(trusted), "2.4.9");
-  assert.deepEqual(reads, ["version"]);
+test("the native app manifest and desktop package identify the same product version", async () => {
+  const metadata = async (path) =>
+    JSON.parse(await readFile(new URL(path, import.meta.url), "utf8"));
+  const [ui, desktop, root] = await Promise.all(
+    [
+      "../desktop/native-ui/nsh.json",
+      "../desktop/package.json",
+      "../package.json",
+    ].map(metadata),
+  );
+  assert.equal(ui.version, desktop.version);
+  assert.equal(ui.version, root.version);
+  assert.equal(productBuild("", ui.version).label, "桌面应用版本");
 });
 
 test("standalone session reports the actual module package version without another endpoint", async () => {

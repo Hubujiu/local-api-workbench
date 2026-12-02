@@ -1,0 +1,526 @@
+import { expect, open, test } from "nsh/test";
+const origin = "http://127.0.0.1:4318";
+const request = {
+  id: "first",
+  name: "创建用户",
+  method: "POST",
+  url: origin + "/mock/user",
+  bodyType: "json",
+  body: '{\n  "id": 1,\n  "text": "&quot; <tag> & 数据"\n}',
+  folder: "示例接口",
+  headers: [],
+  query: [],
+  cookies: [],
+  form: [],
+  examples: [],
+  assertions: [],
+  extractors: [],
+};
+function server(overrides = {}) {
+  let project: any = {
+    id: "demo",
+    revision: 1,
+    name: "默认项目",
+    requests: [request],
+    settings: {},
+    environments: [{ id: "dev", name: "默认环境", variables: {} }],
+    folders: [],
+    documents: [],
+    plans: [],
+    cases: [],
+    protocols: [],
+    history: [],
+    dictionary: [],
+    runs: [],
+    ...overrides,
+  };
+  return {
+    ["GET " + origin + "/api/session"]: {
+      body: {
+        token: "a".repeat(64),
+        instanceId: "local-fixture",
+        version: "0.1.1",
+      },
+    },
+    ["GET " + origin + "/api/projects"]: {
+      body: [{ id: "demo", name: "默认项目" }],
+    },
+    ["GET " + origin + "/api/projects/demo"]: () => ({ body: project }),
+    ["PUT " + origin + "/api/projects/demo"]: (req: any) => {
+      const revision = project.revision + 1;
+      project = {
+        ...JSON.parse(req.body),
+        revision,
+        configRevision: revision,
+        _diskFingerprint: String(revision),
+        updatedAt: new Date().toISOString(),
+      };
+      return { body: project };
+    },
+    ["GET " + origin + "/api/mcp/config"]: {
+      body: { enabled: false, activities: [] },
+    },
+    ["POST " + origin + "/api/projects/demo/curl"]: {
+      body: { curl: "curl --request POST http://127.0.0.1/mock/user" },
+    },
+    ["POST " + origin + "/api/projects/demo/protocol-sessions"]: {
+      body: { id: "native-wire", state: "open", events: [] },
+    },
+    ["GET " + origin + "/api/projects/demo/protocol-sessions/native-wire"]: {
+      body: { id: "native-wire", state: "open", events: [] },
+    },
+    ["POST " +
+    origin +
+    "/api/projects/demo/protocol-sessions/native-wire/send"]: {
+      body: {
+        id: "native-wire",
+        state: "open",
+        events: [{ direction: "out", data: "收到 🌱" }],
+      },
+    },
+    ["POST " +
+    origin +
+    "/api/projects/demo/protocol-sessions/native-wire/stop"]: {
+      body: { id: "native-wire", state: "closed" },
+    },
+    ["POST " + origin + "/api/projects/demo/grpc-draft-run"]: {
+      body: {
+        id: "fixture-grpc",
+        status: { code: 0 },
+        messages: [{ ok: true }],
+      },
+    },
+    ["POST " + origin + "/api/projects/demo/execute"]: () => ({
+      body: {
+        status: 200,
+        duration: 12,
+        size: 11,
+        body: '{"ok":true}',
+        headers: [],
+        assertions: [],
+      },
+    }),
+  };
+}
+const launch = (width = 1188, height = 848) =>
+  open("./workbench-fixture.tsx", {
+    width,
+    height,
+    platform: "linux",
+    network: server(),
+  });
+test("HTTP sends the untouched draft including quotes, entities and Unicode after changing tabs", async () => {
+  const app = await launch();
+  await app.waitFor("id:url");
+  expect(app.layout("id:send")?.y).toBe(138);
+  expect(app.layout("id:body-code")?.y).toBe(315);
+  const row = (number: number) =>
+    app.layout(`id:body-code >> text:/^${number}$/`)!.y;
+  expect(row(3) - row(2)).toBe(16);
+  expect(app.shows("id:format-json")).toBe(true);
+  await app.press("id:param-headers");
+  await app.press("id:param-body");
+  await app.waitFor("id:body-code");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const submitted = app.requests().find((r) => r.url.endsWith("/execute"));
+  expect(JSON.parse(submitted!.body!).request.body).toBe(request.body);
+  expect(app.texts()).toContain("创建用户");
+});
+
+test("the native GraphQL editor retains invalid input on its own tab and only submits the corrected envelope", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:GraphQL");
+  await app.waitFor("label:GraphQL query");
+  await app.type("id:url", origin + "/graphql");
+  await app.type("label:GraphQL query", "query Hello { hello }");
+  await app.press("text:Variables");
+  await app.type("label:GraphQL variablesSource", "[");
+  await app.press("id:send");
+  expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
+    0,
+  );
+  await app.press("label:创建用户");
+  expect(app.shows("id:body-code")).toBe(true);
+  await app.press("label:未命名 GraphQL 查询");
+  await app.waitFor("label:GraphQL variablesSource");
+  expect(app.value("label:GraphQL variablesSource")).toBe("[");
+  await app.clear("label:GraphQL variablesSource");
+  await app.type("label:GraphQL variablesSource", '{"id":42}');
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const sent = app.requests().find((r) => r.url.endsWith("/execute"))!;
+  const data = JSON.parse(sent.body!).request;
+  expect(data.method).toBe("POST");
+  expect(JSON.parse(data.body)).toEqual({
+    query: "query Hello { hello }",
+    variables: { id: 42 },
+  });
+});
+
+test("a picked binary body preserves every byte through the native picker, save and send", async () => {
+  const app = await launch();
+  await app.waitFor("id:send");
+  app.onDialog(() => "更改");
+  app.onPick(() => [
+    { name: "payload.bin", data: new Uint8Array([0, 1, 127, 128, 255]) },
+  ]);
+  await app.press("label:binary");
+  await app.waitFor("label:上传文件");
+  await app.press("label:上传文件");
+  expect(app.picks()[0].maxSize).toBe(6 * 1024 * 1024);
+  await app.press("id:save");
+  await app.waitFor("text:已保存到本地");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const sent = JSON.parse(
+    app.requests().find((r) => r.url.endsWith("/execute"))!.body!,
+  ).request;
+  expect([sent.bodyType, sent.body]).toEqual(["binary", "AAF/gP8="]);
+});
+
+test("WebSocket connects, sends UTF-8 once and stops the chosen native session", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:WebSocket");
+  await app.type("id:protocol-url", "ws://127.0.0.1:8081/echo");
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:关闭连接");
+  await app.type("label:消息", "收到 🌱");
+  await app.press("id:protocol-send");
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:closed");
+  const posts = app
+    .requests()
+    .filter((r) => r.method === "POST" && r.url.includes("protocol-sessions"));
+  expect(
+    posts.map((r) => [r.url.split("/").at(-1), JSON.parse(r.body!)]),
+  ).toEqual([
+    [
+      "protocol-sessions",
+      { type: "websocket", url: "ws://127.0.0.1:8081/echo" },
+    ],
+    ["send", { message: "收到 🌱" }],
+    ["stop", {}],
+  ]);
+});
+
+test("gRPC calls the selected unary method without saving a draft or sending HTTP", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:gRPC");
+  await app.type("id:protocol-url", "grpc://127.0.0.1:50051");
+  await app.type(
+    "label:Proto 定义",
+    'syntax="proto3"; package demo; service Echo { rpc Say(Note) returns(Note); } message Note { string text=1; }',
+  );
+  await app.type("label:服务", "demo.Echo");
+  await app.type("label:方法", "Say");
+  await app.type("label:消息", '{"text":"原生"}');
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:0");
+  const posts = app.requests().filter((r) => r.method === "POST");
+  expect(posts.length).toBe(1);
+  expect(posts[0].url.endsWith("/grpc-draft-run")).toBe(true);
+  const data = JSON.parse(posts[0].body!);
+  expect([data.draft.target, data.service, data.method, data.messages]).toEqual(
+    ["grpc://127.0.0.1:50051", "demo.Echo", "Say", [{ text: "原生" }]],
+  );
+});
+
+test("opening a saved session uses its stored handshake and selected environment", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      protocols: [
+        {
+          id: "saved-stream",
+          name: "项目事件流",
+          type: "sse",
+          url: "http://127.0.0.1/events",
+          templateMode: "variables",
+          handshake: { requiredHeaders: ["x-demo"] },
+          method: "POST",
+          body: "{{value}}",
+          bodyType: "text",
+        },
+      ],
+    }),
+  });
+  await app.waitFor("text:项目事件流");
+  await app.press("text:项目事件流");
+  await app.press("text:连接设置");
+  await app.type("label:临时 Headers（JSON 对象）", '{"x-demo":"test"}');
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:open");
+  const call = app
+    .requests()
+    .find((r) => r.method === "POST" && r.url.endsWith("/protocol-sessions"))!;
+  expect(JSON.parse(call.body!)).toEqual({
+    definitionId: "saved-stream",
+    environmentId: "dev",
+    headers: { "x-demo": "test" },
+  });
+});
+
+test("design mode opens a native document preview and never sends a request", async () => {
+  const app = await launch();
+  await app.waitFor("text:设计");
+  await app.press("text:设计");
+  await app.waitFor("id:request-preview");
+  await app.keyboard.press("mod+enter");
+  await app.press("id:request-preview");
+  await app.waitFor("text:接口预览");
+  await app.keyboard.press("Escape");
+  await app.press("text:调试");
+  expect(app.shows("id:send")).toBe(true);
+  expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
+    0,
+  );
+});
+
+test("cURL preview copies the server representation without executing it, and send is scoped to the request workspace", async () => {
+  const app = await launch();
+  await app.waitFor("id:curl-preview");
+  await app.press("id:curl-preview");
+  await app.waitFor("text:复制 cURL");
+  await app.press("text:复制 cURL");
+  expect(app.clipboard()).toBe(
+    "curl --request POST http://127.0.0.1/mock/user",
+  );
+  await app.press("id:page-settings");
+  await app.keyboard.press("mod+enter");
+  expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
+    0,
+  );
+});
+
+test("choosing a native HTTP method changes the outgoing request", async () => {
+  const app = await launch();
+  await app.waitFor("id:method");
+  await app.press("id:method");
+  await app.press("text:PATCH");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const submitted = app.requests().find((r) => r.url.endsWith("/execute"));
+  expect(JSON.parse(submitted!.body!).request.method).toBe("PATCH");
+});
+
+test("the project switcher opens within the viewport, filters and returns focus on Escape", async () => {
+  const app = await launch();
+  await app.waitFor("id:project-search-trigger");
+  await app.press("id:project-search-trigger");
+  await app.waitFor("id:project-name-search");
+  const panel = app.layout("id:project-search-popup")!;
+  expect(panel.x).toBeGreaterThan(370);
+  expect(panel.x + panel.width).toBeLessThan(825);
+  expect(panel.y).toBe(44);
+  await app.type("id:project-name-search", "missing");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:project-search-popup", { state: "gone" });
+  expect(app.shows("id:url")).toBe(true);
+});
+
+test("hover reveals folder actions and the API creation menu is anchored to the plus button", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  const addInFolder = "label:在 示例接口 中新建";
+  expect(app.viewStyle(addInFolder)?.effectiveOpacity).toBe(0);
+  await app.hover("text:示例接口");
+  expect(app.viewStyle(addInFolder)?.effectiveOpacity).toBe(1);
+  await app.hover("id:add-request");
+  expect(app.viewStyle(addInFolder)?.effectiveOpacity).toBe(0);
+  await app.press("id:add-request");
+  await app.waitFor("id:new-request");
+  await app.waitUntil(() => app.layout("id:api-create-menu")?.x === 61);
+  const panel = app.layout("id:api-create-menu")!;
+  expect([panel.x, panel.y, panel.width]).toEqual([61, 100, 446]);
+  expect(app.shows("text:Socket.IO")).toBe(true);
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:api-create-menu", { state: "gone" });
+  await app.press("id:sidebar-new");
+  await app.waitUntil(() => app.layout("id:api-create-menu")?.x === 310);
+  expect(app.layout("id:api-create-menu")!.y).toBeLessThan(100);
+  await app.keyboard.press("Escape");
+  await app.press("id:add-request");
+  await app.press("id:new-request");
+  await app.waitFor("id:url");
+  expect(app.shows("id:api-create-menu")).toBe(false);
+});
+
+test("switching themes and opening settings at compact width keeps the workspace navigable", async () => {
+  const app = await launch(920, 680);
+  await app.waitFor("id:theme");
+  await app.press("id:theme");
+  await app.press("id:page-settings");
+  await app.waitFor("id:project-basic-heading");
+  expect(app.layout("id:project-basic-heading")!.hidden).toBe(false);
+  await app.press("id:page-apis");
+  await app.waitFor("id:url");
+  expect(app.layout("id:send")!.clipped).toBe(false);
+});
+
+test("the wide body editor expands from its corner, closes on Escape and retains send and save shortcuts", async () => {
+  const app = await launch();
+  await app.waitFor("id:expand-body");
+  const button = app.layout("id:expand-body")!;
+  expect([button.x, button.y, button.width, button.height]).toEqual([
+    1093, 315, 26, 24,
+  ]);
+  await app.press("id:theme");
+  await app.press("id:expand-body");
+  expect(app.layout("id:body-code")!.height).toBeGreaterThan(450);
+  await app.keyboard.press("Escape");
+  expect(app.layout("id:body-code")!.height).toBe(168);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:200");
+  expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
+    1,
+  );
+});
+
+test("a response can be copied into the native body editor and sent from the preserved draft", async () => {
+  const app = await launch();
+  await app.waitFor("id:send");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  await app.press("label:复制响应正文");
+  const body = app.clipboard();
+  expect(JSON.parse(body!)).toEqual({ ok: true });
+  await app.press("id:expand-body");
+  await app.keyboard.press("mod+a");
+  await app.keyboard.press("mod+v");
+  await app.press("id:expand-body");
+  await app.press("id:param-headers");
+  await app.press("id:param-body");
+  await app.press("id:send");
+  await app.waitUntil(
+    () => app.requests().filter((r) => r.url.endsWith("/execute")).length === 2,
+  );
+  const sent = app
+    .requests()
+    .filter((r) => r.url.endsWith("/execute"))
+    .at(-1);
+  expect(JSON.parse(sent!.body!).request.body).toBe(body);
+});
+
+test("Markdown documents created from the sidebar can be edited, previewed and saved without HTML rendering", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:Markdown");
+  await app.waitFor("label:Markdown 正文");
+  await app.type("label:Markdown 正文", "# 原生文档\n\n工作区说明");
+  await app.press("text:预览");
+  await app.waitFor("id:document-preview");
+  expect(app.shows("text:原生文档")).toBe(true);
+  await app.press("text:保存文档");
+  await app.waitFor("text:已保存到本地");
+  const put = app.requests().find((r) => r.method === "PUT")!;
+  expect(JSON.parse(put.body!).documents[0].content).toBe(
+    "# 原生文档\n\n工作区说明",
+  );
+});
+
+test("before and after actions keep their own scripts, preserve waits and send only on request", async () => {
+  const app = await launch();
+  await app.waitFor("id:param-before");
+  await app.press("id:param-before");
+  await app.press("text:＋ 添加操作项");
+  await app.press("text:等待");
+  await app.waitFor("text:等待 · 1000 ms");
+  await app.press("text:＋ 添加操作项");
+  await app.press("text:自定义脚本");
+  await app.type("label:前置脚本", "// 本地预处理");
+  await app.press("id:param-after");
+  await app.press("text:＋ 添加操作项");
+  await app.press("text:自定义脚本");
+  await app.type("label:后置脚本", "// 响应备注");
+  await app.press("id:param-before");
+  expect(app.value("label:前置脚本")).toBe("// 本地预处理");
+  expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const data = JSON.parse(
+    app.requests().find((r) => r.url.endsWith("/execute"))!.body!,
+  ).request;
+  expect([
+    data.beforeScript,
+    data.afterScript,
+    data.before[0].milliseconds,
+  ]).toEqual(["// 本地预处理", "// 响应备注", 1000]);
+});
+
+test("a native dictionary model can be saved and applied to a request in QuickJS", async () => {
+  const app = await launch();
+  await app.waitFor("id:page-dictionary");
+  await app.press("id:page-dictionary");
+  await app.press("text:新建模型");
+  await app.type("label:模型名称", "本地数据");
+  await app.press("text:保存模型");
+  await app.waitFor("text:本地数据");
+  await app.press("text:应用到当前接口");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  );
+  expect(saved.dictionary[0].name).toBe("本地数据");
+  expect(saved.requests[0].schema).toEqual(saved.dictionary[0].schema);
+});
+
+test("cloning, cancelling removal and restoring a saved request preserves independent data", async () => {
+  const app = await launch();
+  await app.waitFor("id:duplicate");
+  await app.press("id:duplicate");
+  await app.press("label:创建用户 副本");
+  app.onDialog(() => "取消");
+  await app.press("id:delete");
+  expect(app.shows("label:创建用户 副本")).toBe(true);
+  app.onDialog(() => "确定");
+  await app.press("id:delete");
+  await app.press("id:page-trash");
+  await app.waitFor("text:创建用户 副本");
+  await app.press("text:恢复");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app
+      .requests()
+      .filter((r) => r.method === "PUT")
+      .at(-1)!.body!,
+  ).requests;
+  expect(saved.length).toBe(2);
+  expect(saved[0].id === saved[1].id).toBe(false);
+  expect(
+    saved.map((entry: any) => [entry.body, Boolean(entry.deletedAt)]),
+  ).toEqual([
+    [request.body, false],
+    [request.body, false],
+  ]);
+});
+
+test("minimum window still exposes send, the active request and scrollable creation actions", async () => {
+  const app = await launch(400, 460);
+  await app.waitFor("id:send");
+  const send = app.layout("id:send")!;
+  expect(send.x + send.width).toBeLessThan(400);
+  expect(send.width).toBeGreaterThan(30);
+  await app.press("label:新建接口标签页");
+  await app.waitFor("id:api-create-menu");
+  const menu = app.layout("id:api-create-menu")!;
+  expect(menu.x).toBeGreaterThan(0);
+  expect(menu.x + menu.width).toBeLessThan(400);
+  expect(menu.y + menu.height).toBeLessThan(461);
+  await app.scroll("id:api-create-menu >> label:HTTP", 300);
+  await app.press("label:其他文件导入");
+  await app.waitFor("text:选择本地文件");
+});

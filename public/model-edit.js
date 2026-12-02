@@ -1,4 +1,5 @@
 import { validateModelFolders } from "./model-folders.js";
+import { copyProjectData } from "./project-data-copy.js";
 export function assertModelSchema(schema) {
   if (
     typeof schema !== "boolean" &&
@@ -47,7 +48,7 @@ export function saveModel(project, index, input, newId) {
     ...previous,
     id,
     name: input.name.trim(),
-    schema: structuredClone(input.schema),
+    schema: copyProjectData(input.schema),
     ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
   };
   const next = dictionary.slice();
@@ -62,7 +63,7 @@ export function saveModel(project, index, input, newId) {
         ...project.openapiComponents,
         schemas: {
           ...project.openapiComponents.schemas,
-          [previous.id]: structuredClone(input.schema),
+          [previous.id]: copyProjectData(input.schema),
         },
       }
     : null;

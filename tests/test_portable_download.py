@@ -17,10 +17,11 @@ HEAD = 'a' * 40
 
 
 def fixture(platform='linux'):
-    exe = {'linux': 'LocalAPI', 'darwin': 'LocalAPI.app/Contents/MacOS/Electron', 'win32': 'LocalAPI.exe'}[platform]
+    exe = {'linux': 'LocalAPI', 'darwin': 'LocalAPI.app/Contents/MacOS/LocalAPI', 'win32': 'LocalAPI.exe'}[platform]
     app = 'LocalAPI.app/Contents/Resources/app/' if platform == 'darwin' else 'resources/app/'
-    files = {exe: b'executable fixture'}
-    for name in ('package.json', 'desktop/main.mjs', 'src/runtime.mjs', 'public/app.js'):
+    native = 'LocalAPI.app/Contents/Resources/nsh/bundle.nshc' if platform == 'darwin' else 'resources/native/nsh/bundle.nshc'
+    files = {exe: b'executable fixture', native: b'native interface fixture'}
+    for name in ('package.json', 'desktop/main.mjs', 'src/runtime.mjs'):
         files[app + name] = b'not executable test data'
     manifest = {'head': HEAD, 'platform': platform, 'arch': 'x64', 'integrityVersion': 1, 'links': [], 'files': [{'path': n, 'sha256': hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())]}
     files['build-manifest.json'] = json.dumps(manifest).encode()
@@ -32,7 +33,7 @@ def make_directory(root, files):
         p = root / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
-        p.chmod(0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/Electron') else 0o644)
+        p.chmod(0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/LocalAPI') else 0o644)
 
 
 def make_tar(path, files, extra=()):
@@ -44,7 +45,7 @@ def make_tar(path, files, extra=()):
         for name in sorted(dirs):
             i = tarfile.TarInfo(name); i.type = tarfile.DIRTYPE; i.mode = 0o755; out.addfile(i)
         for name, data in files.items():
-            i = tarfile.TarInfo('LocalAPI/' + name); i.size = len(data); i.mode = 0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/Electron') else 0o644; out.addfile(i, io.BytesIO(data))
+            i = tarfile.TarInfo('LocalAPI/' + name); i.size = len(data); i.mode = 0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/LocalAPI') else 0o644; out.addfile(i, io.BytesIO(data))
         for i, data in extra:
             out.addfile(i, io.BytesIO(data) if data is not None else None)
 
@@ -98,9 +99,9 @@ class DownloadGateTests(unittest.TestCase):
         for mutation in ('missing', 'extra', 'changed'):
             with self.subTest(mutation=mutation):
                 files = fixture('win32')
-                if mutation == 'missing': del files['resources/app/public/app.js']
+                if mutation == 'missing': del files['resources/native/nsh/bundle.nshc']
                 elif mutation == 'extra': files['unexpected.txt'] = b'extra'
-                else: files['resources/app/public/app.js'] = b'changed'
+                else: files['resources/native/nsh/bundle.nshc'] = b'changed'
                 root = self.root / mutation; make_directory(root, files)
                 with self.assertRaisesRegex(ValueError, 'manifest mismatch'):
                     gate.inventory_directory(root).verify(HEAD, 'win32')

@@ -1,0 +1,545 @@
+import { Scroll, View, cleanup, effect, signal } from "nsh";
+import { Button, Choice, Field, Label, colors, options, row } from "./controls";
+import {
+  grpcSchemaServices,
+  grpcSchemaSource,
+} from "../../public/grpc-schema-model.js";
+import type { RecordData, Workspace } from "./workspace";
+
+export const protocolNames: Record<string, string> = {
+  sse: "Event Stream Request",
+  websocket: "WebSocket",
+  tcp: "TCP客户端",
+  socketio: "Socket.IO",
+  grpc: "gRPC",
+};
+const typeOf = (name: string) =>
+  Object.keys(protocolNames).find((k) => protocolNames[k] === name) || "";
+export function createWireTab(
+  project: string,
+  kind: string,
+  saved?: RecordData,
+  folder = "",
+) {
+  const type = typeOf(kind),
+    id = saved?.id || crypto.randomUUID();
+  const original = saved ? { ...saved } : null;
+  if (original && (type === "grpc" || type === "socketio"))
+    delete original.type;
+  const def = signal<RecordData>(
+    original || {
+      id,
+      name: "未命名 " + kind,
+      folder,
+      ...(type === "grpc"
+        ? { target: "", proto: "", service: "", method: "", timeoutMs: 5000 }
+        : type === "socketio"
+          ? { url: "", path: "/socket.io", events: [], version: 4 }
+          : { type, url: "", ...(type === "tcp" ? { port: 0 } : {}) }),
+    },
+  );
+  return {
+    id,
+    project,
+    type,
+    def,
+    session: signal(""),
+    text: signal(""),
+    event: signal("message"),
+    output: signal<RecordData | null>(null),
+    pending: signal(false),
+    dirty: signal(!saved),
+    status: signal(""),
+    services: signal<RecordData[]>([]),
+  };
+}
+export type Wire = ReturnType<typeof createWireTab>;
+
+export async function saveWire(w: Workspace, t: Wire) {
+  if (t.pending()) throw Error("请等待协议操作完成");
+  const fields = t.def();
+  if (w.project()?.id !== t.project) throw Error("协议项目已变化");
+  t.pending.set(true);
+  try {
+    if (w.dirty()) await w.save();
+    if (w.dirty() || w.project()?.id !== t.project)
+      throw Error("请先保存当前项目");
+    if (t.type === "socketio" || t.type === "grpc") {
+      const out = await w.api(
+        w.projectPath() + "/" + t.type + "-definitions",
+        "POST",
+        fields,
+      );
+      if (w.project()?.id !== t.project) return;
+      if (t.def() === fields) {
+        t.def.set(out.definition || fields);
+        t.dirty.set(false);
+      }
+      await w.refresh();
+    } else {
+      const list: RecordData[] = w.project()!.protocols || [];
+      const next = list.some((x) => x.id === t.id)
+        ? list.map((x) => (x.id === t.id ? fields : x))
+        : [...list, fields];
+      w.updateProject({ protocols: next });
+      await w.save();
+      if (w.project()?.id === t.project && t.def() === fields && !w.dirty())
+        t.dirty.set(false);
+    }
+    w.say("已保存到本地");
+  } finally {
+    t.pending.set(false);
+  }
+}
+
+export function ProtocolEditor(p: {
+  w: Workspace;
+  tab: Wire;
+  register: (actions: { connect: () => void; save: () => void }) => void;
+}) {
+  const w = p.w,
+    t = p.tab,
+    def = t.def;
+  const root = "/projects/" + encodeURIComponent(t.project);
+  const endpoint =
+    t.type === "socketio" ? "socketio-sessions" : "protocol-sessions";
+  const edit = (data: RecordData) => {
+    def.set({ ...def(), ...data });
+    t.dirty.set(true);
+  };
+  const methods = () =>
+    (t.services().find((service) => service.name === def().service)?.methods ||
+      []) as RecordData[];
+  async function inspectProto() {
+    const current = def();
+    const result = await w.api(
+      root + "/grpc-schema",
+      "POST",
+      grpcSchemaSource(current),
+    );
+    if (disposed || def() !== current) return;
+    const services: RecordData[] = grpcSchemaServices(result);
+    t.services.set(services);
+    const service =
+      services.find((s) => s.name === current.service) || services[0];
+    const method =
+      service.methods.find((m: RecordData) => m.name === current.method)
+        ?.name ||
+      service.methods[0]?.name ||
+      "";
+    if (service.name !== current.service || method !== current.method)
+      edit({ service: service.name, method });
+  }
+  async function createExample() {
+    const current = def(),
+      previous = t.text();
+    const { service, method } = current;
+    const result = await w.api(root + "/grpc-request-example", "POST", {
+      ...grpcSchemaSource(current),
+      service,
+      method,
+    });
+    if (disposed || def() !== current || t.text() !== previous) return;
+    if (
+      result.service !== service ||
+      result.method !== method ||
+      !result.example ||
+      typeof result.example !== "object" ||
+      Array.isArray(result.example)
+    )
+      throw Error("请求示例回执不匹配");
+    t.text.set(JSON.stringify(result.example, null, 2));
+  }
+  const connectionSettings = signal(false),
+    runtimeHeaders = signal(""),
+    runtimeMetadata = signal("");
+  const routes = (id = "") =>
+    root + "/" + endpoint + (id ? "/" + encodeURIComponent(id) : "");
+  let disposed = false;
+  cleanup(() => {
+    disposed = true;
+  });
+  effect(() => {
+    const id = t.session();
+    if (!id) return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    async function poll() {
+      try {
+        const item = await w.api(routes(id));
+        if (!active || disposed) return;
+        t.output.set(item);
+        t.status.set(item.state || item.status || "");
+        if (
+          ["closed", "error", "completed", "failed", "stopped"].includes(
+            item.state,
+          )
+        ) {
+          t.session.set("");
+          return;
+        }
+        timer = setTimeout(() => void poll(), 700);
+      } catch (e) {
+        if (active && !disposed) {
+          t.status.set((e as Error).message);
+        }
+      }
+    }
+    void poll();
+    cleanup(() => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    });
+  });
+  async function exclusive(action: () => Promise<void>) {
+    if (t.pending()) return;
+    t.pending.set(true);
+    try {
+      await action();
+    } finally {
+      t.pending.set(false);
+    }
+  }
+  async function execute() {
+    if (t.session()) {
+      const last = await w.api(routes(t.session()) + "/stop", "POST", {});
+      t.session.set("");
+      t.output.set(last);
+      t.status.set(last.state || "已关闭");
+      return;
+    }
+    const fields = def();
+    const saved = !t.dirty();
+    let snapshot;
+    if (t.type === "grpc") {
+      const msg = JSON.parse(t.text() || "{}");
+      snapshot = await w.api(
+        root + (saved ? "/grpc-run" : "/grpc-draft-run"),
+        "POST",
+        {
+          ...(saved ? { definitionId: t.id } : { draft: fields }),
+          ...(runtimeMetadata().trim()
+            ? { metadata: JSON.parse(runtimeMetadata()) }
+            : {}),
+          service: fields.service,
+          method: fields.method,
+          timeoutMs: Number(fields.timeoutMs) || 5000,
+          messages: Array.isArray(msg) ? msg : [msg],
+          runId: crypto.randomUUID(),
+        },
+      );
+      t.output.set(snapshot);
+      t.status.set(String(snapshot.status?.code ?? ""));
+      return;
+    }
+    const headers = runtimeHeaders().trim()
+      ? { headers: JSON.parse(runtimeHeaders()) }
+      : {};
+    if (t.type === "socketio") {
+      const target = saved ? { definitionId: t.id } : { draft: fields };
+      const reservation = await w.api(
+        root + "/socketio-creation-intents",
+        "POST",
+        target,
+      );
+      if (disposed || fields !== def() || w.project()?.id !== t.project) return;
+      if (
+        reservation.phase !== "reserved" ||
+        reservation.definitionId !== t.id ||
+        !reservation.intentId ||
+        !reservation.instanceId
+      )
+        throw Error("创建意图回执无效");
+      snapshot = await w.api(routes(), "POST", {
+        ...target,
+        ...headers,
+        creationIntent: {
+          intentId: reservation.intentId,
+          instanceId: reservation.instanceId,
+        },
+      });
+    } else {
+      let target: RecordData;
+      if (saved) {
+        target = { definitionId: t.id };
+      } else {
+        if (fields.handshake) throw Error("请先保存连接定义，以应用握手配置");
+        target =
+          t.type === "tcp"
+            ? { type: t.type, host: fields.url, port: Number(fields.port) }
+            : { type: t.type, url: fields.url };
+        for (const key of [
+          "method",
+          "body",
+          "bodyType",
+          "templateMode",
+          "receiveEncoding",
+          "completion",
+          "delimiterHex",
+          "sendEmptyMessage",
+          "message",
+        ])
+          if (fields[key] !== undefined) target[key] = fields[key];
+      }
+      if (fields.templateMode === "variables")
+        target.environmentId = w.environment();
+      snapshot = await w.api(routes(), "POST", { ...target, ...headers });
+    }
+    t.session.set(snapshot.id);
+    t.status.set(snapshot.state || "连接中");
+    t.output.set(snapshot);
+  }
+  async function transmit() {
+    const body =
+      t.type === "socketio"
+        ? { event: t.event(), args: JSON.parse(t.text() || "[]") }
+        : { message: t.text() };
+    const id = t.session();
+    if (!id || t.status() !== "open") return;
+    const out = await w.api(routes(id) + "/send", "POST", body);
+    if (id === t.session()) t.output.set(out);
+  }
+  const save = () => w.act(() => saveWire(w, t));
+  p.register({ save, connect: () => w.act(() => exclusive(execute)) });
+  return (
+    <View
+      style={{ flex: 1, gap: 10, padding: 16, backgroundColor: colors().bg }}
+    >
+      <View style={{ ...row, gap: 8 }}>
+        <Label bold size={16}>
+          {protocolNames[t.type]}
+        </Label>
+        <Field
+          label="定义名称"
+          value={def().name || ""}
+          change={(name) => edit({ name })}
+          style={{ flex: 1 }}
+        />
+        <Button label="保存" disabled={t.pending()} onPress={save} />
+      </View>
+      <View style={{ ...row, gap: 7 }}>
+        <Field
+          id="protocol-url"
+          label="连接地址"
+          placeholder={t.type === "grpc" ? "grpc://主机:端口" : "连接地址"}
+          value={String(t.type === "grpc" ? def().target : def().url)}
+          change={(v) => edit(t.type === "grpc" ? { target: v } : { url: v })}
+          style={{ flex: 1 }}
+        />
+        <If when={t.type === "tcp"}>
+          {() => (
+            <Field
+              label="端口"
+              value={String(def().port || "")}
+              change={(v) => edit({ port: Number(v) })}
+              style={{ width: 80 }}
+            />
+          )}
+        </If>
+        <Button
+          id="protocol-connect"
+          label={t.session() ? "关闭连接" : t.type === "grpc" ? "调用" : "连接"}
+          primary
+          disabled={t.pending()}
+          onPress={() => w.act(() => exclusive(execute))}
+        />
+      </View>
+      <If when={t.type === "grpc"}>
+        {() => (
+          <View style={{ gap: 7 }}>
+            <Field
+              label="Proto 定义"
+              multiline
+              value={def().proto || ""}
+              change={(proto) => {
+                t.services.set([]);
+                edit({ proto, schema: undefined });
+              }}
+              style={{ height: 100, fontFamily: "monospace" }}
+            />
+            <View style={{ ...row, gap: 8 }}>
+              <Button
+                label="解析 Proto"
+                outline
+                disabled={t.pending()}
+                onPress={() => w.act(() => exclusive(inspectProto))}
+              />
+              <Button
+                label="生成请求示例"
+                disabled={
+                  t.pending() || !methods().some((m) => m.name === def().method)
+                }
+                onPress={() => w.act(() => exclusive(createExample))}
+              />
+              <View style={{ flex: 1 }} />
+              <Field
+                label="调用超时（毫秒）"
+                value={String(def().timeoutMs)}
+                change={(v) => edit({ timeoutMs: Number(v) })}
+                style={{ width: 84 }}
+              />
+              <Label color={colors().muted} size={12}>
+                ms
+              </Label>
+            </View>
+            <If
+              when={t.services().length}
+              else={
+                <View style={{ ...row, gap: 8 }}>
+                  <Field
+                    label="服务"
+                    placeholder="服务"
+                    value={def().service}
+                    change={(service) => edit({ service })}
+                    style={{ flex: 1 }}
+                  />
+                  <Field
+                    label="方法"
+                    placeholder="方法"
+                    value={def().method}
+                    change={(method) => edit({ method })}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              }
+            >
+              {() => (
+                <View style={{ ...row, gap: 8 }}>
+                  <Choice
+                    label="服务"
+                    value={def().service}
+                    options={options(t.services().map((s) => s.name))}
+                    change={(service) =>
+                      edit({
+                        service,
+                        method:
+                          t.services().find((s) => s.name === service)
+                            ?.methods[0]?.name || "",
+                      })
+                    }
+                    style={{
+                      flex: 1,
+                      borderWidth: 1,
+                      borderColor: colors().edge,
+                    }}
+                  />
+                  <Choice
+                    label="方法"
+                    value={def().method}
+                    options={options(methods().map((m) => m.name))}
+                    change={(method) => edit({ method })}
+                    style={{
+                      flex: 1,
+                      borderWidth: 1,
+                      borderColor: colors().edge,
+                    }}
+                  />
+                </View>
+              )}
+            </If>
+          </View>
+        )}
+      </If>
+      <If when={t.type !== "tcp"}>
+        {() => (
+          <View style={{ gap: 5 }}>
+            <Button
+              label="连接设置"
+              icon={connectionSettings() ? "chevron-down" : "chevron-right"}
+              style={{ alignSelf: "flex-start" }}
+              onPress={() => connectionSettings.set(!connectionSettings())}
+            />
+            <If when={connectionSettings()}>
+              {() => (
+                <Field
+                  label={
+                    t.type === "grpc"
+                      ? "临时 Metadata（JSON 数组）"
+                      : "临时 Headers（JSON 对象）"
+                  }
+                  placeholder={
+                    t.type === "grpc" ? "Metadata  ·  []" : "Headers  ·  {}"
+                  }
+                  multiline
+                  value={
+                    t.type === "grpc" ? runtimeMetadata() : runtimeHeaders()
+                  }
+                  change={
+                    t.type === "grpc" ? runtimeMetadata.set : runtimeHeaders.set
+                  }
+                  style={{ fontFamily: "monospace", height: 55 }}
+                />
+              )}
+            </If>
+          </View>
+        )}
+      </If>
+      <If when={t.type === "socketio"}>
+        {() => (
+          <View style={{ ...row, gap: 8 }}>
+            <Field
+              label="Engine.IO 路径"
+              value={def().path}
+              change={(path) => edit({ path })}
+              style={{ flex: 1 }}
+            />
+            <Field
+              label="事件"
+              value={t.event()}
+              change={t.event.set}
+              style={{ flex: 1 }}
+            />
+          </View>
+        )}
+      </If>
+      <If when={t.type !== "sse"}>
+        {() => (
+          <View style={{ ...row, gap: 6 }}>
+            <Field
+              label="消息"
+              multiline
+              placeholder={
+                t.type === "grpc"
+                  ? "JSON 请求消息"
+                  : t.type === "socketio"
+                    ? "JSON 参数数组"
+                    : "消息内容"
+              }
+              value={t.text()}
+              change={t.text.set}
+              style={{ flex: 1, height: 72, fontFamily: "monospace" }}
+            />
+            <If when={t.type !== "grpc"}>
+              {() => (
+                <Button
+                  id="protocol-send"
+                  label="发送"
+                  outline
+                  disabled={
+                    !t.session() || t.status() !== "open" || t.pending()
+                  }
+                  onPress={() => w.act(() => exclusive(transmit))}
+                />
+              )}
+            </If>
+          </View>
+        )}
+      </If>
+      <Label size={12} color={colors().muted}>
+        {t.status() || "连接记录"}
+      </Label>
+      <Scroll
+        style={{
+          flex: 1,
+          borderTopWidth: 1,
+          borderColor: colors().line,
+          padding: 8,
+        }}
+      >
+        <Label wrap style={{ fontFamily: "monospace", userSelect: "text" }}>
+          {t.output() ? JSON.stringify(t.output(), null, 2) : ""}
+        </Label>
+      </Scroll>
+    </View>
+  );
+}
