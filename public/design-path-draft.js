@@ -3,7 +3,11 @@ import {
   usesDesignPathDraft,
   syncDesignPathRows,
 } from "./design-path-model.js";
-export { designPathNames, usesDesignPathDraft } from "./design-path-model.js";
+export {
+  designPathNames,
+  usesDesignPathDraft,
+  designPathTabLabel,
+} from "./design-path-model.js";
 export function createDesignPathDrafts() {
   const byRequest = new WeakMap();
   function previous(project, request) {
@@ -40,13 +44,6 @@ export function createDesignPathDrafts() {
       return changed || keep.size !== owned.size;
     },
   };
-}
-
-export function designPathTabLabel(request, { debug = false } = {}) {
-  const count = (request.path || []).filter(
-    (row) => typeof row.key === "string" && row.key.trim(),
-  ).length;
-  return count ? `Path${debug ? " " : ""}(${count})` : "Path";
 }
 
 export function designPathTable(rows, linked, esc, { debug = false } = {}) {

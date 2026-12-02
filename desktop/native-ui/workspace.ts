@@ -6,6 +6,7 @@ import {
   usesDesignPathDraft,
   syncDesignPathRows,
 } from "../../public/design-path-model.js";
+import { expireLiteralURLQueryRows } from "../../public/debug-url-query-model.js";
 import { createCaseSession } from "./case-session";
 import { adoptVariableWrites } from "../../public/variable-write-receipt.js";
 import { mockDebugTarget } from "../../public/mock-target.js";
@@ -425,6 +426,9 @@ export function createWorkspace(session: string, desktop?: any) {
     const p = project(),
       target = current();
     if (!p || !target) return;
+    if (url !== target.url)
+      for (const name of Object.keys(designInputs()[target.id] || {}))
+        if (name.startsWith("debug-literal/")) pendingDesign(target.id, name);
     if (!usesDesignPathDraft(p, target)) {
       edit({ url });
       return;
@@ -439,15 +443,28 @@ export function createWorkspace(session: string, desktop?: any) {
     pathOwners.set(target.id, { revision, rows: keep });
     edit({ url, path });
   }
-  function edit(patch: RecordData) {
-    const p = project(),
-      target = current();
-    if (p && target)
-      updateProject({
-        requests: p.requests.map((r: RecordData) =>
-          r.id === target.id ? { ...r, ...patch } : r,
-        ),
-      });
+  function edit(patch: RecordData, projectPatch: RecordData = {}) {
+    const owner = project(),
+      request = current();
+    if (!owner || !request) return;
+    const next = { ...request, ...patch };
+    const changes = {
+      ...projectPatch,
+      requests: owner.requests.map((r: RecordData) =>
+        r.id === request.id ? next : r,
+      ),
+    };
+    if (
+      owner.literalQueryEditor &&
+      !Object.hasOwn(projectPatch, "literalQueryEditor")
+    ) {
+      const projected = { ...owner };
+      if (expireLiteralURLQueryRows(projected, next))
+        Object.assign(changes, {
+          literalQueryEditor: projected.literalQueryEditor,
+        });
+    }
+    updateProject(changes);
   }
   async function choose(id: string) {
     const epoch = ++generation,

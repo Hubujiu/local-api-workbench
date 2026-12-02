@@ -15,6 +15,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+from native_http_debug_input import exercise_debug
 from native_http_modes_input import exercise_http_modes
 
 
@@ -28,7 +29,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -41,6 +42,23 @@ def run_journey(package, profile, evidence, crash, http_modes=False):
 
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
+
+    if reduced_motion:
+        settings = profile / "config/gtk-4.0/settings.ini"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text("[Settings]\ngtk-enable-animations=false\n", encoding="utf-8")
+        probe = """
+from ctypes import CDLL, c_void_p, c_int, c_char_p, byref
+gtk = CDLL('libgtk-4.so.1')
+gtk.gtk_init()
+gtk.gtk_settings_get_default.restype = c_void_p
+value = c_int(-1)
+gobject = CDLL('libgobject-2.0.so.0')
+gobject.g_object_get(c_void_p(gtk.gtk_settings_get_default()), c_char_p(b'gtk-enable-animations'), byref(value), c_void_p())
+assert value.value == 0, value.value
+print('GTK_REDUCED_MOTION_CONFIRMED')
+"""
+        command([sys.executable, "-c", probe])
 
     def keys(*args):
         command(["xdotool", *args])
@@ -422,6 +440,9 @@ def run_journey(package, profile, evidence, crash, http_modes=False):
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if debug:
+            exercise_debug(win, keys, paste_text, capture, plan_records, session_api, until)
+            return
         if http_modes:
             exercise_http_modes(win, keys, paste_text, capture, plan_records, pixel, command, until)
             return
@@ -520,8 +541,10 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--http-debug", action="store_true")
+    parser.add_argument("--reduced-motion", action="store_true")
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes)
-    print("PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion)
+    print("PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

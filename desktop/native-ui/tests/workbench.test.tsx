@@ -1608,8 +1608,7 @@ test("saving a captured dictionary definition keeps its HTTP draft local and it 
   });
   await app.waitFor("id:param-headers");
   await app.press("id:param-headers");
-  await app.press("label:＋ 添加参数");
-  await app.type("label:参数名", "x-review");
+  await app.type("id:debug-headers-key-0", "x-review");
   await app.type("label:参数值", "draft-data");
   await app.press("label:定义参数 x-review");
   await app.type("label:参数说明", "用于本地验证");
@@ -1629,7 +1628,7 @@ test("saving a captured dictionary definition keeps its HTTP draft local and it 
   await app.waitFor("label:定义参数 x-review");
   expect(app.value("label:参数值")).toBe("draft-data");
   await app.press("id:param-headers");
-  expect(app.value("label:参数名")).toBe("x-review");
+  expect(app.value("id:debug-headers-key-0")).toBe("x-review");
 });
 
 test("a visual model draft survives leaving the dictionary and refuses to apply an unfinished field", async () => {
@@ -2285,4 +2284,219 @@ test("request mode tabs move keyboard focus, reveal the chosen mode at minimum w
           x.url.endsWith("/execute"),
       ),
   ).toBe(false);
+});
+
+test("native debug checks keep typed JSON and pending capture groups with their surviving rule", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      requests: [
+        {
+          ...request,
+          assertions: [
+            { target: "status", op: "eq", value: 200, comment: "legacy" },
+          ],
+          extract: [{ name: "first" }, { name: "second" }, { name: "third" }],
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:param-assertions");
+  await app.press("id:param-assertions");
+  await app.clear("id:assert-value-0");
+  await app.type("id:assert-value-0", '{"ok":true}');
+  await app.press("label:JSON 高级编辑");
+  await app.clear("id:debug-rules-json");
+  await app.type("id:debug-rules-json", "[]");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:share-window", { state: "gone" });
+  await app.press("id:param-extract");
+  await app.clear("id:extract-group-2");
+  await app.type("id:extract-group-2", "122");
+  await app.clear("id:extract-group-1");
+  await app.type("id:extract-group-1", "-5");
+  await app.press("id:extract-remove-0");
+  expect(app.value("id:extract-group-0")).toBe("-5");
+  expect(app.value("id:extract-group-1")).toBe("122");
+  await app.press("id:param-headers");
+  await app.keyboard.press("mod+s");
+  await app.press("id:send");
+  expect(
+    app
+      .requests()
+      .filter((v) => v.method === "PUT" || v.url.endsWith("/execute")).length,
+  ).toBe(0);
+  await app.press("id:param-extract");
+  await app.clear("id:extract-group-0");
+  await app.type("id:extract-group-0", "2");
+  await app.clear("id:extract-group-1");
+  await app.type("id:extract-group-1", "3");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const stored = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  ).requests[0];
+  expect(stored.extract).toEqual([
+    { name: "second", group: 2 },
+    { name: "third", group: 3 },
+  ]);
+  expect(stored.assertions).toEqual([
+    { target: "status", op: "eq", value: { ok: true }, comment: "legacy" },
+  ]);
+});
+
+test("native debug projected query edits and toggles preserve exact URL spelling across save and explicit send", async () => {
+  const url = origin + "/echo?tag=A%2Bb&flag&tag=B#frag";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      requests: [
+        {
+          ...request,
+          url,
+          query: [{ key: "table", value: "", enabled: true }],
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:param-query");
+  await app.press("id:param-query");
+  await app.waitFor("id:literal-value-0");
+  await app.clear("id:literal-value-0");
+  await app.type("id:literal-value-0", "%");
+  await app.press("id:send");
+  expect(app.requests().filter((v) => v.url.endsWith("/execute")).length).toBe(
+    0,
+  );
+  await app.clear("id:literal-value-0");
+  await app.type("id:literal-value-0", "A%2Fb");
+  await app.press("label:启用 URL 查询项 1：tag");
+  await app.press("label:保留 URL 查询空值的等号");
+  expect(app.value("id:url")).toBe(origin + "/echo?flag=&tag=B#frag");
+  await app.press("label:空值 Query 参数添加等号");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const payload = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  );
+  expect(payload.literalQueryEditor.entries[0].rows).toEqual([
+    { token: "tag=A%2Fb", enabled: false },
+    { token: "flag=", enabled: true },
+    { token: "tag=B", enabled: true },
+  ]);
+  expect(payload.requests[0].query).toEqual([
+    { key: "table", value: "", enabled: true },
+  ]);
+  expect(payload.requests[0].queryAddEqual).toBe(false);
+  await app.press("id:send");
+  await app.waitUntil(() =>
+    app.requests().some((v) => v.url.endsWith("/execute")),
+  );
+  expect(
+    JSON.parse(app.requests().find((v) => v.url.endsWith("/execute"))!.body!)
+      .request.url,
+  ).toBe(payload.requests[0].url);
+  await app.clear("id:url");
+  await app.type("id:url", origin + "/changed");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(
+    () => app.requests().filter((v) => v.method === "PUT").length === 2,
+  );
+  expect(
+    JSON.parse(app.requests().filter((v) => v.method === "PUT")[1].body!)
+      .literalQueryEditor.entries,
+  ).toEqual([]);
+});
+
+test("native debug Cookie library keeps failed edits and masks receipts while parameter toggles stay independent", async () => {
+  const service = origin + "/api/projects/demo/cookies";
+  const calls: any[] = [];
+  let state = { enabled: false, revision: 3, cookies: [] as any[] },
+    reject = true;
+  const net = {
+    ...server(),
+    ["GET " + service + "?environmentId=dev"]: () => ({ body: state }),
+    ["POST " + service]: (r: any) => {
+      const op = JSON.parse(r.body);
+      calls.push(op);
+      if (
+        op.expectedRevision !== state.revision ||
+        (reject && op.operation === "set")
+      ) {
+        reject = false;
+        return { status: 409, body: { error: "版本已变化，请重试" } };
+      }
+      state = {
+        enabled: op.enabled ?? state.enabled,
+        revision: state.revision + 1,
+        cookies:
+          op.operation === "set"
+            ? [
+                {
+                  key: "review",
+                  value: "private-example",
+                  domain: "example.test",
+                  path: "/",
+                  hostOnly: true,
+                },
+              ]
+            : op.operation === "clear"
+              ? []
+              : state.cookies,
+      };
+      return { body: state };
+    },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: net,
+  });
+  await app.waitFor("id:param-cookies");
+  await app.press("id:param-cookies");
+  await app.press("label:启用新 Cookie 参数");
+  await app.type("id:debug-cookies-key-0", "draft");
+  await app.type("id:debug-cookies-value-0", "manual");
+  await app.press("id:cookie-manager");
+  await app.waitFor("id:cookie-toggle");
+  await app.press("id:cookie-toggle");
+  await app.waitFor("text:状态：已开启 · 0/500");
+  await app.type("id:cookie-url", "https://example.test/");
+  await app.type("id:cookie-line", "review=private-example; Path=/");
+  await app.press("id:cookie-set");
+  await app.waitFor("text:版本已变化，请重试");
+  expect(app.value("id:cookie-line")).toBe("review=private-example; Path=/");
+  await app.press("id:cookie-set");
+  await app.waitFor("text:状态：已开启 · 1/500");
+  expect(app.value("id:cookie-line")).toBe("");
+  expect(app.texts().includes("private-example")).toBe(false);
+  await app.press("label:编辑 Cookie review");
+  expect(app.value("id:cookie-url")).toBe("https://example.test/");
+  app.onDialog(() => "取消");
+  await app.press("id:cookie-clear");
+  expect(calls.length).toBe(3);
+  expect(calls.map((o) => [o.environmentId, o.expectedRevision])).toEqual([
+    ["dev", 3],
+    ["dev", 4],
+    ["dev", 4],
+  ]);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:share-window", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  );
+  expect(saved.requests[0].cookies).toEqual([
+    { key: "draft", value: "manual", enabled: false },
+  ]);
+  expect(JSON.stringify(saved).includes("private-example")).toBe(false);
+  expect(app.requests().filter((v) => v.url.endsWith("/execute")).length).toBe(
+    0,
+  );
 });

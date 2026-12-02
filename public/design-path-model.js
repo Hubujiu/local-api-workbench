@@ -74,3 +74,10 @@ export function syncDesignPathRows(rows, url, owned) {
   }
   return { path, keep };
 }
+
+export function designPathTabLabel(request, { debug = false } = {}) {
+  const count = (request.path || []).filter(
+    (row) => typeof row.key === "string" && row.key.trim(),
+  ).length;
+  return count ? `Path${debug ? " " : ""}(${count})` : "Path";
+}

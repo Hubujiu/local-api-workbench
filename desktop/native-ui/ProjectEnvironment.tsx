@@ -6,12 +6,15 @@ import {
 } from "../../public/variable-definitions.js";
 import { Button, Field, Label, caption, colors, row } from "./controls";
 import { ProjectDialog } from "./ProjectDialog";
+import { CookieLibrary } from "./CookieLibrary";
 import { Toggle } from "./SettingRow";
 import type { Workspace, RecordData } from "./workspace";
 
 export function ProjectEnvironment(p: { w: Workspace }) {
   const w = p.w,
     owner = w.project()!.id;
+  const cookieEnv = signal<string | null>(null),
+    cookieButtons = new Map<string, any>();
   const kind = signal(""),
     id = signal(""),
     name = signal(""),
@@ -303,6 +306,14 @@ export function ProjectEnvironment(p: { w: Workspace }) {
                 {action("初始值 / 当前值", "definitions", env().id)}
                 {action("编辑变量", "environment", env().id)}
                 <Button
+                  label="Cookie 管理器"
+                  title={"管理 " + env().name + " 的 Cookie"}
+                  outline
+                  bind={(v) => cookieButtons.set(env().id, v)}
+                  onPress={() => cookieEnv.set(env().id)}
+                />
+
+                <Button
                   label="删除"
                   color={colors().red}
                   onPress={() => w.act(() => remove(env().id))}
@@ -534,6 +545,32 @@ export function ProjectEnvironment(p: { w: Workspace }) {
             </If>
           </ProjectDialog>
         )}
+      </If>
+      <If
+        when={cookieEnv() !== null && envs().some((e) => e.id === cookieEnv())}
+      >
+        {() => {
+          const key = cookieEnv()!;
+          return (
+            <CookieLibrary
+              w={w}
+              grouped
+              environment={key}
+              current={() =>
+                owns() &&
+                cookieEnv() === key &&
+                w.pane() === "settings" &&
+                w.settingsSection() === "env"
+              }
+              close={() => {
+                cookieEnv.set(null);
+                setTimeout(() => {
+                  if (owns()) cookieButtons.get(key)?.focus();
+                }, 0);
+              }}
+            />
+          );
+        }}
       </If>
     </View>
   );

@@ -24,9 +24,9 @@ import type { RecordData, Workspace } from "./workspace";
 const smallButton = { height: 24, paddingHorizontal: 4, borderRadius: 3 };
 const cell = { flex: 1, minWidth: 0 };
 type Group = "headers" | "query" | "path" | "form";
-function DynamicPair(p: {
+export function DynamicPair(p: {
   w: Workspace;
-  group: Group;
+  group: Group | "cookies";
   index: number;
   close: () => void;
 }) {

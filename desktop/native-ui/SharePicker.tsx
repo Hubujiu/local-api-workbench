@@ -12,6 +12,7 @@ export function ShareCheck(p: {
   label: string;
   on: boolean;
   mixed?: boolean;
+  size?: number;
   change: () => void;
   disabled?: boolean;
 }) {
@@ -25,12 +26,20 @@ export function ShareCheck(p: {
       hitSlop={3}
       style={{ ...row, justifyContent: "center", width: 26, height: 27 }}
       indicatorStyle={{
-        width: 14,
-        height: 14,
+        width: p.size ?? 14,
+        height: p.size ?? 14,
         borderWidth: 1,
-        borderColor: p.on || p.mixed ? colors().blue : colors().muted,
+        borderColor: p.disabled
+          ? colors().edge
+          : p.on || p.mixed
+            ? colors().blue
+            : colors().muted,
         borderRadius: 3,
-        backgroundColor: p.on || p.mixed ? colors().blue : colors().bg,
+        backgroundColor: p.disabled
+          ? colors().edge
+          : p.on || p.mixed
+            ? colors().blue
+            : colors().bg,
         alignItems: "center",
         justifyContent: "center",
       }}

@@ -290,7 +290,7 @@ jobs:
       - run: npm run audit:ci -- --prefix desktop
       - name: Install GTK development libraries for the NSH desktop runner
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth
       - name: Check the native desktop window
         run: npm run check --prefix desktop
       - name: Exercise the native workspace and dependency boundary
@@ -566,7 +566,7 @@ jobs:
       - name: Exercise the downloaded NSH window after a process crash
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends xdotool imagemagick python3-tk xvfb xauth
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth
           xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash
       - name: Exercise the downloaded NSH window after a clean quit
         if: runner.os == 'Linux'
@@ -574,6 +574,9 @@ jobs:
       - name: Exercise Mock, case snapshots and load cancellation in the downloaded NSH window
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --http-modes --evidence dist/native-desktop-evidence/http-modes
+      - name: Check native debug input and reduced motion on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --http-debug --reduced-motion --evidence dist/native-desktop-evidence/http-debug
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

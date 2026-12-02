@@ -18,6 +18,7 @@ export function ShareWindow(p: {
   width?: number;
   splitEditor?: boolean;
   drawer?: boolean;
+  framed?: boolean;
   notice?: JSX.Element;
   footerTools?: JSX.Element;
   form?: boolean;
@@ -73,7 +74,7 @@ export function ShareWindow(p: {
         if (!e.open) close();
       }}
       backdropStyle={{
-        backdropFilter: p.drawer ? "blur(3px)" : undefined,
+        backdropFilter: p.drawer || p.framed ? "blur(3px)" : undefined,
         backgroundColor:
           colorScheme() === "dark"
             ? p.stacked
@@ -100,10 +101,16 @@ export function ShareWindow(p: {
       <View
         style={{
           ...row,
-          paddingLeft: p.drawer ? 16 : p.splitEditor ? 20 : p.form ? 24 : 20,
+          paddingLeft: p.drawer
+            ? 16
+            : p.framed || p.splitEditor
+              ? 20
+              : p.form
+                ? 24
+                : 20,
           paddingRight: 12,
-          height: p.splitEditor ? 50 : p.form ? 46 : 55,
-          borderBottomWidth: p.splitEditor || p.drawer ? 1 : 0,
+          height: p.framed ? 51 : p.splitEditor ? 50 : p.form ? 46 : 55,
+          borderBottomWidth: p.splitEditor || p.drawer || p.framed ? 1 : 0,
           borderColor: colors().line,
           justifyContent: p.drawer ? "flex-end" : "space-between",
           flexDirection: p.drawer ? "row-reverse" : "row",
@@ -128,9 +135,15 @@ export function ShareWindow(p: {
             style={{
               flex: 1,
               minHeight: 0,
-              paddingHorizontal: p.drawer ? 16 : p.form ? 24 : 20,
-              paddingTop: p.drawer ? 16 : p.form ? 8 : 0,
-              paddingBottom: p.form ? 0 : 16,
+              paddingHorizontal: p.drawer
+                ? 16
+                : p.framed
+                  ? 20
+                  : p.form
+                    ? 24
+                    : 20,
+              paddingTop: p.drawer ? 16 : p.framed ? 32 : p.form ? 8 : 0,
+              paddingBottom: p.framed ? 18 : p.form ? 0 : 16,
             }}
           >
             <View style={{ gap: 12 }}>{p.children}</View>
@@ -150,11 +163,17 @@ export function ShareWindow(p: {
             style={{
               ...row,
               justifyContent: "flex-end",
-              borderTopWidth: p.splitEditor || p.drawer ? 1 : 0,
+              borderTopWidth: p.splitEditor || p.drawer || p.framed ? 1 : 0,
               borderColor: colors().line,
-              paddingHorizontal: p.drawer ? 16 : p.form ? 24 : 20,
-              paddingTop: p.drawer ? 10 : p.form ? 12 : 14,
-              paddingBottom: p.drawer ? 10 : p.form ? 20 : 14,
+              paddingHorizontal: p.drawer
+                ? 16
+                : p.framed
+                  ? 20
+                  : p.form
+                    ? 24
+                    : 20,
+              paddingTop: p.drawer ? 10 : p.framed ? 15 : p.form ? 12 : 14,
+              paddingBottom: p.drawer ? 10 : p.framed ? 15 : p.form ? 20 : 14,
               gap: 8,
             }}
           >
@@ -171,7 +190,11 @@ export function ShareWindow(p: {
                   label="取消"
                   outline
                   disabled={p.locked}
-                  style={{ height: 32, minWidth: 60, paddingHorizontal: 13 }}
+                  style={{
+                    height: p.framed ? 35 : 32,
+                    minWidth: p.framed ? 0 : 60,
+                    paddingHorizontal: 13,
+                  }}
                   onPress={close}
                 />
               )}
@@ -180,8 +203,8 @@ export function ShareWindow(p: {
               id="share-confirm"
               primary
               style={{
-                height: p.form ? 32 : 35,
-                minWidth: p.form ? 60 : undefined,
+                height: p.framed ? 35 : p.form ? 32 : 35,
+                minWidth: p.form && !p.framed ? 60 : undefined,
                 paddingHorizontal: 13,
               }}
               label={p.action}

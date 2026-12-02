@@ -1,4 +1,9 @@
+import { requestParameterItems } from "../../public/http-request-tab-model.js";
+import { cleanup, effect } from "nsh";
+import { DebugPairs } from "./DebugPairs";
+import { RequestChecks } from "./RequestChecks";
 import { DesignPairs } from "./DesignPairs";
+import { Menu, MenuItem } from "nsh/base";
 import { usesDesignPathDraft } from "../../public/design-path-model.js";
 import { DictionaryParameter } from "./DictionaryParameter";
 import { prettyResponseJSON } from "../../public/response-json.js";
@@ -82,19 +87,90 @@ export function Strip(p: {
   height?: number;
   gap?: number;
 }) {
+  const viewport = signal(0),
+    scroll = signal(0),
+    widths = signal<Record<string, number>>({});
+  const refs = new Map<string, any>();
+  const total = () =>
+    p.items.reduce((sum, item) => sum + (widths()[item.key] || 0), 0) +
+    Math.max(0, p.items.length - 1) * (p.gap ?? 5);
+  const more = () => viewport() > 0 && total() > viewport() + 1;
+  effect(() => {
+    const key = p.current,
+      available = viewport(),
+      content = total();
+    if (!available || content <= available) return;
+    const timer = setTimeout(
+      () =>
+        refs
+          .get(key)
+          ?.reveal({
+            horizontal: "nearest",
+            vertical: "nearest",
+            animated: false,
+          }),
+      16,
+    );
+    cleanup(() => clearTimeout(timer));
+  });
+  function measure(key: string, size: number) {
+    if (widths()[key] !== size) widths.set({ ...widths(), [key]: size });
+  }
+  function clipped() {
+    const left = scroll(),
+      right = left + viewport() - 34;
+    let x = 0;
+    return p.items.filter((item) => {
+      const start = x,
+        end = x + (widths()[item.key] || 0);
+      x = end + (p.gap ?? 5);
+      return start < left - 1 || end > right + 1;
+    });
+  }
+  function select(key: string, focus = false) {
+    p.choose(key);
+    const tab = refs.get(key);
+    if (focus) tab?.focus();
+    tab?.reveal({
+      horizontal: "nearest",
+      vertical: "nearest",
+      animated: false,
+    });
+  }
+  function move(event: string, value: string) {
+    const target = adjacentTab(
+      p.items.map((item) => item.key),
+      value,
+      event,
+    );
+    if (target) select(target, true);
+  }
   return (
     <View
+      onLayout={(e) => viewport.set(e.bounds.size.width)}
       style={{
+        ...row,
         height: p.height || 43,
         borderBottomWidth: 1,
         borderColor: colors().line,
+        minWidth: 0,
       }}
     >
-      <Scroll horizontal scrollbar={false} style={{ flex: 1 }}>
-        <View style={{ ...row, height: "100%", gap: p.gap ?? 5 }}>
+      <Scroll
+        horizontal
+        scrollbar={false}
+        onScroll={(e) => scroll.set(e.offset.x)}
+        style={{ flex: 1, minWidth: 0, height: "100%" }}
+      >
+        <View
+          role="tablist"
+          accessibilityLabel={p.prefix === "param-" ? "请求参数" : "响应视图"}
+          style={{ ...row, height: "100%", gap: p.gap ?? 5 }}
+        >
           <Each of={p.items} key={(x) => x.key}>
             {(item) => (
               <View
+                onLayout={(e) => measure(item().key, e.bounds.size.width)}
                 style={{
                   height: "100%",
                   justifyContent: "center",
@@ -106,8 +182,16 @@ export function Strip(p: {
                 <Button
                   id={p.prefix + item().key}
                   title={caption(item().label)}
-                  style={{ paddingHorizontal: 8 }}
-                  onPress={() => p.choose(item().key)}
+                  role="tab"
+                  tabStop={p.current === item().key}
+                  selected={p.current === item().key}
+                  bind={(v) => refs.set(item().key, v)}
+                  onKey={(k) => move(k, item().key)}
+                  style={{
+                    paddingHorizontal: 8,
+                    backgroundColor: "transparent",
+                  }}
+                  onPress={() => select(item().key)}
                 >
                   <Label
                     size={14}
@@ -126,9 +210,68 @@ export function Strip(p: {
           </Each>
         </View>
       </Scroll>
+      <If when={more()}>
+        {() => (
+          <Menu
+            align="end"
+            offset={4}
+            trigger={
+              <View
+                testID={p.prefix + "overflow"}
+                accessibilityLabel={
+                  p.prefix === "param-" ? "更多请求参数标签" : "更多响应标签"
+                }
+                style={{
+                  width: 34,
+                  height: 30,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 4,
+                }}
+                hoverStyle={{ backgroundColor: colors().hover }}
+              >
+                <Glyph name="more" size={16} />
+              </View>
+            }
+            popupStyle={{
+              backgroundColor: colors().surface,
+              borderWidth: 1,
+              borderColor: colors().edge,
+              borderRadius: 6,
+              minWidth: 142,
+              padding: 4,
+            }}
+          >
+            <Each of={clipped()} key={(item) => item.key}>
+              {(item) => (
+                <MenuItem
+                  testID={p.prefix + "more-" + item().key}
+                  role="menuitemradio"
+                  checked={p.current === item().key}
+                  accessibilityLabel={caption(item().label)}
+                  onSelect={() => {
+                    const target = item().key;
+                    setTimeout(() => select(target, true), 0);
+                  }}
+                  style={{ paddingHorizontal: 9, paddingVertical: 6 }}
+                >
+                  <Label
+                    color={
+                      p.current === item().key ? colors().blue : colors().text
+                    }
+                  >
+                    {caption(item().label)}
+                  </Label>
+                </MenuItem>
+              )}
+            </Each>
+          </Menu>
+        )}
+      </If>
     </View>
   );
 }
+
 function codeMarks(value: string, debug: boolean) {
   const marks = [];
   const hues = {
@@ -261,6 +404,12 @@ function Pairs(p: {
 function RequestFields(p: { w: Workspace }) {
   const current = () => p.w.current()!;
   const kind = () => p.w.parameter();
+  if (kind() === "assertions" || kind() === "extract")
+    return <RequestChecks w={p.w} group={kind() as "assertions" | "extract"} />;
+  if (["headers", "query", "cookies"].includes(kind()))
+    return (
+      <DebugPairs w={p.w} group={kind() as "headers" | "query" | "cookies"} />
+    );
   const json = signal<string | null>(null),
     invalid = signal("");
   const standard = () =>
@@ -522,10 +671,14 @@ function Response(p: {
               </Label>
               <If when={!!result() && !result()?.error}>
                 {() => (
-                  <Label color={colors().muted}>
-                    {String(result()?.duration ?? 0)} ms　
-                    {String(result()?.size ?? 0)} B
-                  </Label>
+                  <View style={{ ...row, gap: 8 }}>
+                    <Label color={colors().muted}>
+                      {String(result()?.duration ?? 0)} ms
+                    </Label>
+                    <Label color={colors().muted}>
+                      {String(result()?.size ?? 0)} B
+                    </Label>
+                  </View>
                 )}
               </If>
               <View style={{ flex: 1 }} />
@@ -592,8 +745,6 @@ function Response(p: {
                     <Each of={headers()}>
                       {(value) => (
                         <View
-                          role="tablist"
-                          accessibilityLabel="接口工作模式"
                           style={{
                             ...row,
                             padding: 6,
@@ -725,19 +876,7 @@ export function RequestEditor(p: {
   const form = () => ["form-data", "urlencoded"].includes(r().bodyType);
   const paneH = () => Math.max(185, Math.round(windowSize().height * 0.323));
   const paramItems = () =>
-    (r().graphqlEditorVersion === 1
-      ? [["graphql", "Query"], ...fields.filter(([k]) => k !== "body")]
-      : fields
-    ).map(([key, label]) => {
-      const v = r()[key];
-      const count =
-        key === "body"
-          ? Number(r().bodyType !== "none")
-          : Array.isArray(v)
-            ? v.length
-            : 0;
-      return { key, label: label + (count ? " (" + count + ")" : "") };
-    });
+    requestParameterItems(r(), usesDesignPathDraft(w.project(), r()), caption);
   const config = () => r().bodyType === "json";
   const statuses = () => [
     {
@@ -775,6 +914,8 @@ export function RequestEditor(p: {
                 }}
               >
                 <View
+                  role="tablist"
+                  accessibilityLabel="接口工作模式"
                   style={{
                     ...row,
                     height: 34,
@@ -1063,7 +1204,13 @@ export function RequestEditor(p: {
                 when={w.parameter() === "body"}
                 else={
                   <Each
-                    of={[w.selected() + ":" + w.parameter()]}
+                    of={[
+                      JSON.stringify([
+                        w.project()?.id,
+                        w.selected(),
+                        w.parameter(),
+                      ]),
+                    ]}
                     key={(id) => id}
                   >
                     {() => (
