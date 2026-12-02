@@ -342,6 +342,7 @@ jobs:
             desktop/package-lock.json
             dist/LocalAPI/build-manifest.json
             dist/desktop-failure.png
+            dist/native-desktop-evidence/
             dist/desktop-restart-evidence/
             dist/desktop-crash-evidence/
       - uses: actions/upload-artifact@v4
@@ -572,6 +573,7 @@ jobs:
           name: downloaded-portable-journey-${{ matrix.artifact }}
           retention-days: 7
           path: |
+            dist/native-desktop-evidence/
             dist/desktop-restart-evidence/
             dist/desktop-crash-evidence/
   required:
