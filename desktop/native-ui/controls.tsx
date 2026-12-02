@@ -227,6 +227,7 @@ export function Field(p: {
   disabled?: boolean;
   secret?: boolean;
   revealStart?: boolean;
+  submit?: () => void;
   bind?: (v: any) => void;
 }) {
   let focused = false,
@@ -261,6 +262,7 @@ export function Field(p: {
         reveal();
       }}
       testID={p.id}
+      onSubmit={p.submit}
       accessibilityLabel={p.label}
       value={p.value}
       placeholder={p.placeholder}

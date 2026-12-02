@@ -292,17 +292,6 @@ function Dictionary(p: Props) {
 }
 export function Resources(p: Props) {
   const w = p.w;
-  const title = () =>
-    ({
-      recent: "最近",
-      docs: "文档",
-      dictionary: "数据模型",
-      git: "Git",
-      trash: "回收站",
-      settings: "项目基本信息",
-      apis: "APIs",
-      directory: "目录",
-    })[w.pane()];
   return (
     <Scroll
       style={{
@@ -311,25 +300,15 @@ export function Resources(p: Props) {
         backgroundColor: colors().bg,
       }}
     >
-      <If
-        when={
-          w.pane() !== "dictionary" &&
-          w.pane() !== "directory" &&
-          w.pane() !== "recent"
-        }
-      >
+      <If when={w.pane() === "docs"}>
         {() => (
           <Label
-            id={
-              w.pane() === "settings"
-                ? "project-basic-heading"
-                : "resource-heading"
-            }
+            id="resource-heading"
             size={20}
             bold
             style={{ marginBottom: 18 }}
           >
-            {caption(title())}
+            {caption("文档")}
           </Label>
         )}
       </If>
@@ -359,54 +338,6 @@ export function Resources(p: Props) {
           >
             {() => <Dictionary w={w} />}
           </Each>
-        )}
-      </If>
-      <If when={w.pane() === "git"}>
-        {() => (
-          <View style={{ gap: 12, alignItems: "flex-start" }}>
-            <Label>本地项目目录</Label>
-            <Button
-              label="打开项目目录"
-              icon="folder"
-              outline
-              onPress={() =>
-                w.act(() => w.desktop?.openProjectLocation(w.project()?.id))
-              }
-            />
-            <Button
-              label="打开项目终端"
-              outline
-              onPress={() =>
-                w.act(() => w.desktop?.openProjectTerminal(w.project()?.id))
-              }
-            />
-          </View>
-        )}
-      </If>
-      <If when={w.pane() === "settings"}>
-        {() => (
-          <View style={{ maxWidth: 650, gap: 10 }}>
-            <Label>{caption("项目名称")}</Label>
-            <Field
-              label={caption("项目名称")}
-              value={w.project()?.name || ""}
-              change={(name) => w.updateProject({ name })}
-            />
-            <Label>{caption("项目描述")}</Label>
-            <Field
-              label={caption("项目描述")}
-              value={w.project()?.description || ""}
-              multiline
-              change={(description) => w.updateProject({ description })}
-              style={{ height: 80 }}
-            />
-            <Button
-              label={caption("保存项目")}
-              primary
-              style={{ alignSelf: "flex-start", marginTop: 6 }}
-              onPress={() => w.act(w.save)}
-            />
-          </View>
         )}
       </If>
     </Scroll>

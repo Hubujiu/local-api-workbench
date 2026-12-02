@@ -120,7 +120,9 @@ export function DatabaseManager(p: {
   let live = true,
     sequence = 0;
   const current = () =>
-    live && p.w.project()?.id === owner && p.w.pane() === "dictionary";
+    live &&
+    p.w.project()?.id === owner &&
+    (p.w.pane() === "dictionary" || p.w.pane() === "settings");
   cleanup(() => {
     live = false;
   });
@@ -310,7 +312,9 @@ export function DatabaseConnection(p: { w: Workspace; manage: () => void }) {
     test: AbortController | undefined,
     read: AbortController | undefined;
   const current = () =>
-    live && p.w.project()?.id === owner && p.w.pane() === "dictionary";
+    live &&
+    p.w.project()?.id === owner &&
+    (p.w.pane() === "dictionary" || p.w.pane() === "settings");
   cleanup(() => {
     live = false;
     test?.abort();

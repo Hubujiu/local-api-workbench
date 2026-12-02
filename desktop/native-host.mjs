@@ -8,6 +8,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { exportDocumentation } from "../public/document-export.js";
+import { chooseImportDirectory } from "./native-import-directory.mjs";
 import { terminalLaunch } from "./terminal.mjs";
 
 // These actions belong to the desktop window. The project service and its API
@@ -133,6 +134,9 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
           break;
         case "/api/desktop/preference":
           await preferences.write(args.key, args.value);
+          break;
+        case "/api/desktop/import-directory":
+          value = await chooseImportDirectory(await dialogs());
           break;
         case "/api/desktop/directory":
           value = await (await dialogs()).pickDirectory();

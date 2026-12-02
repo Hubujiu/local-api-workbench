@@ -46,6 +46,12 @@ function server(overrides = {}) {
       body: [{ id: "demo", name: "默认项目" }],
     },
     ["GET " + origin + "/api/projects/demo"]: () => ({ body: project }),
+    ["GET " + origin + "/api/projects/demo/location"]: {
+      body: {
+        directory: "/local/默认项目",
+        path: "/local/默认项目/project.json",
+      },
+    },
     ["PUT " + origin + "/api/projects/demo"]: (req: any) => {
       const revision = project.revision + 1;
       project = {
@@ -1156,4 +1162,181 @@ test("a changed saved-version receipt leaves unrelated drafts untouched and neve
   await app.press("id:page-apis");
   expect(app.value("id:url")).toBe("http://127.0.0.1/draft");
   expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+});
+
+test("project settings retain the blue baseline dimensions and isolate metadata, cancellation and the Git action from an unsaved request", async () => {
+  const app = await launch();
+  await app.waitFor("id:url");
+  await app.clear("id:url");
+  await app.type("id:url", "http://127.0.0.1/unsaved");
+  app.onDialog(() => "复制路径");
+  await app.press("id:page-git");
+  await app.waitUntil(() => app.clipboard() === "/local/默认项目");
+  expect(app.value("id:url")).toBe("http://127.0.0.1/unsaved");
+  await app.press("id:page-settings");
+  await app.waitFor("id:project-identity");
+  const sidebar = app.layout("id:project-settings-sidebar")!,
+    identity = app.layout("id:project-identity")!;
+  expect([
+    sidebar.x,
+    sidebar.y,
+    sidebar.width,
+    identity.x,
+    identity.y,
+    identity.height,
+  ]).toEqual([50, 44, 280, 354, 124, 48]);
+  await app.press("id:project-edit-name");
+  await app.waitFor("id:project-metadata-input");
+  await app.clear("id:project-metadata-input");
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:project-form-error");
+  await app.type("id:project-metadata-input", "蓝灰色项目");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => !app.shows("id:project-form"));
+  await app.waitFor("text:蓝灰色项目");
+  const writes = app
+    .requests()
+    .filter((r) => r.method === "PUT" && r.url.endsWith("/projects/demo"));
+  expect(writes.length).toBe(1);
+  expect(JSON.parse(writes[0].body!).requests[0].url).toBe(request.url);
+  await app.press("id:project-edit-description");
+  await app.waitFor("id:project-metadata-input");
+  await app.type("id:project-metadata-input", "不应落盘");
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:project-form"));
+  await app.press("id:page-apis");
+  expect(app.value("id:url")).toBe("http://127.0.0.1/unsaved");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(
+    () =>
+      app
+        .requests()
+        .filter((r) => r.method === "PUT" && r.url.endsWith("/projects/demo"))
+        .length === 2,
+  );
+  const saved = JSON.parse(
+    app
+      .requests()
+      .filter((r) => r.method === "PUT")
+      .at(-1)!.body!,
+  );
+  expect(saved.name).toBe("蓝灰色项目");
+  expect(saved.description || "").toBe("");
+  expect(saved.requests[0].url).toBe("http://127.0.0.1/unsaved");
+});
+
+test("project resource navigation collapses and a function can be saved only for the tested native input and code", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server({ configRevision: 1, _diskFingerprint: "project-base" }),
+      ["POST " + origin + "/api/projects/demo/function-preview"]: {
+        body: { value: "示例", logs: [] },
+      },
+    },
+  });
+  await app.waitFor("id:url");
+  await app.press("id:page-settings");
+  await app.press("id:settings-nav-resources");
+  expect(app.shows("id:settings-nav-functions")).toBe(false);
+  await app.press("id:settings-nav-resources");
+  await app.press("id:settings-nav-functions");
+  await app.press("id:new-functions");
+  await app.type("id:resource-input-name", "identity");
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:project-form-error");
+  await app.press("text:测试函数");
+  await app.waitFor('text:"示例"');
+  await app.clear("id:resource-input-body");
+  await app.type("id:resource-input-body", "return text + '!';");
+  await app.press("id:project-form-submit");
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(0);
+  await app.press("text:测试函数");
+  await app.waitFor('text:"示例"');
+  await app.press("id:project-form-submit");
+  await app.waitUntil(() => !app.shows("id:project-form"));
+  const record = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  ).settings.functions[0];
+  expect(record).toEqual({
+    name: "identity",
+    kind: "transform",
+    body: "return text + '!';",
+  });
+  await app.press("id:settings-nav-parameterDescriptions");
+  await app.press("id:new-parameterDescriptions");
+  await app.type("id:resource-input-key", "city");
+  await app.type("id:resource-input-description", "城市名称");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:城市名称");
+  await app.press("id:settings-nav-mock");
+  await app.press("label:启用本项目本地 Mock");
+  await app.press("text:保存配置");
+  const saved = JSON.parse(
+    app
+      .requests()
+      .filter((r) => r.method === "PUT")
+      .at(-1)!.body!,
+  );
+  expect(saved.settings.mockEnabled).toBe(false);
+  expect(saved.settings.parameterDescriptions[0]).toEqual({
+    key: "city",
+    description: "城市名称",
+  });
+});
+
+test("archiving can be cancelled, then confirmed once, and the replacement project keeps the archived project recoverable", async () => {
+  const fixtures = server({
+      configRevision: 1,
+      _diskFingerprint: "archive-base",
+    }),
+    getProject = fixtures["GET " + origin + "/api/projects/demo"] as () => any;
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...fixtures,
+      ["GET " + origin + "/api/projects"]: () => ({
+        body: [
+          {
+            id: "demo",
+            name: "默认项目",
+            archived: !!getProject().body.archived,
+          },
+          { id: "next", name: "另一个项目" },
+        ],
+      }),
+      ["GET " + origin + "/api/projects/next"]: () => ({
+        body: {
+          ...getProject().body,
+          id: "next",
+          name: "另一个项目",
+          archived: false,
+          requests: [{ ...request, id: "next-api" }],
+        },
+      }),
+    },
+  });
+  await app.waitFor("id:url");
+  await app.press("id:page-settings");
+  await app.press("id:project-more");
+  await app.waitFor("id:project-archive");
+  app.onDialog(() => "取消");
+  await app.press("id:project-archive");
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(0);
+  await app.press("id:project-more");
+  await app.waitFor("id:project-archive");
+  app.onDialog(() => "归档项目");
+  await app.press("id:project-archive");
+  await app.waitFor("id:url");
+  await app.waitFor("text:另一个项目");
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(1);
+  expect(
+    JSON.parse(app.requests().find((r) => r.method === "PUT")!.body!).archived,
+  ).toBe(true);
+  await app.press("id:page-trash");
+  await app.waitFor("text:默认项目");
 });

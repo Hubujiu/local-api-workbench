@@ -34,6 +34,9 @@ import {
   saveWire,
   type Wire,
 } from "./Protocols";
+import { mcpTopStatus } from "../../public/mcp-activity-model.js";
+import { projectFormDepth } from "./ProjectDialog";
+import { ProjectSettings } from "./ProjectSettings";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
 import {
@@ -249,7 +252,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "tabs") refList?.focus();
     if (name === "tab-actions") refTabActions?.focus();
   };
-  function enterPage(page: Pane) {
+  const settingsPage = signal("basic");
+  function enterPage(page: Pane, section = "basic") {
+    if (page === "git") {
+      w.act(() => w.openLocation(true));
+      return;
+    }
+    if (page === "settings") settingsPage.set(section);
     if (page === "trash") {
       show("trash");
       return;
@@ -392,7 +401,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           { when: "always", scope: "app", overFocused: true },
         ),
       );
-    if (!popup()) {
+    if (!popup() && !projectFormDepth()) {
       cleanup(
         keymap.bind(
           {
@@ -476,6 +485,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       if (choice.action === "save")
         for (const t of changes) await saveWire(w, t);
     }
+    await disconnect(sessions);
+    for (const id of ids) w.closeTab(id);
+    for (const folder of folders) w.closeFolder(folder);
+    wires.set(wires().filter((t) => !tabs.includes(t)));
+    if (!activeWire()) protocol.set("");
+  }
+  async function disconnect(sessions: Wire[]) {
     for (const t of sessions) {
       if (t.stream) {
         await t.stream.close(w);
@@ -492,10 +508,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       await w.api(url, "POST", {});
       t.session.set("");
     }
-    for (const id of ids) w.closeTab(id);
-    for (const folder of folders) w.closeFolder(folder);
-    wires.set(wires().filter((t) => !tabs.includes(t)));
-    if (!activeWire()) protocol.set("");
   }
   const scrollTabs = (direction: number) => {
     const pos = tabScroll();
@@ -504,7 +516,73 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       animated: !reduceMotion(),
     });
   };
+  async function prepareImport() {
+    if (
+      w.lifecycle() ||
+      w.running() ||
+      w.saving() ||
+      projectWires().some((t) => t.pending())
+    )
+      throw Error("请等待当前项目操作完成");
+    if (!unsaved()) return true;
+    const id = w.project()?.id;
+    const reply = await AlertDialog.show({
+      title: "保存当前修改",
+      description: "先保存当前项目和协议草稿，再导入？",
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "save", label: "保存并继续" },
+      ],
+    });
+    if (reply.action !== "save" || id !== w.project()?.id) return false;
+    await saveAll();
+    return true;
+  }
+  async function archive() {
+    const owner = w.project()?.id,
+      tabs = projectWires();
+    if (
+      !owner ||
+      w.lifecycle() ||
+      w.running() ||
+      w.saving() ||
+      tabs.some((t) => t.pending())
+    )
+      throw Error("请等待当前项目操作完成");
+    await Promise.all(tabs.map((t) => t.stream?.initialize(w)));
+    const sessions = tabs.filter(
+      (t) => t.session() || t.stream?.needsClosure(),
+    );
+    const reply = await AlertDialog.show({
+      title: "归档项目",
+      description: [
+        w.project()?.name,
+        "文件和历史会保留，可在回收站恢复。",
+        unsaved() ? "将先保存当前项目和协议草稿。" : "",
+        sessions.length ? "将关闭此项目正在使用的连接。" : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      actions: [
+        { id: "cancel", label: "取消", role: "cancel" },
+        { id: "archive", label: "归档项目", role: "destructive" },
+      ],
+    });
+    if (reply.action !== "archive" || owner !== w.project()?.id) return;
+    if (unsaved()) await saveAll();
+    await disconnect(sessions);
+    const ready = () =>
+      owner === w.project()?.id &&
+      !unsaved() &&
+      !projectWires().some(
+        (t) => t.pending() || t.session() || t.stream?.needsClosure(),
+      );
+    await w.archiveProject(ready);
+    wires.set(wires().filter((t) => t.project !== owner));
+    protocol.set("");
+  }
   async function allowLeave() {
+    if (w.lifecycle()) throw Error("请等待当前项目操作完成");
     if (unsaved()) {
       const decision = await AlertDialog.show({
         title: "切换项目",
@@ -726,9 +804,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <Button
                 label={caption("打开位置")}
                 style={{ width: 78 }}
-                onPress={() =>
-                  w.act(() => w.desktop?.openProjectLocation?.(w.project()?.id))
-                }
+                onPress={() => w.act(() => w.openLocation())}
               />
             )}
           </If>
@@ -767,15 +843,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           <If when={width() >= 860}>
             {() => (
               <Button
-                label={
-                  w.mcp()
-                    ? w.mcp()!.enabled
-                      ? "MCP · 已开启"
-                      : "MCP · 未开启"
-                    : "MCP · 读取中"
-                }
+                id="mcp-status"
+                title={caption("打开 MCP 连接设置")}
+                label={caption(mcpTopStatus(w.mcp(), w.mcpUnavailable()).text)}
                 size={12}
-                onPress={() => show("status")}
+                onPress={() => enterPage("settings", "mcp")}
               />
             )}
           </If>
@@ -872,7 +944,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           <View
             style={{ ...row, alignItems: "stretch", flex: 1, minHeight: 0 }}
           >
-            <If when={visibleSide() && !compact() && w.pane() !== "recent"}>
+            <If
+              when={
+                visibleSide() &&
+                !compact() &&
+                !["recent", "settings"].includes(w.pane())
+              }
+            >
               {() => (
                 <View
                   style={{
@@ -1232,7 +1310,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <View
                 style={{
                   ...row,
-                  display: w.pane() === "recent" ? "none" : "flex",
+                  display: ["recent", "settings"].includes(w.pane())
+                    ? "none"
+                    : "flex",
                   height: 38,
                   paddingRight: 16,
                   backgroundColor: colors().panel,
@@ -1486,17 +1566,41 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     title={caption("环境管理")}
                     size={14}
                     style={{ width: 24, height: 24, paddingHorizontal: 0 }}
-                    onPress={() => show("env")}
+                    onPress={() => enterPage("settings", "env")}
                   />
                 </View>
               </View>
               <If
                 when={w.pane() === "apis"}
                 else={
-                  <Resources
-                    w={w}
-                    protocolBusy={() => projectWires().some((t) => t.pending())}
-                  />
+                  <If
+                    when={w.pane() === "settings"}
+                    else={
+                      <Resources
+                        w={w}
+                        protocolBusy={() =>
+                          projectWires().some((t) => t.pending())
+                        }
+                      />
+                    }
+                  >
+                    {() => (
+                      <Each
+                        of={w.project() ? [w.project()!.id] : []}
+                        key={(id) => id}
+                      >
+                        {() => (
+                          <ProjectSettings
+                            w={w}
+                            section={settingsPage}
+                            archive={archive}
+                            exportProject={() => show("export")}
+                            prepareImport={prepareImport}
+                          />
+                        )}
+                      </Each>
+                    )}
+                  </If>
                 }
               >
                 {() => (
@@ -1606,7 +1710,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               {unsaved() ? "● 有未保存修改" : "✓ 已保存"}
             </Label>
             <View style={{ flex: 1 }} />
-            <If when={w.pane() !== "recent"}>
+            <If when={!["recent", "settings"].includes(w.pane())}>
               {() => (
                 <Button
                   label={split() ? "上下布局" : "左右布局"}
@@ -2101,43 +2205,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             </Each>
                           )}
                         </If>
-                        <If when={popup() === "env"}>
-                          {() => (
-                            <Each
-                              of={
-                                (w.project()?.environments ||
-                                  []) as RecordData[]
-                              }
-                            >
-                              {(env) => (
-                                <Button
-                                  label={env().name}
-                                  onPress={() => {
-                                    w.chooseEnvironment(env().id);
-                                    dismiss();
-                                  }}
-                                />
-                              )}
-                            </Each>
-                          )}
-                        </If>
                         <If when={popup() === "plan"}>
                           {() => (
                             <Label wrap>
                               {(w.project()?.plans || [])
                                 .map((p: any) => p.name)
                                 .join("\n") || "暂无执行计划"}
-                            </Label>
-                          )}
-                        </If>
-                        <If when={popup() === "status"}>
-                          {() => (
-                            <Label wrap>
-                              {w.mcp()
-                                ? w.mcp()!.enabled
-                                  ? "本地 MCP 服务已开启"
-                                  : "本地 MCP 服务未开启"
-                                : "正在读取 MCP 状态"}
                             </Label>
                           )}
                         </If>

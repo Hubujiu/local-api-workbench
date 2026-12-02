@@ -83,6 +83,7 @@ export function desktopServices(launchUrl) {
       readWorkbenchPreferences: () => call("preferences"),
       writeWorkbenchPreference: (key, value) =>
         call("preference", { key, value }),
+      chooseImportDirectory: () => call("import-directory"),
       chooseDirectory: () => call("directory"),
       openProjectLocation: (id) => call("location", { id }),
       openProjectTerminal: (id) => call("terminal", { id }),

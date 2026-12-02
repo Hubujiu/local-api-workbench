@@ -91,3 +91,41 @@ test("desktop exports respect the user's destination and cancellation, and prefe
     "preferences.json",
   ]);
 });
+
+test("directory imports read only the folder the user picked and reject changed or unrecognized entries", async (t) => {
+  const { chooseImportDirectory } = await import(
+    "./native-import-directory.mjs"
+  );
+  const { mkdir, symlink } = await import("node:fs/promises");
+  const dir = await mkdtemp(path.join(tmpdir(), "native-apipost-project-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dialogs = { pickDirectory: async () => dir };
+  assert.equal(
+    await chooseImportDirectory({ pickDirectory: async () => null }),
+    null,
+  );
+  await mkdir(path.join(dir, "apis"));
+  await writeFile(path.join(dir, "project.json"), '{"name":"导入"}');
+  await writeFile(path.join(dir, "apis", "one.json"), '{"name":"接口"}');
+  const source = await chooseImportDirectory(dialogs);
+  assert.equal(source.name, path.basename(dir));
+  assert.equal(source.document.format, "apipost-offline-directory-v1");
+  assert.deepEqual(source.document.files.map((f) => f.path).sort(), [
+    "apis/one.json",
+    "project.json",
+  ]);
+  assert.equal(
+    source.document.files.find((f) => f.path === "project.json").text,
+    '{"name":"导入"}',
+  );
+  await writeFile(path.join(dir, "outside.txt"), "unused");
+  await assert.rejects(chooseImportDirectory(dialogs), /未支持/);
+  await rm(path.join(dir, "outside.txt"));
+  if (process.platform !== "win32") {
+    await symlink(
+      path.join(dir, "project.json"),
+      path.join(dir, "apis", "two.json"),
+    );
+    await assert.rejects(chooseImportDirectory(dialogs), /未支持/);
+  }
+});

@@ -1,5 +1,14 @@
-import { cleanup, effect, signal, Storage } from "nsh";
+import {
+  lifecycle as appLifecycle,
+  Clipboard,
+  cleanup,
+  effect,
+  signal,
+  Storage,
+} from "nsh";
 import { AlertDialog } from "nsh/base";
+import { isMCPActivityReceipt } from "../../public/mcp-activity-model.js";
+import { interfaceDefaultStatus } from "../../public/interface-status-model.js";
 import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
@@ -40,7 +49,32 @@ export function createWorkspace(session: string, desktop?: any) {
     results = signal<Record<string, RecordData>>({});
   const responseFormats = signal<Record<string, string>>({});
   const theme = signal<"dark" | "light">("light");
-  const mcp = signal<RecordData | null>(null);
+  const mcp = signal<RecordData | null>(null),
+    mcpUnavailable = signal(false);
+  let mcpPoll = 0;
+  let mcpTimer: ReturnType<typeof setTimeout> | undefined;
+  function publishMcp(data: RecordData) {
+    ++mcpPoll;
+    const { token, ...status } = data;
+    mcp.set(status);
+    mcpUnavailable.set(!isMCPActivityReceipt(data));
+  }
+  async function readMcpActivity() {
+    const ticket = ++mcpPoll;
+    try {
+      if (appLifecycle() === "background") return;
+      const data = await api("/mcp/config");
+      if (!isMCPActivityReceipt(data)) throw Error("状态不可用");
+      if (!disposed && ticket === mcpPoll) publishMcp(data);
+    } catch {
+      if (!disposed && ticket === mcpPoll) mcpUnavailable.set(true);
+    } finally {
+      if (!disposed) {
+        if (mcpTimer) clearTimeout(mcpTimer);
+        mcpTimer = setTimeout(() => void readMcpActivity(), 3500);
+      }
+    }
+  }
   const notice = signal(""),
     problem = signal(""),
     version = signal("");
@@ -73,6 +107,7 @@ export function createWorkspace(session: string, desktop?: any) {
   let transport: ReturnType<typeof serviceFetch>, token: string;
   cleanup(() => {
     disposed = true;
+    if (mcpTimer) clearTimeout(mcpTimer);
     ++generation;
     if (timer) clearTimeout(timer);
   });
@@ -104,6 +139,40 @@ export function createWorkspace(session: string, desktop?: any) {
     return value;
   }
   const projectPath = () => "/projects/" + encodeURIComponent(project()!.id);
+  async function projectDirectory() {
+    const id = project()?.id;
+    if (!id) throw Error("请选择项目");
+    const location = await api(
+      "/projects/" + encodeURIComponent(id) + "/location",
+    );
+    const directory = location.directory || location.path;
+    if (typeof directory !== "string" || !directory)
+      throw Error("未读取到项目存储位置");
+    return directory;
+  }
+  async function openLocation(terminal = false) {
+    const id = project()?.id;
+    if (!id) return;
+    const open = terminal
+      ? desktop?.openProjectTerminal
+      : desktop?.openProjectLocation;
+    if (open) {
+      await open(id);
+      return;
+    }
+    const path = await projectDirectory();
+    if (project()?.id !== id) return;
+    const decision = await AlertDialog.show({
+      title: "本地项目位置",
+      description: path,
+      actions: [
+        { id: "close", label: "关闭", role: "cancel" },
+        { id: "copy", label: "复制路径" },
+      ],
+    });
+    if (decision.action === "copy" && project()?.id === id)
+      await Clipboard.write({ text: path });
+  }
   const localOrigin = () => origin;
   const requests = () =>
     (project()?.requests || []).filter(
@@ -197,13 +266,16 @@ export function createWorkspace(session: string, desktop?: any) {
       });
   }
   async function choose(id: string) {
-    const epoch = ++generation;
+    const epoch = ++generation,
+      version = change;
     const [data, lastRequest, lastEnv] = await Promise.all([
       api("/projects/" + encodeURIComponent(id)),
       Storage.getItem("native.request." + id),
       Storage.getItem("native.env." + id),
     ]);
     if (disposed || epoch !== generation) return;
+    if (version !== change && dirty())
+      throw Error("切换期间草稿已变化，请重新确认");
     change = 0;
     dirty.set(false);
     project.set(data);
@@ -272,11 +344,7 @@ export function createWorkspace(session: string, desktop?: any) {
       }
       if (!disposed) {
         await choose(first.id);
-        void api("/mcp/config")
-          .then((value) => {
-            if (!disposed) mcp.set(value);
-          })
-          .catch(() => {});
+        void readMcpActivity();
       }
     } catch (error) {
       if (!disposed) problem.set(String((error as Error).message || error));
@@ -333,7 +401,7 @@ export function createWorkspace(session: string, desktop?: any) {
     pane.set("docs");
   }
   async function save(duringLifecycle = false) {
-    if (lifecycle() && !duringLifecycle) throw Error("请等待回收站操作完成");
+    if (lifecycle() && !duringLifecycle) throw Error("请等待当前项目操作完成");
     checkDraft();
     if (saveInProgress) {
       const owner = generation;
@@ -481,8 +549,7 @@ export function createWorkspace(session: string, desktop?: any) {
         : 10000;
     r.cookieEncoding = prefs.cookieEncoding;
     r.queryAddEqual = prefs.queryAddEqual;
-    const statuses: RecordData[] = p.settings?.statuses || [];
-    r.statusId = (statuses.find((s) => s.isDefault) || statuses[0])?.id || "";
+    r.statusId = interfaceDefaultStatus(p.settings?.statuses || [])?.id || "";
     const id = r.id;
     updateProject({ requests: [...(p.requests || []), r] });
     select(id);
@@ -563,7 +630,151 @@ export function createWorkspace(session: string, desktop?: any) {
       typeof saved._diskFingerprint !== "string" ||
       !Array.isArray(saved.requests)
     )
-      throw Error("回收站操作回执不完整，请刷新项目核对");
+      throw Error("项目保存回执不完整，请刷新项目核对");
+  }
+  async function commitProjectField(
+    field: string,
+    scope: "project" | "settings",
+    nextValue: (previous: any, snapshot: RecordData) => any,
+    updateReferences?: (project: RecordData) => RecordData,
+  ) {
+    const owner = project(),
+      epoch = generation,
+      version = change;
+    if (!owner || lifecycle() || running() || saving())
+      throw Error("请等待当前项目操作完成");
+    const read = (p: RecordData) =>
+      (scope === "settings" ? p.settings : p)?.[field];
+    const patch = (p: RecordData, value: any): RecordData => {
+      const updated =
+        scope === "project"
+          ? { ...p, [field]: value }
+          : { ...p, settings: { ...p.settings, [field]: value } };
+      return updateReferences ? updateReferences(updated) : updated;
+    };
+    const path = projectPath();
+    lifecycle.set(true);
+    try {
+      const snapshot = await api(path);
+      if (
+        generation !== epoch ||
+        change !== version ||
+        snapshot.id !== owner.id ||
+        configVersion(snapshot) !== configVersion(owner) ||
+        snapshot._diskFingerprint !== owner._diskFingerprint
+      )
+        throw Error("项目已变化，请重新读取设置");
+      const value = nextValue(read(snapshot), snapshot);
+      const saved = await api(path, "PUT", {
+        ...patch(snapshot, value),
+        history: [],
+        runs: [],
+      });
+      checkReceipt(saved, snapshot);
+      if (
+        generation !== epoch ||
+        JSON.stringify(read(saved)) !== JSON.stringify(value)
+      )
+        throw Error("项目设置的保存回执不完整，请刷新核对");
+      const live = project()!;
+      const adopted =
+        JSON.stringify(read(live)) === JSON.stringify(read(owner))
+          ? patch(live, read(saved))
+          : live;
+      project.set({
+        ...adopted,
+        revision: saved.revision,
+        configRevision: saved.configRevision,
+        _diskFingerprint: saved._diskFingerprint,
+        updatedAt: saved.updatedAt,
+        history: saved.history,
+        runs: saved.runs,
+      });
+      projects.set(
+        projects().map((item) =>
+          item.id === saved.id
+            ? { ...item, name: saved.name, updatedAt: saved.updatedAt }
+            : item,
+        ),
+      );
+      say("项目设置已保存");
+    } finally {
+      lifecycle.set(false);
+    }
+  }
+  async function saveMetadata(field: "name" | "description", value: string) {
+    const next = field === "name" ? value.trim() : value;
+    if (field === "name" && (!next || next.length > 100))
+      throw Error("项目名称须为 1 至 100 个字符");
+    if (field === "description" && next.length > 2000)
+      throw Error("项目描述最多 2000 个字符");
+    if ((project()?.[field] || "") !== next)
+      await commitProjectField(field, "project", () => next);
+  }
+  async function archiveProject(ready: () => boolean) {
+    const owner = project(),
+      epoch = generation;
+    if (!owner || lifecycle() || saving() || running() || dirty() || !ready())
+      throw Error("请等待当前项目操作完成");
+    const path = projectPath();
+    let nextId: string;
+    lifecycle.set(true);
+    try {
+      const snapshot = await api(path);
+      if (
+        epoch !== generation ||
+        snapshot.id !== owner.id ||
+        snapshot.archived ||
+        configVersion(snapshot) !== configVersion(owner) ||
+        snapshot._diskFingerprint !== owner._diskFingerprint ||
+        dirty() ||
+        !ready()
+      )
+        throw Error("项目已变化，请重新确认归档");
+      const saved = await api(path, "PUT", {
+        ...snapshot,
+        archived: true,
+        history: [],
+        runs: [],
+      });
+      checkReceipt(saved, snapshot);
+      if (saved.archived !== true)
+        throw Error("归档结果未确认，请刷新项目核对");
+      if (epoch === generation) {
+        project.set({
+          ...project(),
+          archived: true,
+          revision: saved.revision,
+          configRevision: saved.configRevision,
+          _diskFingerprint: saved._diskFingerprint,
+          updatedAt: saved.updatedAt,
+          history: saved.history,
+          runs: saved.runs,
+        });
+      }
+      let list = await api("/projects");
+      if (
+        epoch !== generation ||
+        !Array.isArray(list) ||
+        !list.some((item) => item.id === owner.id && item.archived)
+      )
+        throw Error("请刷新项目列表核对归档结果");
+      let next = list.find((item) => !item.archived && !item.error);
+      if (!next) {
+        next = await api("/projects", "POST", { name: "默认项目" });
+        list = await api("/projects");
+      }
+      projects.set(list);
+      nextId = next.id;
+    } finally {
+      lifecycle.set(false);
+    }
+    if (epoch === generation) {
+      if (!ready() || dirty())
+        throw Error("项目已归档，归档期间编辑的草稿仍在当前窗口");
+      await choose(nextId);
+      say("项目已归档");
+    }
   }
   async function restoreStoredRequest(
     owner: RecordData,
@@ -991,6 +1202,11 @@ export function createWorkspace(session: string, desktop?: any) {
     newRequest,
     api,
     projectPath,
+    projectDirectory,
+    openLocation,
+    saveMetadata,
+    commitProjectField,
+    archiveProject,
     localOrigin,
     recentActivityState,
     moveRecentToTrash,
@@ -1000,6 +1216,8 @@ export function createWorkspace(session: string, desktop?: any) {
     refresh,
     importText,
     mcp,
+    mcpUnavailable,
+    publishMcp,
     clone,
     recycle,
     restoreEntry,

@@ -264,9 +264,11 @@ test(
     const scenario = [
       'import {open,test} from "nsh/test";',
       'import {exerciseLocalTransports} from "../../tests/live-transports";',
-      'test("local peers",async()=>exerciseLocalTransports(await open("./App.tsx",{width:1188,height:848,platform:"linux",network:"live"}),' +
+      'import {exerciseProjectSettings} from "../../tests/live-project-settings";',
+      'const launch=()=>open("./App.tsx",{width:1188,height:848,platform:"linux",network:"live"});',
+      'test("local peers and project settings",async()=>{await exerciseLocalTransports(await launch(),' +
         JSON.stringify(peers) +
-        "));",
+        ");await exerciseProjectSettings(await launch());});",
     ].join("\n");
     await writeFile(path.join(fixture, "protocols.test.tsx"), scenario);
     try {
@@ -298,6 +300,24 @@ test(
     const [first] = await service.store.list(),
       project = await service.store.get(first.id);
     assert.equal(project.protocolRuns.length, 10);
+    assert.equal(project.description, "本机原生配置验证");
+    assert.equal(
+      project.settings.statuses.find((status) => status.isDefault)?.name,
+      "已核对",
+    );
+    assert.equal(
+      project.environments.find((item) => item.name === "核对环境")?.variables
+        .site,
+      "本地",
+    );
+    assert.equal(
+      project.settings.globalParameters.headers.find(
+        (row) => row.key === "X-Review",
+      )?.value,
+      "native",
+    );
+    assert(project.requests.some((item) => item.name === "Native A"));
+    assert(!project.requests.some((item) => item.name === "Native B"));
     const streamed = project.protocolRuns.filter(
       (run) => run.type === "grpc" && run.mode === "session",
     );

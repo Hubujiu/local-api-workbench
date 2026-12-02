@@ -58,6 +58,7 @@ export async function stageNativeDesktop(layout, scratch, version) {
   for (const name of [
     "native-launch.mjs",
     "native-host.mjs",
+    "native-import-directory.mjs",
     "terminal.mjs",
     "workbench-preferences.mjs",
   ])
