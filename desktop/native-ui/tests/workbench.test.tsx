@@ -1036,3 +1036,124 @@ test("lost gRPC creation response restores on a fresh native window using a read
       ),
   ).toBe(false);
 });
+
+test("recent versions preview the stored definition and bulk removal stays in the draft until Save", async () => {
+  const when = "2026-01-10T08:15:00.000Z";
+  const receipt = {
+    projectId: "demo",
+    configRevision: 1,
+    tracked: 1,
+    untracked: 0,
+    rows: [
+      {
+        requestId: request.id,
+        method: request.method,
+        name: request.name,
+        version: 1,
+        currentCreatedAt: when,
+      },
+    ],
+  };
+  const base = origin + "/api/projects/demo";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    reducedMotion: true,
+    network: {
+      ...server({ configRevision: 1, _diskFingerprint: "initial" }),
+      ["GET " + base + "/recent-saved-definitions"]: { body: receipt },
+      ["GET " +
+      base +
+      "/definition-history/version?requestId=first&historyId=current"]: {
+        body: {
+          projectId: "demo",
+          configRevision: 1,
+          requestId: "first",
+          version: 1,
+          createdAt: when,
+          definition: { ...request, description: "磁盘上的说明" },
+        },
+      },
+    },
+  });
+  await app.waitFor("id:url");
+  await app.press("id:page-recent");
+  await app.waitFor("text:起始版本（首次记录）");
+  const tabs = app.layout("id:recent-tabs")!;
+  expect([tabs.x, tabs.y, tabs.height]).toEqual([66, 60, 32]);
+  await app.press("label:预览 创建用户");
+  await app.waitFor("text:磁盘上的说明");
+  const preview = app.layout("id:recent-preview-frame")!;
+  expect([preview.x, preview.width, preview.height]).toEqual([389, 799, 848]);
+  await app.keyboard.press("escape");
+  await app.press("label:选择 创建用户");
+  app.onDialog(() => "取消");
+  await app.press("text:批量删除");
+  expect(app.shows("text:已选 1 项")).toBe(true);
+  app.onDialog(() => "移到回收站");
+  await app.press("text:批量删除");
+  await app.waitFor("text:已移到回收站，请保存项目");
+  expect(app.requests().filter((r) => r.method !== "GET").length).toBe(0);
+  await app.press("id:save-project");
+  await app.waitFor("text:已保存到本地");
+  expect(
+    !!JSON.parse(app.requests().find((r) => r.method === "PUT")!.body!)
+      .requests[0].deletedAt,
+  ).toBe(true);
+});
+
+test("a changed saved-version receipt leaves unrelated drafts untouched and never opens stale content", async () => {
+  const time = "2026-01-10T08:15:00.000Z",
+    base = origin + "/api/projects/demo";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 840,
+    height: 670,
+    platform: "linux",
+    network: {
+      ...server({ configRevision: 1 }),
+      ["GET " + base + "/recent-saved-definitions"]: {
+        body: {
+          projectId: "demo",
+          configRevision: 1,
+          tracked: 1,
+          untracked: 0,
+          rows: [
+            {
+              requestId: "first",
+              method: "POST",
+              name: request.name,
+              version: 1,
+              currentCreatedAt: time,
+            },
+          ],
+        },
+      },
+      ["GET " +
+      base +
+      "/definition-history/version?requestId=first&historyId=current"]: {
+        body: {
+          projectId: "demo",
+          configRevision: 2,
+          requestId: "first",
+          version: 2,
+          createdAt: time,
+          definition: { ...request, description: "changed" },
+        },
+      },
+    },
+  });
+  await app.waitFor("id:url");
+  await app.clear("id:url");
+  await app.type("id:url", "http://127.0.0.1/draft");
+  await app.press("id:page-recent");
+  await app.waitFor("text:起始版本（首次记录）");
+  expect(app.shows("label:选择 创建用户")).toBe(false);
+  await app.press("label:预览 创建用户");
+  await app.waitFor("text:已保存版本已变化，请重新读取。");
+  expect(app.shows("text:changed")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.press("id:page-apis");
+  expect(app.value("id:url")).toBe("http://127.0.0.1/draft");
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+});

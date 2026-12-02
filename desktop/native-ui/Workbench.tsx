@@ -872,7 +872,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           <View
             style={{ ...row, alignItems: "stretch", flex: 1, minHeight: 0 }}
           >
-            <If when={visibleSide() && !compact()}>
+            <If when={visibleSide() && !compact() && w.pane() !== "recent"}>
               {() => (
                 <View
                   style={{
@@ -1232,6 +1232,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <View
                 style={{
                   ...row,
+                  display: w.pane() === "recent" ? "none" : "flex",
                   height: 38,
                   paddingRight: 16,
                   backgroundColor: colors().panel,
@@ -1489,7 +1490,15 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   />
                 </View>
               </View>
-              <If when={w.pane() === "apis"} else={<Resources w={w} />}>
+              <If
+                when={w.pane() === "apis"}
+                else={
+                  <Resources
+                    w={w}
+                    protocolBusy={() => projectWires().some((t) => t.pending())}
+                  />
+                }
+              >
                 {() => (
                   <If
                     when={activeWire()?.id}
@@ -1597,11 +1606,15 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               {unsaved() ? "● 有未保存修改" : "✓ 已保存"}
             </Label>
             <View style={{ flex: 1 }} />
-            <Button
-              label={split() ? "上下布局" : "左右布局"}
-              size={10}
-              onPress={() => changeSplit(!split())}
-            />
+            <If when={w.pane() !== "recent"}>
+              {() => (
+                <Button
+                  label={split() ? "上下布局" : "左右布局"}
+                  size={10}
+                  onPress={() => changeSplit(!split())}
+                />
+              )}
+            </If>
             <If when={!narrowChrome()}>
               {() => (
                 <Label size={10} color={colors().muted}>

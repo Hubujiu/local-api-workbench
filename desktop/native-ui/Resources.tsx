@@ -3,11 +3,11 @@ import { TextView } from "nsh/base";
 import { caption, Button, Field, Glyph, Label, colors, row } from "./controls";
 import { DatabaseConnection, DatabaseManager } from "./Database";
 import { Directory } from "./Directory";
-import { groupRecentHistory } from "../../public/recent-history-model.js";
+import { Recent } from "./Recent";
 import { saveModel } from "../../public/model-edit.js";
 import type { RecordData, Workspace } from "./workspace";
 
-type Props = { w: Workspace };
+type Props = { w: Workspace; protocolBusy?: () => boolean };
 function Empty(p: { text: string }) {
   return (
     <View style={{ alignItems: "center", paddingVertical: 38, gap: 10 }}>
@@ -121,98 +121,6 @@ function Documents(p: Props) {
                   links="report"
                   styles={{ root: { color: colors().text } }}
                   style={{ padding: 8 }}
-                />
-              )}
-            </If>
-          </View>
-        )}
-      </If>
-    </View>
-  );
-}
-function History(p: Props) {
-  const w = p.w;
-  const filter = signal(""),
-    active = signal("");
-  const entries = (): RecordData[] => w.project()?.history || [];
-  const groups = () =>
-    groupRecentHistory(
-      entries().filter((r) =>
-        String(r.name || r.request?.url || "")
-          .toLowerCase()
-          .includes(filter().trim().toLowerCase()),
-      ),
-    ) as {
-      label: string;
-      rows: { record: RecordData; time: { label: string } | null }[];
-    }[];
-  const selected = () => entries().find((r) => r.id === active());
-  return (
-    <View style={{ gap: 10 }}>
-      <Field
-        label="搜索历史"
-        placeholder="搜索接口名称"
-        value={filter()}
-        change={filter.set}
-        style={{ maxWidth: 360 }}
-      />
-      <Each of={groups()} key={(g) => g.label}>
-        {(g) => (
-          <View style={{ gap: 4 }}>
-            <Label color={colors().muted}>{g().label}</Label>
-            <Each of={g().rows} key={(h) => h.record.id}>
-              {(h) => (
-                <Button
-                  title={h().record.name}
-                  selected={active() === h().record.id}
-                  style={{ justifyContent: "flex-start", height: 40 }}
-                  onPress={() => active.set(h().record.id)}
-                >
-                  <Glyph name="▤" size={16} />
-                  <Label color={colors().blue} size={11} bold>
-                    {h().record.request?.method || ""}
-                  </Label>
-                  <Label style={{ flex: 1 }}>{h().record.name}</Label>
-                  <Label color={colors().muted} size={11}>
-                    {h().time?.label || "未记录时间"}
-                  </Label>
-                </Button>
-              )}
-            </Each>
-          </View>
-        )}
-      </Each>
-      <If when={!groups().length}>{() => <Empty text="暂无数据" />}</If>
-      <If when={selected()}>
-        {() => (
-          <View
-            style={{
-              gap: 8,
-              borderTopWidth: 1,
-              borderColor: colors().line,
-              paddingVertical: 12,
-            }}
-          >
-            <Label size={15} bold>
-              {selected()?.name}
-            </Label>
-            <Label wrap color={colors().secondary}>
-              {selected()?.request?.method} {selected()?.request?.url}
-            </Label>
-            <Label color={colors().muted}>
-              {selected()?.response?.status}　
-              {selected()?.response?.duration ?? selected()?.durationMs} ms
-            </Label>
-            <Label wrap style={{ fontFamily: "monospace", userSelect: "text" }}>
-              {selected()?.response?.body || selected()?.failure || ""}
-            </Label>
-            <If when={w.requests().some((r) => r.id === selected()?.stepId)}>
-              {() => (
-                <Button
-                  label="打开接口"
-                  outline
-                  style={{ alignSelf: "flex-start" }}
-                  onPress={() => w.select(selected()!.stepId)}
                 />
               )}
             </If>
@@ -396,8 +304,20 @@ export function Resources(p: Props) {
       directory: "目录",
     })[w.pane()];
   return (
-    <Scroll style={{ flex: 1, padding: 24, backgroundColor: colors().bg }}>
-      <If when={w.pane() !== "dictionary" && w.pane() !== "directory"}>
+    <Scroll
+      style={{
+        flex: 1,
+        padding: w.pane() === "recent" ? 16 : 24,
+        backgroundColor: colors().bg,
+      }}
+    >
+      <If
+        when={
+          w.pane() !== "dictionary" &&
+          w.pane() !== "directory" &&
+          w.pane() !== "recent"
+        }
+      >
         {() => (
           <Label
             id={
@@ -413,7 +333,16 @@ export function Resources(p: Props) {
           </Label>
         )}
       </If>
-      <If when={w.pane() === "recent"}>{() => <History w={w} />}</If>
+      <If when={w.pane() === "recent"}>
+        {() => (
+          <Each
+            of={w.project() ? [w.project()!.id as string] : []}
+            key={(id) => id}
+          >
+            {() => <Recent w={w} protocolBusy={p.protocolBusy} />}
+          </Each>
+        )}
+      </If>
       <If when={w.pane() === "directory"}>
         {() => (
           <Each of={[w.activeFolder()]} key={(f) => f}>

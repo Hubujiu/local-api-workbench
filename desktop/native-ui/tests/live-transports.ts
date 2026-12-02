@@ -52,6 +52,17 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   await app.waitFor("text:0", { timeout: 7000 });
   expect(app.shows("text:调用")).toBe(true);
   await exerciseGrpcStreams(app);
+  await app.press("id:page-recent");
+  await app.press("id:recent-sent-tab");
+  await app.waitFor("id:recent-protocol-toggle");
+  await app.press("id:recent-protocol-toggle");
+  await app.type("label:原始记录关键词", "双向二");
+  await app.waitUntil(() => app.count("text:查看完整记录") === 1);
+  await app.press("text:查看完整记录");
+  await app.waitFor("id:recent-preview-close");
+  expect(app.shows("text:/双向一/")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.press("id:page-apis");
   await app.press("text:带环境的事件流");
   await app.press("text:连接设置");
   await app.type(

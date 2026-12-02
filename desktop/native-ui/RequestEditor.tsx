@@ -1,3 +1,4 @@
+import { prettyResponseJSON } from "../../public/response-json.js";
 import { Clipboard, Scroll, Text, View, signal, windowSize } from "nsh";
 import { BinaryBody, changeBodyFamily, GraphQLBody } from "./BodyFields";
 import { RequestModes } from "./RequestModes";
@@ -394,11 +395,7 @@ function Response(p: {
       return JSON.stringify(selectedValue[selected()] || [], null, 2);
     if (r.error) return r.error;
     if (p.w.responseFormats()[p.w.selected()] === "raw") return raw();
-    try {
-      return JSON.stringify(JSON.parse(raw()), null, 2);
-    } catch {
-      return raw();
-    }
+    return prettyResponseJSON(raw()) ?? raw();
   }
   return (
     <View

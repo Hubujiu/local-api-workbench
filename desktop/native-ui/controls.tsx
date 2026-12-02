@@ -124,6 +124,7 @@ export function Button(p: {
   size?: number;
   primary?: boolean;
   selected?: boolean;
+  role?: "button" | "tab";
   outline?: boolean;
   disabled?: boolean;
   onPress?: () => void;
@@ -160,7 +161,10 @@ export function Button(p: {
           </Tooltip>
         ) : undefined
       }
-      role="button"
+      role={p.role || "button"}
+      accessibilityState={
+        p.role === "tab" ? { selected: !!p.selected } : undefined
+      }
       focusable={!p.disabled}
       disabled={p.disabled}
       onPress={p.onPress}

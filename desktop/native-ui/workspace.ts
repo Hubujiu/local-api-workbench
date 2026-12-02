@@ -9,6 +9,7 @@ import { captureAfterSendExample } from "../../public/http-debug-example-model.j
 import { nativeRequestLifecycleOperation } from "../../public/native-request-lifecycle.js";
 import { recycleBinEntries } from "../../public/recycle-bin-model.js";
 import { activeFolderPaths } from "../../public/folder-tree.js";
+import { recentSavedTrashTargets } from "../../public/recent-saved-trash.js";
 import { localSession, serviceFetch } from "./session.js";
 export type RecordData = Record<string, any>;
 export type Pane =
@@ -103,6 +104,7 @@ export function createWorkspace(session: string, desktop?: any) {
     return value;
   }
   const projectPath = () => "/projects/" + encodeURIComponent(project()!.id);
+  const localOrigin = () => origin;
   const requests = () =>
     (project()?.requests || []).filter(
       (r: RecordData) => !r.deletedAt,
@@ -516,6 +518,44 @@ export function createWorkspace(session: string, desktop?: any) {
     project() ? recycleBinEntries(project(), projects()) : [];
   const configVersion = (data: RecordData) =>
     data.configRevision ?? data.revision ?? 0;
+  function recentActivityState() {
+    return {
+      dirty: dirty() || !!Object.keys(graphqlDrafts()).length,
+      busy: !!running() || lifecycle(),
+      saving: saving(),
+    };
+  }
+  async function moveRecentToTrash(
+    ids: string[],
+    receipt: RecordData,
+    stillSelected: () => boolean,
+  ) {
+    const owner = project(),
+      epoch = generation,
+      version = change;
+    if (!owner || !stillSelected()) return;
+    const latest = await api(projectPath() + "/recent-saved-definitions");
+    if (epoch !== generation || version !== change || !stillSelected())
+      throw Error("项目或所选版本已变化，请重新读取");
+    const targets = new Set(
+      recentSavedTrashTargets(
+        owner,
+        ids,
+        receipt,
+        latest,
+        recentActivityState(),
+      ).map((r: RecordData) => r.id),
+    );
+    const deletedAt = new Date().toISOString();
+    updateProject({
+      requests: owner.requests.map((r: RecordData) =>
+        targets.has(r.id) ? { ...r, deletedAt } : r,
+      ),
+    });
+    tabs.set(tabs().filter((id) => !targets.has(id)));
+    if (targets.has(selected())) selected.set(tabs()[0] || "");
+    say("已移到回收站，请保存项目");
+  }
   function checkReceipt(saved: RecordData, snapshot: RecordData) {
     if (
       saved?.id !== snapshot.id ||
@@ -951,6 +991,9 @@ export function createWorkspace(session: string, desktop?: any) {
     newRequest,
     api,
     projectPath,
+    localOrigin,
+    recentActivityState,
+    moveRecentToTrash,
     desktop,
     start,
     generateBody,
