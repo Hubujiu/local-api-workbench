@@ -152,8 +152,9 @@
 - Socket.IO 的 Apipost 剪贴板支持字面量监听事件、Text、JSON 和两种 Binary 请求编码、三种响应示例及基础请求和响应结构。自定义传输和监听全部事件设置暂仅在工作台使用。原版 2.0.1 的文件导入问题可在同一版的原版导出文件复现。`native-listener-native-self-import-preview.png` · `native-listener-native-self-import-result.png`
 - 以 `allOf` 为根节点的数据模型在两侧 Socket.IO 模型选择器均处于禁选状态。在原版切换模型字段的可空和必填后，当前样本的剪贴板没有对应的持久化覆盖。单条剪贴板携带模型引用，原版目标项目需有同 ID 的模型。原版项目文件可把引用模型导入工作台。
 - 原版「发送数据 JSON 化」开关的实际转换条件尚未确认。补验使用合法的双层 JSON 字符串。每次发送前重开设置确认状态。服务端两次收到相同的 Content-Type 和正文字节，正文解析一次仍是字符串。再用预执行脚本 `apt.setRequestBody` 替换为含嵌套对象和 JSON 字符串的正文，服务端确认替换生效，两态的正文字节仍相同。官方设置说明列出该选项，未给出转换输入和输出。 `json-wire.jsonl` · `json-script-wire.jsonl` [官方设置说明](https://wiki.apipost.cn/docs/system/) · [脚本说明](https://wiki.apipost.cn/docs/1000/)
-- 英语下仍有部分动态诊断与组合消息使用中文。工作台明确标注语言覆盖情况。
-- 原厂 GoldenDB 的双侧查询需要厂商试用介质或可直连的隔离实例。达梦 DM8 的官方 Linux 介质在当前环境返回 HTTP 403，仍待取得实例。Windows 和 macOS 的安装与托盘验收延期。[数据库逐项验收](APIPOST-DATABASE-ACCEPTANCE.md)
+- gRPC 请求和结果页的调用、保存、取消和示例提示已补英语，并复验在原页面切换语言后重新显示已收到的结果。其他页面仍有部分动态诊断使用中文。
+- Windows 11 x64 的每用户候选 MSI、从 0.1.0 升级、安装版重启和通知区域图标已实测。macOS 安装及托盘、Windows 正式签名介质的验收仍待完成。[Windows 实测记录](APIPOST-WINDOWS-ACCEPTANCE.md)
+- 原厂 GoldenDB 的双侧查询需要厂商试用介质或可直连的隔离实例。达梦 DM8 的官方 Linux 介质在此前环境返回 HTTP 403。本次 Windows 环境也未配置这两种实库。[数据库逐项验收](APIPOST-DATABASE-ACCEPTANCE.md)
 
 ### 本轮回归
 

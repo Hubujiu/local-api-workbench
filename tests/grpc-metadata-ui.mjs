@@ -223,6 +223,16 @@ try {
   await editor.locator("#grpc-cancel").click();
   await notice.getByText(/已请求取消.*执行记录已保存/).waitFor();
   assert.deepEqual(calls[1], { active: ["temporary-hold"], disabled: [] });
+  for (const [language, resultText] of [
+    ["en", /Cancellation was requested.*Execution record saved/],
+    ["zh-CN", /已请求取消.*执行记录已保存/],
+  ]) {
+    await page.locator("#appearance-settings").click();
+    await page.locator("#appearance-language").selectOption(language);
+    await page.locator("#appearance-dialog").waitFor({ state: "hidden" });
+    await notice.getByText(resultText).waitFor();
+  }
+  assert.equal(calls.length, 2);
 
   if (process.env.GRPC_METADATA_SCREENSHOT)
     await page.screenshot({ path: process.env.GRPC_METADATA_SCREENSHOT });

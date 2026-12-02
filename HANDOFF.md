@@ -4,9 +4,9 @@
 
 - 仓库 `Hubujiu/local-api-workbench`
 - 分支 `codex/apipost-ui-ux-handoff`
-- 本轮起点为 GitHub 上的交接提交 [556a04a2](https://github.com/Hubujiu/local-api-workbench/commit/556a04a206f77cd20a0f371baf411d69dc5c1668)
+- 最近一次拉取的交接提交为 [44296180](https://github.com/Hubujiu/local-api-workbench/commit/442961809c20ac1fc1b7109110319b3c201e8e3c)，Windows 候选安装包对应产品修复 `64d2dddd`。[Windows 实测记录](docs/visual/APIPOST-WINDOWS-ACCEPTANCE.md)
 
-全应用双侧验收仍在进行。目前以 Linux 上实际运行的 Apipost 单机版 2.0.1 为参照。接续时先拉取分支并核对工作树，随后在隔离项目里切换原版与工作台，逐项核对入口、操作顺序、数据范围、焦点、反馈、取消和落盘。工作台延续自己的蓝灰视觉，并保留浅色、深色、键盘和窄窗口体验。按实际双侧结果更新验收表。[应用逐项验收](docs/visual/APIPOST-UX-ACCEPTANCE.md)
+全应用双侧验收仍在进行。交互对照主要来自 Linux 上的 Apipost 单机版 2.0.1，Windows 11 已补验原版通知区域行为和工作台安装版。接续时先拉取分支并核对工作树，随后在隔离项目里切换原版与工作台，逐项核对入口、操作顺序、数据范围、焦点、反馈、取消和落盘。工作台延续自己的蓝灰视觉，并保留浅色、深色、键盘和窄窗口体验。按实际双侧结果更新验收表。[应用逐项验收](docs/visual/APIPOST-UX-ACCEPTANCE.md)
 
 ## 已复验的主要流程
 
@@ -41,7 +41,9 @@
 
 ## 待继续核对
 
-原版和工作台的 Socket.IO 模型选择器均禁选本次以 `allOf` 为根节点的模型。原版可空、必填覆盖的保存条件仍需核对。原版「发送数据 JSON 化」的转换条件尚未确认。原厂 GoldenDB 待取得试用介质或可直连实例。达梦 DM8 官方安装介质在当前环境返回 HTTP 403。Windows 和 macOS 的安装与托盘验收延期。英语仍有少数动态诊断待补。[剩余范围](docs/visual/APIPOST-UX-ACCEPTANCE.md#仍需的证据与兼容差异)
+Windows 11 x64 已完成候选 MSI、0.1.0 升级与通知区域实测。Socket.IO 示例在会话刷新后仍可应用到当前编辑器，gRPC 的结果与取消提示已补英语。Windows 正式签名发行和 macOS 安装、托盘仍待验收。[Windows 实测记录](docs/visual/APIPOST-WINDOWS-ACCEPTANCE.md)
+
+原版和工作台的 Socket.IO 模型选择器均禁选本次以 `allOf` 为根节点的模型。原版可空、必填覆盖的保存条件和「发送数据 JSON 化」的转换条件仍需核对。原厂 GoldenDB 与达梦 DM8 需要可访问的隔离实例。其他页面仍有少数英语动态诊断待补。[剩余范围](docs/visual/APIPOST-UX-ACCEPTANCE.md#仍需的证据与兼容差异)
 
 gRPC 原版预览页显示「开发中」。设计页测试并保存后，方法的剪贴板仍只有空白的成功和失败响应示例，编辑入口待确认。原版直接载入本机多文件依赖时报「云端参数错误」。同包本地依赖可经工作台合并为单文件，再从剪贴板回迁。跨包、文件级选项及内置依赖可保存在工作台项目，独立 Apipost 导出仍待接入。原版保留剪贴板中的 `uint64` 精确文本，实际调用 `9223372036854775807` 时接收端读到 `9223372036854775808`。[gRPC 编辑器](public/grpc-unary-workbench.js) · [Proto 转换](src/apipost-grpc-source.mjs)
 
