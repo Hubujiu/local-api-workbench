@@ -1,10 +1,11 @@
-import { Picker, View, cleanup, signal } from "nsh";
+import { Picker, View, cleanup, signal, windowSize } from "nsh";
 import { AlertDialog } from "nsh/base";
 import {
   prepareGraphQLEdit,
   readGraphQLEditor,
 } from "../../public/graphql-editor.js";
 import { Button, Field, Label, colors, row } from "./controls";
+import { NamedQueries, SchemaDirectory } from "./GraphQLWorkspace";
 import type { RecordData, Workspace } from "./workspace";
 
 const maxBinary = 6 * 1024 * 1024;
@@ -108,11 +109,12 @@ export function GraphQLBody(p: { w: Workspace }) {
   const draft = () => w.graphqlDrafts()[w.selected()];
   const fields = (): RecordData => readGraphQLEditor(w.current() || {}) || {};
   const active = () =>
-    selected() === "query"
-      ? "query"
+    selected() === "operationName"
+      ? "operationName"
       : selected() === "variablesSource"
         ? "variablesSource"
-        : "operationName";
+        : "query";
+  const wide = () => windowSize().width >= 1040;
   function edit(text: string) {
     const r = w.current();
     if (!r) return;
@@ -132,47 +134,87 @@ export function GraphQLBody(p: { w: Workspace }) {
     }
   }
   return (
-    <View style={{ flex: 1, gap: 6, padding: 8 }}>
-      <View style={{ ...row, gap: 5 }}>
-        <Each
-          of={[
-            ["query", "Query"],
-            ["variablesSource", "Variables"],
-            ["operationName", "Operation Name"],
-          ]}
+    <View
+      style={{
+        flex: 1,
+        gap: 4,
+        minWidth: 0,
+        minHeight: 0,
+        flexDirection: windowSize().width < 790 ? "column" : "row",
+        paddingVertical: 6,
+      }}
+    >
+      <NamedQueries w={w} />
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          gap: 4,
+          borderWidth: 1,
+          borderColor: colors().line,
+          padding: 5,
+        }}
+      >
+        <View style={{ ...row, gap: 2, flexWrap: "wrap" }}>
+          <Each
+            of={[
+              ["query", "Query"],
+              ["variablesSource", "Variables"],
+              ["operationName", "Operation Name"],
+            ]}
+          >
+            {(tab) => (
+              <Button
+                label={tab()[1]}
+                selected={selected() === tab()[0]}
+                onPress={() => {
+                  if (draft()) return;
+                  selected.set(tab()[0]);
+                }}
+              />
+            )}
+          </Each>
+          <If when={!wide()}>
+            {() => (
+              <Button
+                label="Schema"
+                selected={selected() === "schema"}
+                onPress={() => {
+                  if (!draft()) selected.set("schema");
+                }}
+              />
+            )}
+          </If>
+        </View>
+        <If
+          when={!wide() && selected() === "schema"}
+          else={
+            <Field
+              label={"GraphQL " + active()}
+              multiline={active() !== "operationName"}
+              value={draft()?.text ?? fields()[active()] ?? ""}
+              change={edit}
+              style={{ flex: 1, fontFamily: "monospace" }}
+            />
+          }
         >
-          {(tab) => (
-            <Button
-              label={tab()[1]}
-              selected={selected() === tab()[0]}
-              onPress={() => {
-                if (draft()) return;
-                selected.set(tab()[0]);
-              }}
-            />
+          {() => <SchemaDirectory w={w} />}
+        </If>
+        <If when={draft()}>
+          {() => (
+            <View style={{ ...row, gap: 6 }}>
+              <Label color={colors().red} wrap style={{ flex: 1 }}>
+                {draft()?.error}
+              </Label>
+              <Button
+                label="撤回"
+                onPress={() => w.pendingGraphql(w.selected())}
+              />
+            </View>
           )}
-        </Each>
+        </If>
       </View>
-      <Field
-        label={"GraphQL " + active()}
-        multiline={active() !== "operationName"}
-        value={draft()?.text ?? fields()[active()] ?? ""}
-        change={edit}
-        style={{ flex: 1, fontFamily: "monospace" }}
-      />
-      <If when={draft()}>
-        {() => (
-          <View style={{ ...row, gap: 6 }}>
-            <Label color={colors().red} wrap style={{ flex: 1 }}>
-              {draft()?.error}
-            </Label>
-            <Button
-              label="撤回"
-              onPress={() => w.pendingGraphql(w.selected())}
-            />
-          </View>
-        )}
-      </If>
+      <If when={wide()}>{() => <SchemaDirectory w={w} />}</If>
     </View>
   );
 }

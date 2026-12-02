@@ -181,6 +181,74 @@ test("a picked binary body preserves every byte through the native picker, save 
   expect([sent.bodyType, sent.body]).toEqual(["binary", "AAF/gP8="]);
 });
 
+test("GraphQL named queries preserve exact bodies and clear the previous query response", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:GraphQL");
+  await app.type("id:url", origin + "/graphql");
+  await app.type("label:GraphQL query", "query First { first }");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  await app.press("text:＋ 新建查询");
+  await app.waitFor("text:自定义查询 2");
+  expect(app.shows("text:200")).toBe(false);
+  await app.type("label:GraphQL query", "query Second { second }");
+  await app.press("label:查询操作 自定义查询 2");
+  await app.press("text:重命名");
+  await app.clear("label:查询名称");
+  await app.type("label:查询名称", "本地查询");
+  await app.press("text:应用");
+  await app.press("text:自定义查询");
+  expect(app.value("label:GraphQL query")).toBe("query First { first }");
+  await app.press("text:本地查询");
+  expect(app.value("label:GraphQL query")).toBe("query Second { second }");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  ).requests.find((r: any) => r.graphqlEditorVersion === 1);
+  expect(saved.graphqlNamedQueries.items.length).toBe(2);
+  expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
+    1,
+  );
+});
+
+test("a locally picked GraphQL type directory survives tab switches without contacting a server", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:GraphQL");
+  const json = JSON.stringify({
+    data: {
+      __schema: {
+        queryType: { name: "LocalQuery" },
+        types: [
+          { kind: "OBJECT", name: "LocalQuery" },
+          { kind: "SCALAR", name: "String" },
+        ],
+      },
+    },
+  });
+  app.onPick(() => [
+    { name: "schema.json", data: new TextEncoder().encode(json) },
+  ]);
+  await app.press("text:打开本地 Schema JSON");
+  await app.waitFor("text:LocalQuery · OBJECT");
+  await app.press("label:创建用户");
+  await app.press("label:未命名 GraphQL 查询");
+  await app.waitFor("text:LocalQuery · OBJECT");
+  await app.press("text:清除");
+  await app.waitFor("text:暂无数据");
+  expect(
+    app
+      .requests()
+      .filter(
+        (r) => r.url.endsWith("/graphql-schema") || r.url.endsWith("/execute"),
+      ).length,
+  ).toBe(0);
+});
+
 test("WebSocket connects, sends UTF-8 once and stops the chosen native session", async () => {
   const app = await launch();
   await app.waitFor("id:add-request");

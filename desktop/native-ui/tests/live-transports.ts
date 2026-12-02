@@ -6,6 +6,7 @@ type Peers = {
   sse: string;
   socketio: string;
   grpc: string;
+  graphql: string;
 };
 export async function exerciseLocalTransports(app: App, peers: Peers) {
   async function start(name: string, address: string) {
@@ -56,4 +57,14 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
     '{"x-local-demo":"fixture"}',
   );
   await exchange();
+  await app.press("id:add-request");
+  await app.press("text:GraphQL");
+  await app.type("id:url", peers.graphql);
+  await app.press("text:获取 Schema");
+  await app.waitFor("text:hello · String");
+  await app.press("text:hello · String");
+  await app.press("text:应用所选字段");
+  expect(app.value("label:GraphQL query")).toContain("hello");
+  await app.press("id:send");
+  await app.waitFor("text:200");
 }

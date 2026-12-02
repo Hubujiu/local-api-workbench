@@ -2,6 +2,8 @@ import { cleanup, signal, Storage } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
+import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
+import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
 import { nativeRequestLifecycleOperation } from "../../public/native-request-lifecycle.js";
 import { recycleBinEntries } from "../../public/recycle-bin-model.js";
@@ -40,6 +42,10 @@ export function createWorkspace(session: string, desktop?: any) {
     Record<string, { field: string; text: string; error: string }>
   >({});
   const lifecycle = signal(false);
+  const localGraphQLSchemas = new Map<
+    string,
+    ReturnType<typeof readLocalGraphQLSchema>
+  >();
   let saveInProgress: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let change = 0,
@@ -58,9 +64,15 @@ export function createWorkspace(session: string, desktop?: any) {
     notice.set(message);
     timer = setTimeout(() => notice.set(""), 3200);
   }
-  async function api(path: string, method = "GET", data?: unknown) {
+  async function api(
+    path: string,
+    method = "GET",
+    data?: unknown,
+    signal?: AbortSignal,
+  ) {
     const reply = await transport("/api" + path, {
       method,
+      ...(signal ? { signal } : {}),
       headers: { "x-local-token": token, "content-type": "application/json" },
       ...(data === undefined ? {} : { body: JSON.stringify(data) }),
     });
@@ -80,6 +92,13 @@ export function createWorkspace(session: string, desktop?: any) {
     ) as RecordData[];
   const current = () => requests().find((r) => r.id === selected());
   const activeResult = () => results()[selected()];
+  const resultVersions = new Map<string, number>();
+  function clearResult(id: string) {
+    resultVersions.set(id, (resultVersions.get(id) || 0) + 1);
+    const next = { ...results() };
+    delete next[id];
+    results.set(next);
+  }
   function checkDraft(id?: string) {
     if (id ? graphqlDrafts()[id] : Object.keys(graphqlDrafts()).length)
       throw Error("请先修正或撤回 GraphQL 草稿中的编辑错误");
@@ -109,6 +128,7 @@ export function createWorkspace(session: string, desktop?: any) {
       );
   }
   function closeTab(id: string) {
+    localGraphQLSchemas.delete(id);
     const list = tabs(),
       index = list.indexOf(id);
     const next = list.filter((key) => key !== id);
@@ -148,6 +168,8 @@ export function createWorkspace(session: string, desktop?: any) {
     project.set(data);
     tabs.set([]);
     results.set({});
+    resultVersions.clear();
+    localGraphQLSchemas.clear();
     selected.set("");
     documentId.set("");
     running.set("");
@@ -290,16 +312,18 @@ export function createWorkspace(session: string, desktop?: any) {
       revision = change,
       id = target.id;
     const runId = crypto.randomUUID();
+    const resultVersion = resultVersions.get(id);
     running.set(runId);
     try {
       const reply = await api(path + "/execute", "POST", {
-        request: target,
+        request: activeGraphQLRequest(target),
         runId,
         environmentId: environment(),
         recognizeMock: preferences()["send-recognize-mock"] !== "off",
       });
       if (disposed || epoch !== generation) return;
-      results.set({ ...results(), [id]: reply });
+      if (resultVersions.get(id) === resultVersion)
+        results.set({ ...results(), [id]: reply });
       const latest = await api(path);
       if (disposed || epoch !== generation) return;
       if (change === revision && !dirty()) project.set(latest);
@@ -311,7 +335,11 @@ export function createWorkspace(session: string, desktop?: any) {
           _diskFingerprint: latest._diskFingerprint,
         });
     } catch (error) {
-      if (!disposed && epoch === generation)
+      if (
+        !disposed &&
+        epoch === generation &&
+        resultVersions.get(id) === resultVersion
+      )
         results.set({
           ...results(),
           [id]: { error: (error as Error).message },
@@ -773,6 +801,8 @@ export function createWorkspace(session: string, desktop?: any) {
     current,
     requests,
     activeResult,
+    clearResult,
+    localGraphQLSchemas,
     theme,
     notice,
     problem,

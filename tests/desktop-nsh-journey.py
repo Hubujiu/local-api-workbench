@@ -47,11 +47,14 @@ def run_journey(package, profile, evidence, crash):
     def capture(win, name):
         command(["import", "-window", win, str(evidence / (name + ".png"))])
 
+    def pixel(win, x, y):
+        return command(["import", "-window", win, "-crop", f"1x1+{x}+{y}",
+                        "-depth", "8", "RGB:-"], capture_output=True).stdout
+
     def ready(win):
         # The primary send button is our blue paint reference in both themes.
-        pixel = command(["import", "-window", win, "-crop", "1x1+985+144",
-                         "-depth", "8", "RGB:-"], capture_output=True).stdout
-        return len(pixel) == 3 and pixel[2] > 150 and pixel[2] - pixel[0] > 60
+        rgb = pixel(win, 985, 144)
+        return len(rgb) == 3 and rgb[2] > 150 and rgb[2] - rgb[0] > 60
 
     def libraries():
         for proc in Path("/proc").glob("[0-9]*"):
@@ -106,6 +109,12 @@ def run_journey(package, profile, evidence, crash):
 
     with launch() as (proc, win):
         capture(win, "light")
+        keys("mousemove", "--window", win, "25", "813", "click", "1")
+        until(lambda: max(pixel(win, 75, 25)) < 175 and min(pixel(win, 650, 365)) > 215,
+              "the centered recycle bin and its dimmed backdrop")
+        capture(win, "recycle-bin")
+        keys("key", "Escape")
+        until(lambda: ready(win), "the restored request workspace")
         keys("mousemove", "--window", win, "284", "72", "click", "1")
         time.sleep(0.25)
         capture(win, "create-menu")
@@ -139,6 +148,9 @@ def run_journey(package, profile, evidence, crash):
         if crash:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=8)
+        else:
+            keys("key", "--clearmodifiers", "ctrl+q")
+            assert proc.wait(timeout=12) == 0, "Native Quit did not finish cleanly"
     with launch() as (_, win):
         assert saved_body() and response_count() == 1, "Unexpected automatic replay"
         keys("mousemove", "--window", win, "1002", "157", "click", "1")

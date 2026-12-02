@@ -28,7 +28,47 @@ test(
     await mkdir(path.join(ui, ".nsh"), { recursive: true });
     const fixture = await mkdtemp(path.join(ui, ".nsh/live-"));
     const service = await createApp({ root, port: 0 });
-    const hits = { websocket: [], tcp: [], socketio: [], grpc: 0, sse: [] };
+    const hits = {
+      websocket: [],
+      tcp: [],
+      socketio: [],
+      grpc: 0,
+      sse: [],
+      graphql: [],
+    };
+    const graphql = http.createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { query } = JSON.parse(Buffer.concat(chunks).toString());
+      hits.graphql.push(query);
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          data: query.includes("__schema")
+            ? {
+                __schema: {
+                  queryType: { name: "Query" },
+                  types: [
+                    {
+                      kind: "OBJECT",
+                      name: "Query",
+                      fields: [
+                        {
+                          name: "hello",
+                          args: [],
+                          type: { kind: "SCALAR", name: "String" },
+                        },
+                      ],
+                    },
+                    { kind: "SCALAR", name: "String" },
+                  ],
+                  directives: [],
+                },
+              }
+            : { hello: "本地响应" },
+        }),
+      );
+    });
     const tcp = net.createServer((socket) =>
       socket.on("data", (data) => {
         hits.tcp.push(data);
@@ -86,7 +126,9 @@ test(
       await Promise.all([
         new Promise((r) => websocket.close(r)),
         new Promise((r) => io.close(r)),
-        ...[events, tcp].map((server) => new Promise((r) => server.close(r))),
+        ...[events, tcp, graphql].map(
+          (server) => new Promise((r) => server.close(r)),
+        ),
       ]);
       await Promise.all([
         rm(root, { recursive: true, force: true }),
@@ -98,7 +140,7 @@ test(
       await once(server, "listening");
       return server.address().port;
     };
-    const [tcpPort, ssePort, ioPort, rpcPort] = await Promise.all([
+    const [tcpPort, ssePort, ioPort, rpcPort, graphqlPort] = await Promise.all([
       listen(tcp),
       listen(events),
       listen(ioServer),
@@ -109,6 +151,7 @@ test(
           (err, port) => (err ? rej(err) : res(port)),
         ),
       ),
+      listen(graphql),
     ]);
     const peers = {
       ws: "ws://127.0.0.1:" + websocket.address().port,
@@ -116,6 +159,7 @@ test(
       sse: "http://127.0.0.1:" + ssePort,
       socketio: "http://127.0.0.1:" + ioPort,
       grpc: "grpc://127.0.0.1:" + rpcPort,
+      graphql: "http://127.0.0.1:" + graphqlPort + "/graphql",
     };
     const seed = await service.store.create("协议工作台");
     seed.environments[0].variables.greeting = "本地环境";
@@ -164,6 +208,9 @@ test(
       ["POST", "收到 本地环境", "fixture"],
     ]);
     assert.equal(hits.grpc, 1);
+    assert.equal(hits.graphql.length, 2);
+    assert.match(hits.graphql[0], /__schema/);
+    assert.match(hits.graphql[1], /^query Query \{\s+hello\s+\}$/);
     const [first] = await service.store.list(),
       project = await service.store.get(first.id);
     assert.equal(project.protocolRuns.length, 6);
