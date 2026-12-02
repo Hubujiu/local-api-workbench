@@ -3,10 +3,9 @@ import { openSavedShare } from "./share-data";
 import { DocumentShares } from "./DocumentShares";
 import { TextView } from "nsh/base";
 import { caption, Button, Field, Glyph, Label, colors, row } from "./controls";
-import { DatabaseConnection, DatabaseManager } from "./Database";
+import { DictionaryWorkspace } from "./DictionaryWorkspace";
 import { Directory } from "./Directory";
 import { Recent } from "./Recent";
-import { saveModel } from "../../public/model-edit.js";
 import type { RecordData, Workspace } from "./workspace";
 
 type Props = {
@@ -151,171 +150,11 @@ function Documents(p: Props) {
     </View>
   );
 }
-function Models(p: Props) {
-  const w = p.w;
-  const filter = signal(""),
-    index = signal<number | null>(null),
-    name = signal(""),
-    source = signal(""),
-    problem = signal("");
-  const data = (): RecordData[] => w.project()?.dictionary || [];
-  const edit = (i: number) => {
-    const m = data()[i];
-    index.set(i);
-    name.set(m?.name || "");
-    source.set(
-      JSON.stringify(m?.schema || { type: "object", properties: {} }, null, 2),
-    );
-    problem.set("");
-  };
-  function save() {
-    try {
-      if (!name().trim()) throw Error("请输入模型名称");
-      const schema = JSON.parse(source()),
-        i = index();
-      if (i === null || !w.project()) return;
-      const next = { ...w.project() };
-      saveModel(
-        next,
-        i < 0 ? undefined : i,
-        { name: name().trim(), schema },
-        crypto.randomUUID(),
-      );
-      w.updateProject(next);
-      index.set(null);
-      w.say("模型已更新");
-    } catch (e) {
-      problem.set((e as Error).message);
-    }
-  }
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={{ ...row, gap: 8 }}>
-        <Field
-          label="搜索模型"
-          placeholder="搜索数据模型"
-          value={filter()}
-          change={filter.set}
-          style={{ flex: 1 }}
-        />
-        <Button
-          label={caption("新建模型")}
-          icon="add"
-          outline
-          onPress={() => edit(-1)}
-        />
-      </View>
-      <Each
-        of={data()
-          .map((m, i) => ({ m, i }))
-          .filter((x) =>
-            x.m.name?.toLowerCase().includes(filter().toLowerCase()),
-          )}
-        key={(x) => x.i}
-      >
-        {(x) => (
-          <View
-            style={{
-              ...row,
-              height: 43,
-              paddingHorizontal: 9,
-              borderBottomWidth: 1,
-              borderColor: colors().line,
-            }}
-          >
-            <Glyph name="♧" />
-            <Label bold style={{ flex: 1, marginLeft: 8 }}>
-              {x().m.name}
-            </Label>
-            <Button label={caption("编辑")} onPress={() => edit(x().i)} />
-            <Button
-              label={caption("应用到当前接口")}
-              disabled={!w.current()}
-              onPress={() => {
-                w.edit({ schema: JSON.parse(JSON.stringify(x().m.schema)) });
-                w.mode.set("设计");
-                w.select(w.selected());
-              }}
-            />
-          </View>
-        )}
-      </Each>
-      <If
-        when={index() !== null}
-        else={
-          <If when={!data().length}>{() => <Empty text="暂无数据模型" />}</If>
-        }
-      >
-        {() => (
-          <View style={{ gap: 8 }}>
-            <Field
-              label={caption("模型名称")}
-              placeholder={caption("模型名称")}
-              value={name()}
-              change={name.set}
-            />
-            <Field
-              label="模型 JSON Schema"
-              multiline
-              value={source()}
-              change={source.set}
-              style={{ height: 190, fontFamily: "monospace" }}
-            />
-            <If when={problem()}>
-              {() => (
-                <Label color={colors().red} wrap>
-                  {problem()}
-                </Label>
-              )}
-            </If>
-            <View style={{ ...row, justifyContent: "flex-end", gap: 8 }}>
-              <Button label={caption("取消")} onPress={() => index.set(null)} />
-              <Button label="保存模型" primary onPress={save} />
-            </View>
-          </View>
-        )}
-      </If>
-    </View>
-  );
-}
-function Dictionary(p: Props) {
-  const page = signal<"models" | "database-manager" | "database">("models");
-  const manage = () => page.set("database-manager");
-  return (
-    <View style={{ gap: 12 }}>
-      <If when={page() === "models"}>
-        {() => (
-          <View style={{ gap: 14 }}>
-            <View style={{ ...row, justifyContent: "space-between", gap: 8 }}>
-              <Label id="resource-heading" size={20} bold>
-                {caption("数据字典")}
-              </Label>
-              <Button label={caption("数据库管理")} outline onPress={manage} />
-            </View>
-            <Models w={p.w} />
-          </View>
-        )}
-      </If>
-      <If when={page() === "database-manager"}>
-        {() => (
-          <DatabaseManager
-            w={p.w}
-            back={() => page.set("models")}
-            configure={() => page.set("database")}
-          />
-        )}
-      </If>
-      <If when={page() === "database"}>
-        {() => <DatabaseConnection w={p.w} manage={manage} />}
-      </If>
-    </View>
-  );
-}
 export function Resources(p: Props) {
   const w = p.w;
   return (
     <If
-      when={w.pane() === "shares"}
+      when={w.pane() === "shares" || w.pane() === "dictionary"}
       else={
         <Scroll
           style={{
@@ -354,22 +193,19 @@ export function Resources(p: Props) {
             )}
           </If>
           <If when={w.pane() === "docs"}>{() => <Documents w={w} />}</If>
-          <If when={w.pane() === "dictionary"}>
-            {() => (
-              <Each
-                of={w.project()?.id ? [w.project()!.id as string] : []}
-                key={(id) => id}
-              >
-                {() => <Dictionary w={w} />}
-              </Each>
-            )}
-          </If>
         </Scroll>
       }
     >
       {() => (
         <Each of={w.project()?.id ? [w.project()!.id] : []} key={(id) => id}>
-          {() => <DocumentShares w={w} />}
+          {() => (
+            <If
+              when={w.pane() === "dictionary"}
+              else={<DocumentShares w={w} />}
+            >
+              {() => <DictionaryWorkspace w={w} />}
+            </If>
+          )}
         </Each>
       )}
     </If>

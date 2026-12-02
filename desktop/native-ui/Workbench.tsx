@@ -532,10 +532,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const unsaved = () =>
     w.dirty() ||
     !!planState()?.changed() ||
+    !!w.modelState.draft()?.changed ||
     Boolean(Object.keys(w.graphqlDrafts()).length) ||
     projectWires().some((t) => t.dirty());
   async function saveAll() {
     const id = w.project()?.id;
+    if (w.modelState.draft()?.changed) w.modelState.apply(w);
     await w.save();
     for (const t of projectWires())
       if (t.dirty() && id === w.project()?.id) await saveWire(w, t);
@@ -752,6 +754,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         )
           throw Error("请先断开正在使用的协议连接");
         planState()?.discard();
+        w.modelState.draft.set(null);
         wires.set(wires().filter((t) => !drafts.includes(t)));
       }
     }
@@ -1098,7 +1101,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               when={
                 visibleSide() &&
                 !compact() &&
-                !["recent", "settings", "shares", "plans"].includes(w.pane())
+                ![
+                  "recent",
+                  "settings",
+                  "shares",
+                  "plans",
+                  "dictionary",
+                ].includes(w.pane())
               }
             >
               {() => (
@@ -1480,9 +1489,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               <View
                 style={{
                   ...row,
-                  display: ["recent", "settings", "shares", "plans"].includes(
-                    w.pane(),
-                  )
+                  display: [
+                    "recent",
+                    "settings",
+                    "shares",
+                    "plans",
+                    "dictionary",
+                  ].includes(w.pane())
                     ? "none"
                     : "flex",
                   height: activeWire() ? 43 : 38,
@@ -1979,7 +1992,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             <View style={{ flex: 1 }} />
             <If
               when={
-                !["recent", "settings", "shares", "plans"].includes(w.pane())
+                ![
+                  "recent",
+                  "settings",
+                  "shares",
+                  "plans",
+                  "dictionary",
+                ].includes(w.pane())
               }
             >
               {() => (

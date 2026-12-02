@@ -13,6 +13,8 @@ import {
 } from "../public/document-share-model.js";
 import { exportDocumentation } from "../public/document-export.js";
 import { chooseImportDirectory } from "./native-import-directory.mjs";
+import { DOMParser } from "@xmldom/xmldom";
+import { inferSchemaFromXML } from "../public/schema-inference.js";
 import { terminalLaunch } from "./terminal.mjs";
 
 // These actions belong to the desktop window. The project service and its API
@@ -95,6 +97,11 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
     }
     try {
       const url = new URL(req.url, "http://" + address);
+      if (url.pathname === "/api/desktop/infer-xml") {
+        const { source } = await readArgs(req, 512 * 1024);
+        reply(res, 200, inferSchemaFromXML(source, DOMParser));
+        return;
+      }
       if (url.pathname === "/api/desktop/save-file") {
         reply(res, 200, await saveFile(req, url.searchParams.get("name")));
         return;

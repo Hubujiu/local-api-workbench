@@ -79,6 +79,26 @@ test("desktop exports respect the user's destination and cancellation, and prefe
     (await call("directory", null, { Origin: "https://example.com" })).status,
     403,
   );
+  const xml = await call(
+    "infer-xml",
+    JSON.stringify({
+      source: '<order code="A"><item>one</item><item>two</item></order>',
+    }),
+  );
+  assert.equal(xml.status, 200);
+  const schema = await xml.json();
+  assert.deepEqual(schema.example, {
+    order: { $: { code: "A" }, item: ["one", "two"] },
+  });
+  assert.notEqual(
+    (
+      await call(
+        "infer-xml",
+        JSON.stringify({ source: "<!DOCTYPE order><order/>" }),
+      )
+    ).status,
+    200,
+  );
   assert.equal(await (await call("directory")).json(), null);
   await writeFile(target, "previous");
   const data = Uint8Array.of(0, 128, 255, 10, 0);

@@ -134,6 +134,57 @@ def run_journey(package, profile, evidence, crash):
         project_id = next(projects.glob("*/apis/*.json")).parents[1].name
         return session_api("/projects/" + project_id)
 
+    def model_journey(win):
+        def click(x, y):
+            keys("mousemove", "--window", win, str(x), str(y), "click", "1")
+
+        def blue(x, y):
+            r, _, b = pixel(win, x, y)
+            return b > 175 and b - r > 100
+
+        click(112, 167)
+        until(lambda: blue(1082, 81), "the model directory reached by native scrolling")
+        click(1106, 91)
+        until(lambda: blue(1105, 108), "the editable model draft")
+        time.sleep(0.15)
+        keys("type", "--clearmodifiers", "ReceiptModel")
+        for name, resolve in [("orderId", "Return"), ("unused", "Escape")]:
+            click(618, 225)
+            time.sleep(0.12)
+            keys("type", "--clearmodifiers", "--delay", "45", name)
+            keys("key", "--clearmodifiers", resolve)
+            time.sleep(0.15)
+        click(738, 263)
+        keys("mousemove", "--window", win, "84", "570")
+        capture(win, "model-fields")
+        click(1126, 186)
+        until(lambda: min(pixel(win, 163, 218)) > 250 and max(pixel(win, 100, 25)) < 180,
+              "the native JSON code editor")
+        capture(win, "model-raw")
+        keys("key", "Escape")
+        until(lambda: blue(1105, 108), "the model draft after closing Raw")
+        click(1159, 22)
+        until(lambda: max(pixel(win, 200, 65)) < 90, "the dark model editor")
+        keys("mousemove", "--window", win, "84", "570")
+        capture(win, "model-dark")
+        keys("windowsize", win, "420", "490")
+        time.sleep(0.3)
+        keys("key", "Tab")
+        capture(win, "model-minimum")
+        keys("windowsize", win, "1188", "848")
+        time.sleep(0.3)
+        click(1159, 22)
+        until(lambda: blue(1105, 108), "the restored model editor")
+        click(1123, 115)
+        until(lambda: blue(1082, 81), "the applied model in its native directory")
+        assert not any(m.get("name") == "ReceiptModel" for m in plan_records().get("dictionary", []))
+        keys("key", "--clearmodifiers", "ctrl+s")
+        def saved_model():
+            return next((m for m in plan_records().get("dictionary", []) if m.get("name") == "ReceiptModel"), None)
+        schema = until(saved_model, "the named model on disk")["schema"]
+        assert schema.get("properties") == {"orderId": {"type": "string"}} and schema.get("required") == ["orderId"]
+        capture(win, "model-saved")
+
     def plan_journey(win):
         def click(x, y):
             keys("mousemove", "--window", win, str(x), str(y), "click", "1")
@@ -233,11 +284,24 @@ def run_journey(package, profile, evidence, crash):
         keys("key", "Escape")
         until(lambda: ready(win), "the request workspace after preferences")
         keys("mousemove", "--window", win, "25", "262", "click", "1")
-        keys("mousemove", "--window", win, "1120", "121", "click", "1")
-        time.sleep(0.25)
+        until(lambda: pixel(win, 1105, 159)[2] - pixel(win, 1105, 159)[0] > 100, "the dictionary toolbar")
+        capture(win, "dictionary")
+        keys("mousemove", "--window", win, "1128", "165", "click", "1")
+        until(lambda: min(pixel(win, 300, 150)) > 245 and min(pixel(win, 100, 25)) < 210,
+              "the native dictionary entry form")
+        time.sleep(0.15)
+        keys("type", "--clearmodifiers", "nativeField")
+        capture(win, "dictionary-form")
+        keys("key", "--clearmodifiers", "ctrl+s")
+        until(lambda: any(e["key"] == "nativeField" for e in plan_records().get("parameterDictionary", [])),
+              "the native dictionary entry on disk")
+        model_journey(win)
+        keys("mousemove", "--window", win, "120", "139", "click", "1")
+        until(lambda: pixel(win, 1102, 118)[2] - pixel(win, 1102, 118)[0] > 80,
+              "the database manager configuration action")
         capture(win, "database-manager")
-        keys("mousemove", "--window", win, "1124", "168", "click", "1")
-        until(lambda: pixel(win, 360, 600)[2] - pixel(win, 360, 600)[0] > 75,
+        keys("mousemove", "--window", win, "1128", "121", "click", "1")
+        until(lambda: pixel(win, 385, 570)[2] - pixel(win, 385, 570)[0] > 75,
               "the local database query action")
         capture(win, "database")
         keys("mousemove", "--window", win, "25", "138", "click", "1")

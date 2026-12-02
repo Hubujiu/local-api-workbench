@@ -294,12 +294,13 @@ test(
       'import {open,test} from "nsh/test";',
       'import {exerciseLocalTransports} from "../../tests/live-transports";',
       'import {exercisePlans} from "../../tests/live-plans";',
+      'import {exerciseDictionary} from "../../tests/live-dictionary";',
       'import {exerciseDocumentShares} from "../../tests/live-shares";',
       'import {exerciseProjectSettings} from "../../tests/live-project-settings";',
       'const launch=()=>open("./App.tsx",{width:1188,height:848,platform:"linux",network:"live"});',
       'test("local peers and project settings",async()=>{await exerciseLocalTransports(await launch(),' +
         JSON.stringify(peers) +
-        " );await exerciseProjectSettings(await launch());await exerciseDocumentShares(await launch());await exercisePlans(await launch());});",
+        " );await exerciseProjectSettings(await launch());await exerciseDocumentShares(await launch());await exercisePlans(await launch());await exerciseDictionary(await launch());});",
     ].join("\n");
     await writeFile(path.join(fixture, "protocols.test.tsx"), scenario);
     try {
@@ -371,6 +372,19 @@ test(
       "http:" + project.requests.find((r) => r.name === "Native A").id,
     ]);
     assert(!JSON.stringify(project).includes("local-demo-passphrase"));
+    assert.equal(
+      project.parameterDictionary.find((e) => e.key === "reviewCode").default,
+      "A-01",
+    );
+    assert.equal(
+      project.parameterDictionary.filter((e) => e.key === "reviewImported")
+        .length,
+      1,
+    );
+    assert(project.modelFolders.some((f) => f.name === "订单模型"));
+    const order = project.dictionary.find((m) => m.name === "本机订单模型");
+    assert.deepEqual(order.schema.required, ["orderId"]);
+    assert.equal(order.schema.properties.orderId.type, "string");
     const savedPlan = project.plans.find(
       (plan) => plan.name === "本机顺序验证",
     );

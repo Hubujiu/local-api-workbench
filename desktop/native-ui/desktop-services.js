@@ -97,6 +97,7 @@ export function desktopServices(launchUrl) {
         }),
       exportDocument: (id, request, format) =>
         call("export-document", { id, request, format }),
+      inferXMLSchema: (source) => call("infer-xml", { source }),
       saveFile: async (name, blob) =>
         call(
           "save-file?name=" + encodeURIComponent(name),

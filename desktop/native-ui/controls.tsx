@@ -3,6 +3,7 @@ import {
   effect,
   colorScheme,
   Image,
+  keymap,
   reduceMotion,
   signal,
   Text,
@@ -248,11 +249,23 @@ export function Field(p: {
   revealStart?: boolean;
   blur?: () => void;
   submit?: () => void;
+  cancel?: () => void;
   bind?: (v: any) => void;
 }) {
   let focused = false,
     control: any,
     timer: ReturnType<typeof setTimeout> | undefined;
+  const editKeys = signal(false),
+    composing = signal(false);
+  effect(() => {
+    if (!p.cancel || !editKeys() || composing()) return;
+    cleanup(
+      keymap.bind(
+        { enter: () => p.submit?.(), escape: () => p.cancel?.() },
+        { scope: "app", when: "always", forFocus: true, overFocused: true },
+      ),
+    );
+  });
   const reveal = () => {
     if (!p.revealStart || focused) return;
     if (timer) clearTimeout(timer);
@@ -276,9 +289,17 @@ export function Field(p: {
       }}
       onFocus={() => {
         focused = true;
+        if (p.cancel) editKeys.set(true);
+      }}
+      onCompositionChange={(e) => {
+        if (p.cancel) composing.set(e.composing);
       }}
       onBlur={() => {
         focused = false;
+        if (p.cancel) {
+          editKeys.set(false);
+          composing.set(false);
+        }
         reveal();
         p.blur?.();
       }}

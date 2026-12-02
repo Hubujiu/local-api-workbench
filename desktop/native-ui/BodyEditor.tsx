@@ -8,6 +8,8 @@ import {
 } from "nsh/base";
 
 type Props = {
+  id?: string;
+  label?: string;
   value: string;
   language: EditorProps["language"];
   font: number;
@@ -21,10 +23,10 @@ type Props = {
   }) => void;
   owner: () => unknown;
   onInput: (text: string) => void;
-  onSelection: (start: number, end: number) => void;
-  onFocus: () => void;
-  onBlur: () => void;
-  onLayout: EditorProps["onLayout"];
+  onSelection?: (start: number, end: number) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onLayout?: EditorProps["onLayout"];
 };
 
 export function BodyEditor(p: Props) {
@@ -75,8 +77,8 @@ export function BodyEditor(p: Props) {
   return (
     <Editor
       ref={bind}
-      testID="body-code"
-      accessibilityLabel={caption("请求正文")}
+      testID={p.id || "body-code"}
+      accessibilityLabel={caption(p.label || "请求正文")}
       defaultValue={p.value}
       language={p.language}
       lineNumbers
@@ -100,7 +102,7 @@ export function BodyEditor(p: Props) {
       }}
       onSelectionChange={({ selections }) => {
         const selection = selections.at(-1);
-        if (!selection) return;
+        if (!selection || !p.onSelection) return;
         const lines = current.split("\n");
         const offset = (point: EditorPosition) =>
           lines
@@ -112,11 +114,11 @@ export function BodyEditor(p: Props) {
       }}
       onFocus={() => {
         focused.set(true);
-        p.onFocus();
+        p.onFocus?.();
       }}
       onBlur={() => {
         focused.set(false);
-        p.onBlur();
+        p.onBlur?.();
       }}
       onLayout={p.onLayout}
     />

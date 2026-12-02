@@ -735,9 +735,10 @@ test("a native dictionary model can be saved and applied to a request in QuickJS
   const app = await launch();
   await app.waitFor("id:page-dictionary");
   await app.press("id:page-dictionary");
-  await app.press("text:新建模型");
+  await app.press("label:数据模型");
+  await app.press("label:＋ 新建数据模型");
   await app.type("label:模型名称", "本地数据");
-  await app.press("text:保存模型");
+  await app.press("label:保存模型");
   await app.waitFor("text:本地数据");
   await app.press("text:应用到当前接口");
   await app.keyboard.press("mod+s");
@@ -1578,4 +1579,58 @@ test("an execution whose evidence could not be saved keeps its receipt unconfirm
   await app.press("id:plan-tab-plans");
   expect(app.enabled("id:plan-run")).toBe(false);
   expect(app.requests().filter((r) => r.url.endsWith("/run")).length).toBe(1);
+});
+
+test("saving a captured dictionary definition keeps its HTTP draft local and it can be reused on another parameter", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: server({ configRevision: 1, _diskFingerprint: "1" }),
+  });
+  await app.waitFor("id:param-headers");
+  await app.press("id:param-headers");
+  await app.press("label:＋ 添加参数");
+  await app.type("label:参数名", "x-review");
+  await app.type("label:参数值", "draft-data");
+  await app.press("label:定义参数 x-review");
+  await app.type("label:参数说明", "用于本地验证");
+  await app.press("id:share-window >> label:保存");
+  await app.press("id:page-dictionary");
+  await app.waitFor("text:临时数据");
+  await app.press("label:保存临时数据");
+  await app.waitFor("label:编辑 x-review");
+  const write = app.requests().find((r) => r.method === "PUT")!;
+  const payload = JSON.parse(write.body!);
+  expect(payload.requests[0].headers).toEqual([]);
+  expect(payload.parameterDictionary[0].example).toBe("draft-data");
+  await app.press("id:page-apis");
+  await app.press("id:param-query");
+  await app.press("label:从字典添加");
+  await app.press("id:share-window >> label:应用");
+  await app.waitFor("label:定义参数 x-review");
+  expect(app.value("label:参数值")).toBe("draft-data");
+  await app.press("id:param-headers");
+  expect(app.value("label:参数名")).toBe("x-review");
+});
+
+test("a visual model draft survives leaving the dictionary and refuses to apply an unfinished field", async () => {
+  const app = await launch();
+  await app.waitFor("id:page-dictionary");
+  await app.press("id:page-dictionary");
+  await app.press("label:数据模型");
+  await app.press("label:＋ 新建数据模型");
+  await app.type("label:模型名称", "model draft");
+  await app.press("label:添加根字段");
+  await app.type("label:新字段名称", "field");
+  await app.press("label:保存模型");
+  await app.waitFor("text:请先确认或取消正在添加的字段");
+  await app.press("id:page-apis");
+  await app.press("id:page-dictionary");
+  await app.press("label:数据模型");
+  expect(app.value("label:新字段名称")).toBe("field");
+  await app.press("label:确认");
+  await app.press("label:保存模型");
+  await app.waitFor("label:编辑模型 model draft");
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
 });

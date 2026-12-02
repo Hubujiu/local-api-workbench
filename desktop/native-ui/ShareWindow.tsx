@@ -15,6 +15,10 @@ import { Button, Label, colors, row } from "./controls";
 export function ShareWindow(p: {
   title: string;
   height: number;
+  width?: number;
+  footerTools?: JSX.Element;
+  form?: boolean;
+  focus?: () => void;
   locked?: boolean;
   stacked?: boolean;
   close: () => void;
@@ -38,7 +42,8 @@ export function ShareWindow(p: {
       { scope: "app", when: "always", overFocused: true },
     ),
   );
-  const width = () => Math.min(768, windowSize().width - 24),
+  const width = () =>
+      Math.min(p.width ?? (p.form ? 600 : 768), windowSize().width - 24),
     height = () => Math.min(p.height, windowSize().height - 24);
   let closeButton: any;
   return (
@@ -46,7 +51,12 @@ export function ShareWindow(p: {
       testID="share-window"
       accessibilityLabel={p.title}
       animation={reduceMotion() ? "none" : "fade"}
-      onOpen={() => setTimeout(() => closeButton?.focus(), 0)}
+      onOpen={() =>
+        setTimeout(
+          () => (p.focus ? p.focus() : closeButton?.focus()),
+          p.focus ? 55 : 0,
+        )
+      }
       closeOnEscape={false}
       closeOnBackdropPress={!p.locked}
       onOpenChange={(e) => {
@@ -79,9 +89,9 @@ export function ShareWindow(p: {
       <View
         style={{
           ...row,
-          paddingLeft: 20,
+          paddingLeft: p.form ? 24 : 20,
           paddingRight: 12,
-          height: 55,
+          height: p.form ? 46 : 55,
           justifyContent: "space-between",
         }}
       >
@@ -100,8 +110,9 @@ export function ShareWindow(p: {
         style={{
           flex: 1,
           minHeight: 0,
-          paddingHorizontal: 20,
-          paddingBottom: 16,
+          paddingHorizontal: p.form ? 24 : 20,
+          paddingTop: p.form ? 8 : 0,
+          paddingBottom: p.form ? 0 : 16,
         }}
       >
         <View style={{ gap: 12 }}>{p.children}</View>
@@ -112,14 +123,38 @@ export function ShareWindow(p: {
             style={{
               ...row,
               justifyContent: "flex-end",
-              paddingHorizontal: 20,
-              paddingVertical: 14,
+              paddingHorizontal: p.form ? 24 : 20,
+              paddingTop: p.form ? 12 : 14,
+              paddingBottom: p.form ? 20 : 14,
+              gap: 8,
             }}
           >
+            <If when={!!p.footerTools}>
+              {() => (
+                <View style={{ flex: 1, alignItems: "flex-start" }}>
+                  {p.footerTools}
+                </View>
+              )}
+            </If>
+            <If when={p.form}>
+              {() => (
+                <Button
+                  label="取消"
+                  outline
+                  disabled={p.locked}
+                  style={{ height: 32, minWidth: 60, paddingHorizontal: 13 }}
+                  onPress={close}
+                />
+              )}
+            </If>
             <Button
               id="share-confirm"
               primary
-              style={{ height: 35, paddingHorizontal: 13 }}
+              style={{
+                height: p.form ? 32 : 35,
+                minWidth: p.form ? 60 : undefined,
+                paddingHorizontal: 13,
+              }}
               label={p.action}
               disabled={p.locked}
               onPress={p.submit}

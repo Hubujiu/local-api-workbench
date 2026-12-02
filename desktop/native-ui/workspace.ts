@@ -1,3 +1,4 @@
+import { sameProjectData } from "../../public/project-data-copy.js";
 import {
   lifecycle as appLifecycle,
   Clipboard,
@@ -20,6 +21,7 @@ import { recycleBinEntries } from "../../public/recycle-bin-model.js";
 import { activeFolderPaths } from "../../public/folder-tree.js";
 import { recentSavedTrashTargets } from "../../public/recent-saved-trash.js";
 import { localSession, serviceFetch } from "./session.js";
+import { createModelState } from "./model-state";
 export type RecordData = Record<string, any>;
 export type Pane =
   | "apis"
@@ -34,12 +36,29 @@ export type Pane =
   | "trash";
 export function createWorkspace(session: string, desktop?: any) {
   const project = signal<RecordData | null>(null);
+  const modelState = createModelState();
   const projects = signal<RecordData[]>([]);
   const selected = signal("");
   const tabs = signal<string[]>([]);
   const folderTabs = signal<string[]>([]),
     activeFolder = signal("");
   const shareEditor = signal<RecordData | null>(null);
+  const dictionaryCaptures = signal<Record<string, RecordData[]>>({});
+  function rememberParameter(entry: RecordData) {
+    const p = project();
+    if (!p || !entry.key || !entry.description) return;
+    const list = dictionaryCaptures()[p.id] || [];
+    if (
+      [...list, ...(p.parameterDictionary || [])].some(
+        (v) => v.key === entry.key && v.type === entry.type,
+      )
+    )
+      return;
+    dictionaryCaptures.set({
+      ...dictionaryCaptures(),
+      [p.id]: [...list, entry],
+    });
+  }
   const documentId = signal("");
   const pane = signal<Pane>("apis");
   const parameter = signal("body"),
@@ -678,16 +697,12 @@ export function createWorkspace(session: string, desktop?: any) {
         runs: [],
       });
       checkReceipt(saved, snapshot);
-      if (
-        generation !== epoch ||
-        JSON.stringify(read(saved)) !== JSON.stringify(value)
-      )
+      if (generation !== epoch || !sameProjectData(read(saved), value))
         throw Error("项目设置的保存回执不完整，请刷新核对");
       const live = project()!;
-      const adopted =
-        JSON.stringify(read(live)) === JSON.stringify(read(owner))
-          ? patch(live, read(saved), saved)
-          : live;
+      const adopted = sameProjectData(read(live), read(owner))
+        ? patch(live, read(saved), saved)
+        : live;
       project.set({
         ...adopted,
         revision: saved.revision,
@@ -1335,6 +1350,9 @@ export function createWorkspace(session: string, desktop?: any) {
     graphqlDrafts,
     pendingGraphql,
     shareEditor,
+    modelState,
+    dictionaryCaptures,
+    rememberParameter,
     documentId,
     newDocument,
     chooseEnvironment,

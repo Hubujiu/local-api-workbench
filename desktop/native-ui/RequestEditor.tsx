@@ -1,3 +1,4 @@
+import { DictionaryParameter } from "./DictionaryParameter";
 import { prettyResponseJSON } from "../../public/response-json.js";
 import { Clipboard, Scroll, Text, View, signal, windowSize } from "nsh";
 import { BinaryBody, changeBodyFamily, GraphQLBody } from "./BodyFields";
@@ -158,11 +159,16 @@ function codeMarks(value: string, debug: boolean) {
   return marks;
 }
 function Pairs(p: {
+  w: Workspace;
+  group: string;
   rows: RecordData[];
   write: (next: RecordData[]) => void;
   keyField?: string;
   valueField?: string;
 }) {
+  const dialog = signal<{ mode: "define" | "choose"; index: number } | null>(
+    null,
+  );
   const key = p.keyField || "key",
     value = p.valueField || "value";
   function patch(index: number, data: RecordData) {
@@ -205,6 +211,16 @@ function Pairs(p: {
               style={{ flex: 1 }}
             />
             <Button
+              title={"定义参数 " + (p.rows[i()]?.[key] || i() + 1)}
+              icon="settings"
+              onPress={() => dialog.set({ mode: "define", index: i() })}
+            />
+            <Button
+              title={"为参数 " + (i() + 1) + " 选择字典项"}
+              icon="dictionary"
+              onPress={() => dialog.set({ mode: "choose", index: i() })}
+            />
+            <Button
               title={caption("移除参数")}
               icon="close"
               onPress={() => p.write(p.rows.filter((_, j) => j !== i()))}
@@ -212,14 +228,32 @@ function Pairs(p: {
           </View>
         )}
       </Each>
-      <Button
-        label={caption("＋ 添加参数")}
-        outline
-        onPress={() =>
-          p.write([...p.rows, { [key]: "", [value]: "", enabled: true }])
-        }
-        style={{ alignSelf: "flex-start" }}
-      />
+      <View style={{ ...row, gap: 6, flexWrap: "wrap" }}>
+        <Button
+          label={caption("＋ 添加参数")}
+          outline
+          onPress={() =>
+            p.write([...p.rows, { [key]: "", [value]: "", enabled: true }])
+          }
+          style={{ alignSelf: "flex-start" }}
+        />
+        <Button
+          label="从字典添加"
+          icon="dictionary"
+          onPress={() => dialog.set({ mode: "choose", index: -1 })}
+        />
+      </View>
+      <If when={dialog()}>
+        {() => (
+          <DictionaryParameter
+            w={p.w}
+            group={p.group}
+            index={dialog()!.index}
+            mode={dialog()!.mode}
+            close={() => dialog.set(null)}
+          />
+        )}
+      </If>
     </Scroll>
   );
 }
@@ -358,7 +392,14 @@ function RequestFields(p: { w: Workspace }) {
         </If>
       }
     >
-      {() => <Pairs rows={current()[kind()] || []} write={write} />}
+      {() => (
+        <Pairs
+          w={p.w}
+          group={kind()}
+          rows={current()[kind()] || []}
+          write={write}
+        />
+      )}
     </If>
   );
 }
@@ -1150,6 +1191,8 @@ export function RequestEditor(p: {
                         >
                           {() => (
                             <Pairs
+                              w={w}
+                              group="form"
                               rows={r().form || []}
                               write={(v) => w.edit({ form: v })}
                             />
