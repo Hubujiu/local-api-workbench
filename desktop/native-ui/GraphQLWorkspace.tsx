@@ -1,6 +1,6 @@
 import { Picker, Scroll, View, cleanup, effect, signal, windowSize } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Button, Choice, Field, Label, colors, row } from "./controls";
+import { caption, Button, Choice, Field, Label, colors, row } from "./controls";
 import type { RecordData, Workspace } from "./workspace";
 import {
   defaultNamedQuery,
@@ -129,7 +129,7 @@ export function NamedQueries(p: { w: Workspace }) {
             {() => (
               <View style={row}>
                 <Choice
-                  label="GraphQL 查询列表"
+                  label={caption("GraphQL 查询列表")}
                   value={data()?.activeId || ""}
                   options={(data()?.items || []).map((i) => ({
                     value: i.id,
@@ -139,7 +139,7 @@ export function NamedQueries(p: { w: Workspace }) {
                   style={{ flex: 1 }}
                 />
                 <Button
-                  title="查询操作"
+                  title={caption("查询操作")}
                   icon="more"
                   onPress={() => {
                     form.set("");
@@ -153,7 +153,7 @@ export function NamedQueries(p: { w: Workspace }) {
             {() => (
               <View style={{ ...row, flexWrap: "wrap" }}>
                 <Button
-                  label="重命名"
+                  label={caption("重命名")}
                   onPress={() => {
                     value.set(
                       data()?.items.find((i) => i.id === menu())?.name || "",
@@ -164,13 +164,13 @@ export function NamedQueries(p: { w: Workspace }) {
                 <If when={(data()?.items.length || 0) > 1}>
                   {() => (
                     <Button
-                      label="删除"
+                      label={caption("删除")}
                       onPress={() => w.act(() => remove(menu()))}
                     />
                   )}
                 </If>
                 <Button
-                  label="编辑响应示例"
+                  label={caption("编辑响应示例")}
                   onPress={() => editResponse(menu())}
                 />
               </View>
@@ -182,7 +182,7 @@ export function NamedQueries(p: { w: Workspace }) {
                 <If when={form() === "response"}>
                   {() => (
                     <Choice
-                      label="示例格式"
+                      label={caption("示例格式")}
                       value={format()}
                       options={[
                         { value: "JSON", label: "JSON" },
@@ -201,7 +201,7 @@ export function NamedQueries(p: { w: Workspace }) {
                 />
                 <View style={row}>
                   <Button
-                    label="取消"
+                    label={caption("取消")}
                     onPress={() => {
                       menu.set("");
                       form.set("");
@@ -234,7 +234,7 @@ export function NamedQueries(p: { w: Workspace }) {
             )}
           </If>
           <Button
-            label="＋ 新建查询"
+            label={caption("＋ 新建查询")}
             outline
             disabled={!available()}
             style={{
@@ -417,7 +417,7 @@ export function SchemaDirectory(p: { w: Workspace }) {
           <If when={schema()}>
             {() => (
               <Button
-                label="清除"
+                label={caption("清除")}
                 onPress={() => {
                   w.localGraphQLSchemas.delete(w.selected());
                   local.set(null);
@@ -433,13 +433,13 @@ export function SchemaDirectory(p: { w: Workspace }) {
         </View>
         <If
           when={schema()}
-          else={<Label color={colors().muted}>暂无数据</Label>}
+          else={<Label color={colors().muted}>{caption("暂无数据")}</Label>}
         >
           {() => (
             <View style={{ gap: 5 }}>
               <Field
                 label="筛选 Schema"
-                placeholder="名称或类别"
+                placeholder={caption("名称或类别")}
                 value={filter()}
                 change={(v) => {
                   filter.set(v);
@@ -450,7 +450,7 @@ export function SchemaDirectory(p: { w: Workspace }) {
                 {() => (
                   <View style={{ gap: 4 }}>
                     <Choice
-                      label="操作根类型"
+                      label={caption("操作根类型")}
                       value={rootName()}
                       options={schema()!.roots.map((r) => ({
                         value: r.name,
@@ -534,7 +534,7 @@ export function SchemaDirectory(p: { w: Workspace }) {
           )}
         </If>
         <Button
-          label="打开本地 Schema JSON"
+          label={caption("打开本地 Schema JSON")}
           outline
           disabled={running()}
           onPress={() => w.act(pick)}

@@ -7,6 +7,7 @@ type Peers = {
   socketio: string;
   grpc: string;
   graphql: string;
+  databaseFile: string;
 };
 export async function exerciseLocalTransports(app: App, peers: Peers) {
   async function start(name: string, address: string) {
@@ -67,4 +68,22 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   expect(app.value("label:GraphQL query")).toContain("hello");
   await app.press("id:send");
   await app.waitFor("text:200");
+  await app.press("id:page-dictionary");
+  await app.press("text:数据库管理");
+  await app.waitFor("text:暂无已授权连接");
+  await app.press("text:配置连接");
+  await app.type("id:db-filename", peers.databaseFile);
+  await app.clear("id:db-sql");
+  await app.type("id:db-sql", "SELECT value FROM native_entry");
+  await app.press("id:db-query");
+  await app.waitFor("text:/临时会话验证/", { timeout: 7000 });
+  await app.press("text:授权为本项目会话连接");
+  app.onDialog(() => "确认授权");
+  await app.press("text:确认授权");
+  await app.waitFor("text:已授权本项目会话连接，重启后失效");
+  await app.press("text:管理会话连接");
+  await app.waitFor("text:调试数据库");
+  app.onDialog(() => "撤销");
+  await app.press("label:撤销 调试数据库");
+  await app.waitFor("text:暂无已授权连接");
 }

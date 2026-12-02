@@ -1,5 +1,14 @@
 import { Scroll, View, cleanup, effect, signal } from "nsh";
-import { Button, Choice, Field, Label, colors, options, row } from "./controls";
+import {
+  caption,
+  Button,
+  Choice,
+  Field,
+  Label,
+  colors,
+  options,
+  row,
+} from "./controls";
 import {
   grpcSchemaServices,
   grpcSchemaSource,
@@ -315,12 +324,12 @@ export function ProtocolEditor(p: {
           change={(name) => edit({ name })}
           style={{ flex: 1 }}
         />
-        <Button label="保存" disabled={t.pending()} onPress={save} />
+        <Button label={caption("保存")} disabled={t.pending()} onPress={save} />
       </View>
       <View style={{ ...row, gap: 7 }}>
         <Field
           id="protocol-url"
-          label="连接地址"
+          label={caption("连接地址")}
           placeholder={t.type === "grpc" ? "grpc://主机:端口" : "连接地址"}
           value={String(t.type === "grpc" ? def().target : def().url)}
           change={(v) => edit(t.type === "grpc" ? { target: v } : { url: v })}
@@ -329,7 +338,7 @@ export function ProtocolEditor(p: {
         <If when={t.type === "tcp"}>
           {() => (
             <Field
-              label="端口"
+              label={caption("端口")}
               value={String(def().port || "")}
               change={(v) => edit({ port: Number(v) })}
               style={{ width: 80 }}
@@ -359,13 +368,13 @@ export function ProtocolEditor(p: {
             />
             <View style={{ ...row, gap: 8 }}>
               <Button
-                label="解析 Proto"
+                label={caption("解析 Proto")}
                 outline
                 disabled={t.pending()}
                 onPress={() => w.act(() => exclusive(inspectProto))}
               />
               <Button
-                label="生成请求示例"
+                label={caption("生成请求示例")}
                 disabled={
                   t.pending() || !methods().some((m) => m.name === def().method)
                 }
@@ -387,15 +396,15 @@ export function ProtocolEditor(p: {
               else={
                 <View style={{ ...row, gap: 8 }}>
                   <Field
-                    label="服务"
-                    placeholder="服务"
+                    label={caption("服务")}
+                    placeholder={caption("服务")}
                     value={def().service}
                     change={(service) => edit({ service })}
                     style={{ flex: 1 }}
                   />
                   <Field
-                    label="方法"
-                    placeholder="方法"
+                    label={caption("方法")}
+                    placeholder={caption("方法")}
                     value={def().method}
                     change={(method) => edit({ method })}
                     style={{ flex: 1 }}
@@ -406,7 +415,7 @@ export function ProtocolEditor(p: {
               {() => (
                 <View style={{ ...row, gap: 8 }}>
                   <Choice
-                    label="服务"
+                    label={caption("服务")}
                     value={def().service}
                     options={options(t.services().map((s) => s.name))}
                     change={(service) =>
@@ -424,7 +433,7 @@ export function ProtocolEditor(p: {
                     }}
                   />
                   <Choice
-                    label="方法"
+                    label={caption("方法")}
                     value={def().method}
                     options={options(methods().map((m) => m.name))}
                     change={(method) => edit({ method })}
@@ -444,7 +453,7 @@ export function ProtocolEditor(p: {
         {() => (
           <View style={{ gap: 5 }}>
             <Button
-              label="连接设置"
+              label={caption("连接设置")}
               icon={connectionSettings() ? "chevron-down" : "chevron-right"}
               style={{ alignSelf: "flex-start" }}
               onPress={() => connectionSettings.set(!connectionSettings())}
@@ -478,13 +487,13 @@ export function ProtocolEditor(p: {
         {() => (
           <View style={{ ...row, gap: 8 }}>
             <Field
-              label="Engine.IO 路径"
+              label={caption("Engine.IO 路径")}
               value={def().path}
               change={(path) => edit({ path })}
               style={{ flex: 1 }}
             />
             <Field
-              label="事件"
+              label={caption("事件")}
               value={t.event()}
               change={t.event.set}
               style={{ flex: 1 }}
@@ -496,7 +505,7 @@ export function ProtocolEditor(p: {
         {() => (
           <View style={{ ...row, gap: 6 }}>
             <Field
-              label="消息"
+              label={caption("消息")}
               multiline
               placeholder={
                 t.type === "grpc"
@@ -513,7 +522,7 @@ export function ProtocolEditor(p: {
               {() => (
                 <Button
                   id="protocol-send"
-                  label="发送"
+                  label={caption("发送")}
                   outline
                   disabled={
                     !t.session() || t.status() !== "open" || t.pending()

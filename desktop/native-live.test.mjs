@@ -6,6 +6,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -153,6 +154,12 @@ test(
       ),
       listen(graphql),
     ]);
+    const databaseFile = path.join(root, "native-session.sqlite");
+    const database = new DatabaseSync(databaseFile);
+    database.exec(
+      "CREATE TABLE native_entry(value TEXT); INSERT INTO native_entry VALUES ('临时会话验证')",
+    );
+    database.close();
     const peers = {
       ws: "ws://127.0.0.1:" + websocket.address().port,
       tcp: tcpPort,
@@ -160,6 +167,7 @@ test(
       socketio: "http://127.0.0.1:" + ioPort,
       grpc: "grpc://127.0.0.1:" + rpcPort,
       graphql: "http://127.0.0.1:" + graphqlPort + "/graphql",
+      databaseFile,
     };
     const seed = await service.store.create("协议工作台");
     seed.environments[0].variables.greeting = "本地环境";
@@ -214,5 +222,9 @@ test(
     const [first] = await service.store.list(),
       project = await service.store.get(first.id);
     assert.equal(project.protocolRuns.length, 6);
+    assert(
+      !JSON.stringify(project).includes(databaseFile),
+      "Session connection leaked into the project",
+    );
   },
 );

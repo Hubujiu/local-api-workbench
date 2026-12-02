@@ -1,6 +1,15 @@
 import { Scroll, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Button, Choice, Field, Glyph, Label, colors, row } from "./controls";
+import {
+  caption,
+  Button,
+  Choice,
+  Field,
+  Glyph,
+  Label,
+  colors,
+  row,
+} from "./controls";
 import type { RecordData, Workspace } from "./workspace";
 
 export function RecycleBin(p: { w: Workspace }) {
@@ -85,7 +94,9 @@ export function RecycleBin(p: { w: Workspace }) {
           }}
         >
           <Glyph name="body-empty" size={50} />
-          <Label color={colors().muted}>暂无可在此恢复的接口或归档项目</Label>
+          <Label color={colors().muted}>
+            {caption("暂无可在此恢复的接口或归档项目")}
+          </Label>
         </View>
       }
     >
@@ -93,8 +104,8 @@ export function RecycleBin(p: { w: Workspace }) {
         <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
           <View style={{ ...row, gap: 8, flexWrap: "wrap" }}>
             <Field
-              label="搜索回收站"
-              placeholder="搜索目录或接口"
+              label={caption("搜索回收站")}
+              placeholder={caption("搜索目录或接口")}
               value={query()}
               change={(v) => {
                 query.set(v);
@@ -103,7 +114,7 @@ export function RecycleBin(p: { w: Workspace }) {
               style={{ flex: 1, minWidth: 120 }}
             />
             <Button
-              label="全选本页"
+              label={caption("全选本页")}
               selected={
                 rows().length > 0 &&
                 rows().every((e) => selected().includes(key(e)))
@@ -169,7 +180,7 @@ export function RecycleBin(p: { w: Workspace }) {
                     </Label>
                   </View>
                   <Button
-                    label="恢复"
+                    label={caption("恢复")}
                     disabled={pending()}
                     onPress={() => w.act(() => perform("restore", [e()]))}
                   />
@@ -179,7 +190,7 @@ export function RecycleBin(p: { w: Workspace }) {
             <If when={!rows().length}>
               {() => (
                 <Label color={colors().muted} style={{ padding: 12 }}>
-                  没有符合搜索的资源
+                  {caption("没有符合搜索的资源")}
                 </Label>
               )}
             </If>
@@ -198,19 +209,19 @@ export function RecycleBin(p: { w: Workspace }) {
               共 {matching().length} 项 · {page()}/{pages()}
             </Label>
             <Button
-              title="上一页"
+              title={caption("上一页")}
               icon="chevron-left"
               disabled={page() <= 1}
               onPress={() => number.set(page() - 1)}
             />
             <Button
-              title="下一页"
+              title={caption("下一页")}
               icon="chevron-right"
               disabled={page() >= pages()}
               onPress={() => number.set(page() + 1)}
             />
             <Choice
-              label="每页条数"
+              label={caption("每页条数")}
               value={String(size())}
               options={[10, 20, 50, 100].map((n) => ({
                 value: String(n),
@@ -224,20 +235,20 @@ export function RecycleBin(p: { w: Workspace }) {
             />
             <View style={{ flex: 1 }} />
             <Button
-              label="清空回收站"
+              label={caption("清空回收站")}
               disabled={pending() || !removable(w.trashEntries()).length}
               onPress={() =>
                 w.act(() => perform("purge", removable(w.trashEntries())))
               }
             />
             <Button
-              label="彻底删除"
+              label={caption("彻底删除")}
               color={colors().red}
               disabled={pending() || !removable(chosen()).length}
               onPress={() => w.act(() => perform("purge", removable(chosen())))}
             />
             <Button
-              label="恢复所选"
+              label={caption("恢复所选")}
               primary
               disabled={pending() || !chosen().length}
               onPress={() => w.act(() => perform("restore", chosen()))}

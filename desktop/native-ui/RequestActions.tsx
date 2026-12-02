@@ -1,6 +1,6 @@
 import { Scroll, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Button, Choice, Field, Label, colors, row } from "./controls";
+import { caption, Button, Choice, Field, Label, colors, row } from "./controls";
 import type { RecordData, Workspace } from "./workspace";
 import {
   addHTTPPreWait,
@@ -107,13 +107,13 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
                     : operation().name || operation().type}
                 </Label>
                 <Button
-                  title="上移"
+                  title={caption("上移")}
                   icon="arrow-up"
                   disabled={i() === 0}
                   onPress={() => w.act(() => move(i(), -1))}
                 />
                 <Button
-                  title="下移"
+                  title={caption("下移")}
                   icon="arrow-down"
                   disabled={i() === operations().length - 1}
                   onPress={() => w.act(() => move(i(), 1))}
@@ -142,9 +142,12 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
             >
               <View style={{ ...row }}>
                 <Label bold style={{ flex: 1 }}>
-                  自定义脚本
+                  {caption("自定义脚本")}
                 </Label>
-                <Button label="收起" onPress={() => scriptOpen.set(false)} />
+                <Button
+                  label={caption("收起")}
+                  onPress={() => scriptOpen.set(false)}
+                />
               </View>
               <Field
                 label={phase === "before" ? "前置脚本" : "后置脚本"}
@@ -166,14 +169,19 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
           {() => (
             <View style={{ ...row, gap: 5, flexWrap: "wrap" }}>
               <Button
-                label="自定义脚本"
+                label={caption("自定义脚本")}
                 onPress={() => {
                   scriptOpen.set(true);
                   menu.set(false);
                 }}
               />
               <If when={phase === "before" && supportsHTTPPreWait(current())}>
-                {() => <Button label="等待" onPress={() => w.act(addWait)} />}
+                {() => (
+                  <Button
+                    label={caption("等待")}
+                    onPress={() => w.act(addWait)}
+                  />
+                )}
               </If>
               <If when={phase === "after"}>
                 {() => (
@@ -193,7 +201,7 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
           )}
         </If>
         <Button
-          label="脚本与高级设置"
+          label={caption("脚本与高级设置")}
           icon={advanced() ? "chevron-down" : "helper-pane-right"}
           style={{ alignSelf: "flex-start" }}
           onPress={() => advanced.set(!advanced())}
@@ -201,9 +209,9 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
         <If when={advanced()}>
           {() => (
             <View style={{ gap: 8 }}>
-              <Label color={colors().muted}>脚本兼容模式</Label>
+              <Label color={colors().muted}>{caption("脚本兼容模式")}</Label>
               <Choice
-                label="脚本兼容模式"
+                label={caption("脚本兼容模式")}
                 value={current().scriptDialect || "legacy"}
                 options={[
                   {
@@ -267,7 +275,10 @@ export function RequestActions(p: { w: Workspace; phase: "before" | "after" }) {
                       )}
                     </If>
                     <View style={{ ...row, gap: 6 }}>
-                      <Button label="取消" onPress={() => source.set(null)} />
+                      <Button
+                        label={caption("取消")}
+                        onPress={() => source.set(null)}
+                      />
                       <Button label="应用" primary onPress={apply} />
                     </View>
                   </View>

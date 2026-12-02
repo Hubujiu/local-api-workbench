@@ -4,6 +4,7 @@ import {
   colorScheme,
   Image,
   reduceMotion,
+  signal,
   Text,
   View,
   type JSX,
@@ -11,6 +12,15 @@ import {
 } from "nsh";
 import { Input, Select, Tooltip } from "nsh/base";
 import { icon } from "../../public/icons.js";
+import { english } from "../../public/workbench-english.js";
+
+export const textScale = signal(100);
+export const locale = signal("zh-CN");
+export const points = (base: number) => Math.round((base * textScale()) / 100);
+export const caption = (value: string) =>
+  locale() === "en" && Object.hasOwn(english, value)
+    ? (english as Record<string, string>)[value]
+    : value;
 
 const light = {
   bg: "#ffffff",
@@ -95,11 +105,11 @@ export function Label(p: {
       testID={p.id}
       style={{
         fontFamily: "sans-serif",
-        fontSize: p.size || 13,
         fontWeight: p.bold ? "700" : "400",
         color: p.color || colors().text,
         numberOfLines: p.wrap ? undefined : 1,
         ...p.style,
+        fontSize: points(p.style?.fontSize || p.size || 13),
       }}
     >
       {p.children}
@@ -260,10 +270,10 @@ export function Field(p: {
         borderWidth: 1,
         borderColor: colors().edge,
         borderRadius: 5,
-        fontSize: 13,
         color: colors().text,
         backgroundColor: colors().bg,
         ...p.style,
+        fontSize: points(p.style?.fontSize || 13),
       }}
       focusStyle={{ borderColor: colors().blue }}
       onChange={(e) => p.change(e.value)}
@@ -310,7 +320,7 @@ export function Choice(p: {
         padding: 4,
       }}
       itemStyle={{
-        fontSize: 13,
+        fontSize: points(13),
         color: colors().text,
         paddingHorizontal: 8,
         paddingVertical: 5,

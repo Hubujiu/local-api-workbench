@@ -81,10 +81,12 @@ class WindowsStageCIContractTests(unittest.TestCase):
         for marker in ['DOWNLOADED_PORTABLE_MATERIALIZED_PASS', 'WINDOWS_PAYLOAD_STAGED_PASS']:
             self.assertIn(marker, stage)
         restart = 'node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"'
-        self.assertEqual(lane.count(restart), 4)
-        self.assertEqual(lane.count(restart + ' --crash'), 2)
+        self.assertEqual(lane.count(restart), 2)
+        self.assertEqual(lane.count(restart + ' --crash'), 1)
         native = 'tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash'
         self.assertEqual(lane.count(native), 1)
+        self.assertEqual(lane.count(native.removesuffix(' --crash') + ' --evidence dist/native-desktop-evidence/clean'), 1)
+        self.assertNotIn('xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs', lane)
         native_step = lane.split(native, 1)[0].rsplit('      - name:', 1)[1]
         self.assertIn("if: runner.os == 'Linux'", native_step)
         self.assertIn('python scripts/verify_portable_download.py', lane)

@@ -1,4 +1,5 @@
 import { Clipboard, cleanup, effect, keymap, signal } from "nsh";
+import { caption, points } from "./controls";
 import {
   Editor,
   type EditorPosition,
@@ -75,14 +76,14 @@ export function BodyEditor(p: Props) {
     <Editor
       ref={bind}
       testID="body-code"
-      accessibilityLabel="请求正文"
+      accessibilityLabel={caption("请求正文")}
       defaultValue={p.value}
       language={p.language}
       lineNumbers
       tabSize={2}
       fontFamily="monospace"
-      fontSize={p.font}
-      lineHeight={p.line}
+      fontSize={points(p.font)}
+      lineHeight={points(p.line)}
       folding={false}
       indentGuides={false}
       activeLine={false}

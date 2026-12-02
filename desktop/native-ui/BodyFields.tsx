@@ -4,7 +4,7 @@ import {
   prepareGraphQLEdit,
   readGraphQLEditor,
 } from "../../public/graphql-editor.js";
-import { Button, Field, Label, colors, row } from "./controls";
+import { caption, Button, Field, Label, colors, row } from "./controls";
 import { NamedQueries, SchemaDirectory } from "./GraphQLWorkspace";
 import type { RecordData, Workspace } from "./workspace";
 
@@ -76,7 +76,7 @@ export function BinaryBody(p: { w: Workspace }) {
     <View style={{ flex: 1, alignSelf: "stretch", padding: 10, gap: 8 }}>
       <View style={{ ...row, gap: 10 }}>
         <Button
-          label="上传文件"
+          label={caption("上传文件")}
           icon="upload-body"
           outline
           disabled={templateBody(w.current() || {})}

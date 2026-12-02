@@ -9,6 +9,8 @@ import {
   Field,
   Glyph,
   Label,
+  caption,
+  points,
   colors,
   options,
   row,
@@ -100,7 +102,7 @@ export function Strip(p: {
               >
                 <Button
                   id={p.prefix + item().key}
-                  title={item().label}
+                  title={caption(item().label)}
                   style={{ paddingHorizontal: 8 }}
                   onPress={() => p.choose(item().key)}
                 >
@@ -113,7 +115,7 @@ export function Strip(p: {
                         : colors().secondary
                     }
                   >
-                    {item().label}
+                    {caption(item().label)}
                   </Label>
                 </Button>
               </View>
@@ -171,10 +173,10 @@ function Pairs(p: {
     <Scroll style={{ flex: 1, backgroundColor: colors().bg, padding: 8 }}>
       <View style={{ ...row, gap: 8, height: 30 }}>
         <Label color={colors().muted} style={{ flex: 1 }}>
-          参数名
+          {caption("参数名")}
         </Label>
         <Label color={colors().muted} style={{ flex: 1 }}>
-          参数值
+          {caption("参数值")}
         </Label>
       </View>
       <Each of={p.rows.map((_, i) => i)} key={(i) => i}>
@@ -190,19 +192,19 @@ function Pairs(p: {
               }
             />
             <Field
-              label="参数名"
+              label={caption("参数名")}
               value={String(p.rows[i()]?.[key] || "")}
               change={(v) => patch(i(), { [key]: v })}
               style={{ flex: 1 }}
             />
             <Field
-              label="参数值"
+              label={caption("参数值")}
               value={String(p.rows[i()]?.[value] ?? "")}
               change={(v) => patch(i(), { [value]: v })}
               style={{ flex: 1 }}
             />
             <Button
-              title="移除参数"
+              title={caption("移除参数")}
               icon="close"
               onPress={() => p.write(p.rows.filter((_, j) => j !== i()))}
             />
@@ -210,7 +212,7 @@ function Pairs(p: {
         )}
       </Each>
       <Button
-        label="＋ 添加参数"
+        label={caption("＋ 添加参数")}
         outline
         onPress={() =>
           p.write([...p.rows, { [key]: "", [value]: "", enabled: true }])
@@ -267,7 +269,7 @@ function RequestFields(p: { w: Workspace }) {
           {() => (
             <View style={{ padding: 10, gap: 8 }}>
               <Choice
-                label="认证方式"
+                label={caption("认证方式")}
                 value={current().auth?.type || "none"}
                 options={options(authTypes)}
                 change={(v) => {
@@ -309,7 +311,7 @@ function RequestFields(p: { w: Workspace }) {
               <If when={current().auth?.type === "apiKey"}>
                 {() => (
                   <Choice
-                    label="添加位置"
+                    label={caption("添加位置")}
                     value={current().auth.in || "header"}
                     options={options(["header", "query"])}
                     change={(v) => write({ ...current().auth, in: v })}
@@ -391,6 +393,7 @@ function Response(p: {
     if (selected() in selectedValue)
       return JSON.stringify(selectedValue[selected()] || [], null, 2);
     if (r.error) return r.error;
+    if (p.w.responseFormats()[p.w.selected()] === "raw") return raw();
     try {
       return JSON.stringify(JSON.parse(raw()), null, 2);
     } catch {
@@ -444,7 +447,7 @@ function Response(p: {
               <Glyph name="rocket" size={52} color={colors().blue} />
             </View>
             <Label color={colors().secondary}>
-              输入 URL 后点击发送获取响应结果
+              {caption("输入 URL 后点击发送获取响应结果")}
             </Label>
             <Label color={colors().muted} size={11}>
               {globalThis.process?.platform === "darwin"
@@ -474,8 +477,30 @@ function Response(p: {
                 )}
               </If>
               <View style={{ flex: 1 }} />
+              <If
+                when={
+                  !!result() && !result()?.error && selected() === "实时响应"
+                }
+              >
+                {() => (
+                  <Choice
+                    label={caption("响应格式")}
+                    value={p.w.responseFormats()[p.w.selected()] || "pretty"}
+                    options={[
+                      { value: "pretty", label: caption("美化") },
+                      { value: "raw", label: caption("原始") },
+                    ]}
+                    change={(value) =>
+                      p.w.responseFormats.set({
+                        ...p.w.responseFormats(),
+                        [p.w.selected()]: value,
+                      })
+                    }
+                  />
+                )}
+              </If>
               <Button
-                title="复制响应正文"
+                title={caption("复制响应正文")}
                 icon="copy-request"
                 onPress={() =>
                   p.w.act(() => Clipboard.write({ text: raw() || content() }))
@@ -489,7 +514,7 @@ function Response(p: {
                   <Text
                     style={{
                       fontFamily: "monospace",
-                      fontSize: 12,
+                      fontSize: points(12),
                       color: colors().text,
                       userSelect: "text",
                     }}
@@ -508,9 +533,9 @@ function Response(p: {
                       }}
                     >
                       <Label bold style={{ width: "33%" }}>
-                        参数名
+                        {caption("参数名")}
                       </Label>
-                      <Label bold>参数值</Label>
+                      <Label bold>{caption("参数值")}</Label>
                     </View>
                     <Each of={headers()}>
                       {(value) => (
@@ -538,6 +563,24 @@ function Response(p: {
                 )}
               </If>
             </Scroll>
+            <If
+              when={
+                selected() === "实时响应" &&
+                p.w.preferences()["after-send-show-assertions"] === "on" &&
+                result()?.assertions?.length
+              }
+            >
+              {() => (
+                <Button
+                  label={
+                    caption("断言结果") + " · " + result()!.assertions.length
+                  }
+                  outline
+                  style={{ alignSelf: "flex-start" }}
+                  onPress={() => p.w.responseTab.set("断言结果")}
+                />
+              )}
+            </If>
           </View>
         )}
       </If>
@@ -700,7 +743,7 @@ export function RequestEditor(p: {
                 </View>
                 <Choice
                   id="request-status"
-                  label="接口状态"
+                  label={caption("接口状态")}
                   value={r().statusId || ""}
                   options={statuses()}
                   change={(statusId) => w.edit({ statusId })}
@@ -713,7 +756,7 @@ export function RequestEditor(p: {
                   {() => (
                     <Field
                       id="request-name"
-                      label="接口名称"
+                      label={caption("接口名称")}
                       value={r().name || ""}
                       change={(name) => w.edit({ name })}
                       style={{
@@ -725,7 +768,7 @@ export function RequestEditor(p: {
                   )}
                 </If>
                 <Button
-                  title="分享接口"
+                  title={caption("分享接口")}
                   label={windowSize().width >= 1090 ? "分享" : undefined}
                   icon="share"
                   onPress={() => p.popup("share")}
@@ -734,7 +777,7 @@ export function RequestEditor(p: {
                   {() => (
                     <Button
                       id="curl-preview"
-                      title="生成 cURL"
+                      title={caption("生成 cURL")}
                       icon="curl-code"
                       onPress={() => p.popup("curl-preview")}
                     />
@@ -742,13 +785,13 @@ export function RequestEditor(p: {
                 </If>
                 <Button
                   id="duplicate"
-                  title="复制接口"
+                  title={caption("复制接口")}
                   icon="copy-request"
                   onPress={() => w.act(() => w.clone())}
                 />
                 <Button
                   id="delete"
-                  title="删除接口"
+                  title={caption("删除接口")}
                   icon="♲"
                   onPress={() => w.act(() => w.recycle(w.selected()))}
                 />
@@ -784,7 +827,7 @@ export function RequestEditor(p: {
                 <Field
                   id="url"
                   revealStart
-                  label="请求 URL"
+                  label={caption("请求 URL")}
                   value={r().url || ""}
                   placeholder="输入请求地址，支持 {{变量}}"
                   change={(v) => w.edit({ url: v })}
@@ -865,7 +908,7 @@ export function RequestEditor(p: {
                     >
                       <Button
                         id="save"
-                        label="保存"
+                        label={caption("保存")}
                         primary={w.dirty()}
                         disabled={w.saving()}
                         style={{
@@ -889,13 +932,13 @@ export function RequestEditor(p: {
                   <View style={{ ...row, gap: 6 }}>
                     <Button
                       id="request-preview"
-                      label="预 览"
+                      label={caption("预 览")}
                       outline
                       style={{ height: 40, minWidth: 65 }}
                       onPress={() => p.popup("design-preview")}
                     />
                     <Button
-                      label="保 存"
+                      label={caption("保 存")}
                       primary
                       style={{ height: 40, minWidth: 65 }}
                       onPress={() => w.act(w.save)}
@@ -1099,7 +1142,7 @@ export function RequestEditor(p: {
                                 when={r().bodyType === "binary"}
                                 else={
                                   <Label color={colors().muted}>
-                                    当前请求未包含 Body
+                                    {caption("当前请求未包含 Body")}
                                   </Label>
                                 }
                               >
@@ -1131,7 +1174,7 @@ export function RequestEditor(p: {
                             }}
                           >
                             <Button
-                              label="基于数据结构生成"
+                              label={caption("基于数据结构生成")}
                               outline
                               size={12}
                               style={{
@@ -1144,7 +1187,7 @@ export function RequestEditor(p: {
                             <View style={{ flex: 1 }} />
                             <Button
                               id="format-json"
-                              label="美化"
+                              label={caption("美化")}
                               onPress={() =>
                                 w.act(() =>
                                   setBody(
@@ -1248,7 +1291,7 @@ export function RequestEditor(p: {
                                   }}
                                 >
                                   <Button
-                                    title="参数助手"
+                                    title={caption("参数助手")}
                                     style={{
                                       height: "100%",
                                       width: "100%",

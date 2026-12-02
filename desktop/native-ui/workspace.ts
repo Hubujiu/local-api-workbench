@@ -1,16 +1,19 @@
-import { cleanup, signal, Storage } from "nsh";
+import { cleanup, effect, signal, Storage } from "nsh";
 import { AlertDialog } from "nsh/base";
 import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
 import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
+import { captureAfterSendExample } from "../../public/http-debug-example-model.js";
 import { nativeRequestLifecycleOperation } from "../../public/native-request-lifecycle.js";
 import { recycleBinEntries } from "../../public/recycle-bin-model.js";
+import { activeFolderPaths } from "../../public/folder-tree.js";
 import { localSession, serviceFetch } from "./session.js";
 export type RecordData = Record<string, any>;
 export type Pane =
   | "apis"
+  | "directory"
   | "recent"
   | "docs"
   | "dictionary"
@@ -22,6 +25,8 @@ export function createWorkspace(session: string, desktop?: any) {
   const projects = signal<RecordData[]>([]);
   const selected = signal("");
   const tabs = signal<string[]>([]);
+  const folderTabs = signal<string[]>([]),
+    activeFolder = signal("");
   const documentId = signal("");
   const pane = signal<Pane>("apis");
   const parameter = signal("body"),
@@ -32,12 +37,23 @@ export function createWorkspace(session: string, desktop?: any) {
     running = signal("");
   const environment = signal(""),
     results = signal<Record<string, RecordData>>({});
+  const responseFormats = signal<Record<string, string>>({});
   const theme = signal<"dark" | "light">("light");
   const mcp = signal<RecordData | null>(null);
   const notice = signal(""),
     problem = signal(""),
     version = signal("");
   const preferences = signal<RecordData>({});
+  const defaults = () =>
+    readWorkbenchSettings({ getItem: (key: string) => preferences()[key] });
+  let responseView = 0;
+  effect(() => {
+    void selected();
+    void pane();
+    void mode();
+    void responseTab();
+    responseView++;
+  });
   const graphqlDrafts = signal<
     Record<string, { field: string; text: string; error: string }>
   >({});
@@ -120,7 +136,14 @@ export function createWorkspace(session: string, desktop?: any) {
     if (request.graphqlEditorVersion !== 1 && parameter() === "graphql")
       parameter.set("body");
     selected.set(id);
-    if (!tabs().includes(id)) tabs.set([...tabs(), id]);
+    if (!tabs().includes(id)) {
+      tabs.set([...tabs(), id]);
+      mode.set(
+        !request.graphqlEditorVersion && defaults().requestMode === "design"
+          ? "设计"
+          : "调试",
+      );
+    }
     pane.set("apis");
     if (project())
       void Storage.setItem("native.request." + project()!.id, id).catch(
@@ -133,11 +156,26 @@ export function createWorkspace(session: string, desktop?: any) {
       index = list.indexOf(id);
     const next = list.filter((key) => key !== id);
     tabs.set(next);
-    if (selected() === id) {
+    if (selected() === id && pane() !== "directory") {
       const adjacent = next[Math.min(index, next.length - 1)];
       if (adjacent) select(adjacent);
       else selected.set("");
-    }
+    } else if (selected() === id)
+      selected.set(next[Math.min(index, next.length - 1)] || "");
+  }
+  function openFolder(path: string) {
+    const owner = project();
+    if (!owner || !path || !activeFolderPaths(owner).has(path)) return;
+    if (!folderTabs().includes(path)) folderTabs.set([...folderTabs(), path]);
+    activeFolder.set(path);
+    pane.set("directory");
+  }
+  function closeFolder(path: string) {
+    const rest = folderTabs().filter((entry) => entry !== path);
+    folderTabs.set(rest);
+    if (activeFolder() !== path) return;
+    activeFolder.set(rest.at(-1) || "");
+    if (!rest.length && pane() === "directory") pane.set("apis");
   }
   function updateProject(patch: RecordData) {
     if (!project()) return;
@@ -167,7 +205,11 @@ export function createWorkspace(session: string, desktop?: any) {
     dirty.set(false);
     project.set(data);
     tabs.set([]);
+    folderTabs.set([]);
+    activeFolder.set("");
+    pane.set("apis");
     results.set({});
+    responseFormats.set({});
     resultVersions.clear();
     localGraphQLSchemas.clear();
     selected.set("");
@@ -194,7 +236,14 @@ export function createWorkspace(session: string, desktop?: any) {
       const [info, list, prefs] = await Promise.all([
         api("/session"),
         api("/projects"),
-        desktop?.readWorkbenchPreferences?.() || Promise.resolve({}),
+        desktop?.readWorkbenchPreferences?.() ||
+          Storage.getItem("native.preferences").then((value) => {
+            try {
+              return JSON.parse(value || "{}");
+            } catch {
+              return {};
+            }
+          }),
       ]);
       if (disposed) return;
       if (!Array.isArray(list)) throw Error("项目列表无效");
@@ -229,15 +278,38 @@ export function createWorkspace(session: string, desktop?: any) {
       if (!disposed) problem.set(String((error as Error).message || error));
     }
   }
-  async function setTheme() {
-    const next = theme() === "dark" ? "light" : "dark";
+  async function setTheme(
+    next: "dark" | "light" = theme() === "dark" ? "light" : "dark",
+  ) {
     theme.set(next);
     await Storage.setItem("native.theme", next);
-    await desktop?.writeWorkbenchPreference?.("theme", next);
+    await prefer("theme", next);
   }
-  async function prefer(key: string, value: string) {
-    preferences.set({ ...preferences(), [key]: value });
-    await desktop?.writeWorkbenchPreference?.(key, value);
+  let writingPreference = Promise.resolve();
+  async function prefer(key: string, value: string | null) {
+    const before = preferences()[key];
+    const next = { ...preferences() };
+    if (value === null) delete next[key];
+    else next[key] = value;
+    preferences.set(next);
+    writingPreference = writingPreference
+      .catch(() => {})
+      .then(async () => {
+        if (desktop?.writeWorkbenchPreference)
+          await desktop.writeWorkbenchPreference(key, value);
+        else await Storage.setItem("native.preferences", JSON.stringify(next));
+      });
+    try {
+      await writingPreference;
+    } catch (error) {
+      if (!disposed && preferences()[key] === next[key]) {
+        const reverted = { ...preferences() };
+        if (before === undefined) delete reverted[key];
+        else reverted[key] = before;
+        preferences.set(reverted);
+      }
+      throw error;
+    }
   }
   function chooseEnvironment(id: string) {
     if (!project()?.environments?.some((e: RecordData) => e.id === id)) return;
@@ -313,6 +385,9 @@ export function createWorkspace(session: string, desktop?: any) {
       id = target.id;
     const runId = crypto.randomUUID();
     const resultVersion = resultVersions.get(id);
+    const view = responseView,
+      policy = preferences()["after-send-example"];
+    const previousExamples = JSON.stringify(target.examples || []);
     running.set(runId);
     try {
       const reply = await api(path + "/execute", "POST", {
@@ -322,8 +397,20 @@ export function createWorkspace(session: string, desktop?: any) {
         recognizeMock: preferences()["send-recognize-mock"] !== "off",
       });
       if (disposed || epoch !== generation) return;
-      if (resultVersions.get(id) === resultVersion)
+      if (resultVersions.get(id) === resultVersion) {
         results.set({ ...results(), [id]: reply });
+        if (preferences()["after-send-pretty-response"] === "on")
+          responseFormats.set({ ...responseFormats(), [id]: "pretty" });
+        if (
+          view === responseView &&
+          selected() === id &&
+          pane() === "apis" &&
+          !reply.error &&
+          (preferences()["after-send-open-response"] === "on" ||
+            preferences()["after-send-show-assertions"] === "on")
+        )
+          responseTab.set("实时响应");
+      }
       const latest = await api(path);
       if (disposed || epoch !== generation) return;
       if (change === revision && !dirty()) project.set(latest);
@@ -334,6 +421,25 @@ export function createWorkspace(session: string, desktop?: any) {
           revision: latest.revision,
           _diskFingerprint: latest._diskFingerprint,
         });
+      const draft = requests().find((r) => r.id === id);
+      if (
+        policy &&
+        draft &&
+        resultVersions.get(id) === resultVersion &&
+        JSON.stringify(draft.examples || []) === previousExamples
+      ) {
+        const next = { ...draft, examples: JSON.parse(previousExamples) };
+        try {
+          if (captureAfterSendExample(next, policy, reply))
+            updateProject({
+              requests: project()!.requests.map((r: RecordData) =>
+                r.id === id ? next : r,
+              ),
+            });
+        } catch (error) {
+          say((error as Error).message);
+        }
+      }
     } catch (error) {
       if (
         !disposed &&
@@ -351,11 +457,28 @@ export function createWorkspace(session: string, desktop?: any) {
   function newRequest(folder: string, protocol = "HTTP") {
     const p = project();
     if (!p) return;
-    const r = createRequest(
+    const r: RecordData = createRequest(
       protocol === "GraphQL" ? "未命名 GraphQL 查询" : "未命名接口",
       folder,
     );
+    const prefs = defaults();
     if (protocol === "GraphQL") Object.assign(r, newGraphQLEditorRequest());
+    else {
+      r.method = prefs.requestMethod;
+      r.bodyType = prefs.requestBody;
+      const maxHops = Number(preferences()["new-http-redirect"]);
+      if (Number.isInteger(maxHops) && maxHops >= 1 && maxHops <= 5)
+        r.redirect = { mode: "same-origin", maxHops };
+    }
+    const timeout = Number(preferences()["new-http-request-timeout-ms"]);
+    r.timeout =
+      Number.isInteger(timeout) && timeout >= 100 && timeout <= 60000
+        ? timeout
+        : 10000;
+    r.cookieEncoding = prefs.cookieEncoding;
+    r.queryAddEqual = prefs.queryAddEqual;
+    const statuses: RecordData[] = p.settings?.statuses || [];
+    r.statusId = (statuses.find((s) => s.isDefault) || statuses[0])?.id || "";
     const id = r.id;
     updateProject({ requests: [...(p.requests || []), r] });
     select(id);
@@ -384,11 +507,7 @@ export function createWorkspace(session: string, desktop?: any) {
       name: source.name + " 副本",
     };
     updateProject({ requests: [...owner.requests, copy] });
-    if (
-      readWorkbenchSettings({ getItem: (key: string) => preferences()[key] })
-        .openClone
-    )
-      select(copy.id);
+    if (defaults().openClone) select(copy.id);
     say("已创建接口副本");
   }
   const trashEntries = (): RecordData[] =>
@@ -790,9 +909,14 @@ export function createWorkspace(session: string, desktop?: any) {
     projects,
     selected,
     tabs,
+    folderTabs,
+    activeFolder,
+    openFolder,
+    closeFolder,
     pane,
     parameter,
     responseTab,
+    responseFormats,
     mode,
     dirty,
     saving,
@@ -808,6 +932,7 @@ export function createWorkspace(session: string, desktop?: any) {
     problem,
     version,
     preferences,
+    defaults,
     prefer,
     say,
     act,

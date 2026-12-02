@@ -13,7 +13,19 @@ import {
 } from "nsh";
 import { AlertDialog, TextView } from "nsh/base";
 import { createWorkspace, type Pane, type RecordData } from "./workspace";
-import { Button, Choice, Field, Glyph, Label, colors, row } from "./controls";
+import {
+  Button,
+  Choice,
+  Field,
+  Glyph,
+  Label,
+  caption,
+  colors,
+  locale,
+  row,
+  textScale,
+} from "./controls";
+import { Appearance } from "./Appearance";
 import { RequestEditor } from "./RequestEditor";
 import {
   ProtocolEditor,
@@ -152,6 +164,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     refTabAdd: any,
     refTabActions: any,
     refTrash: any,
+    refAppearance: any,
     refPanelClose: any,
     panelSequence = 0;
   const visibleSide = () => width() >= 610;
@@ -231,6 +244,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "projects") refProject?.focus();
     if (name === "create") createOpener?.focus();
     if (name === "trash") refTrash?.focus();
+    if (name === "appearance") refAppearance?.focus();
     if (name === "tabs") refList?.focus();
     if (name === "tab-actions") refTabActions?.focus();
   };
@@ -248,6 +262,27 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     protocol.set("");
     expanded.set(false);
     w.select(id);
+  }
+  const requestRail = (page: Pane) =>
+    (w.pane() === "directory" ? "apis" : w.pane()) === page;
+  const activeHttp = (id: string) =>
+    w.selected() === id && !activeWire() && w.pane() !== "directory";
+  function toggleFolder(path: string) {
+    closed.set(
+      closed().includes(path)
+        ? closed().filter((f) => f !== path)
+        : [...closed(), path],
+    );
+  }
+  function openFolder(path: string) {
+    protocol.set("");
+    expanded.set(false);
+    w.openFolder(path);
+  }
+  function pressFolder(path: string) {
+    const behavior = w.defaults().folderClick;
+    if (behavior !== "open") toggleFolder(path);
+    if (behavior !== "expand") openFolder(path);
   }
   function openCreate(folder = "", anchor = refAdd, beside = false) {
     createOpener = anchor;
@@ -382,6 +417,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   });
   effect(() => {
     const prefs = w.preferences();
+    const scale = Number(prefs["appearance-font-scale"]);
+    textScale.set([80, 90, 100, 110, 120].includes(scale) ? scale : 100);
+    locale.set(prefs["workbench-language"] === "en" ? "en" : "zh-CN");
     split.set(prefs["response-layout"] === "split");
     compact.set(prefs["compact-ui"] === "true");
     const saved = Number(prefs["api-sidebar-width"]);
@@ -404,7 +442,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       if (t.dirty() && id === w.project()?.id) await saveWire(w, t);
     if (id !== w.project()?.id || unsaved()) throw Error("仍有未保存的修改");
   }
-  async function closeTabs(ids: string[], tabs: Wire[], force = false) {
+  async function closeTabs(
+    ids: string[],
+    tabs: Wire[],
+    force = false,
+    folders: string[] = [],
+  ) {
     if (tabs.some((t) => t.pending())) throw Error("请等待协议操作完成");
     const changes = tabs.filter((t) => t.dirty()),
       sessions = tabs.filter((t) => t.session());
@@ -444,6 +487,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       t.session.set("");
     }
     for (const id of ids) w.closeTab(id);
+    for (const folder of folders) w.closeFolder(folder);
     wires.set(wires().filter((t) => !tabs.includes(t)));
     if (!activeWire()) protocol.set("");
   }
@@ -615,7 +659,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 }}
               >
                 <Label color={colors().blue} size={11} bold>
-                  单机版
+                  {caption("单机版")}
                 </Label>
               </View>
             )}
@@ -629,7 +673,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         <View style={{ ...row, gap: 8 }}>
           <Button
             id="project-search-trigger"
-            title="选择项目"
+            title={caption("选择项目")}
             icon="folder"
             bind={(v) => {
               refProject = v;
@@ -644,7 +688,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           <If when={width() >= 840}>
             {() => (
               <Button
-                label="打开位置"
+                label={caption("打开位置")}
                 style={{ width: 78 }}
                 onPress={() =>
                   w.act(() => w.desktop?.openProjectLocation?.(w.project()?.id))
@@ -659,7 +703,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           />
           <Button
             id="save-project"
-            label="保存项目"
+            label={caption("保存项目")}
             style={{ width: 78 }}
             onPress={() => w.act(saveAll)}
           />
@@ -668,7 +712,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           <If when={width() >= 1000}>
             {() => (
               <Button
-                label="AI执行计划"
+                label={caption("AI执行计划")}
                 icon="plan-play"
                 size={12}
                 onPress={() => show("plan")}
@@ -692,7 +736,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           </If>
           <Button
             id="theme"
-            title="切换主题"
+            title={caption("切换主题")}
             icon={w.theme() === "dark" ? "theme-sun" : "theme-moon"}
             onPress={() => w.act(w.setTheme)}
           />
@@ -731,8 +775,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         }
                       : undefined
                   }
-                  title={page()[1]}
-                  selected={w.pane() === page()[0]}
+                  title={caption(page()[1])}
+                  selected={requestRail(page()[0])}
                   style={{
                     width: 46,
                     height: windowSize().height >= 580 ? 48 : 43,
@@ -746,20 +790,20 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     name={page()[2]}
                     size={18}
                     color={
-                      w.pane() === page()[0] ? colors().blue : colors().muted
+                      requestRail(page()[0]) ? colors().blue : colors().muted
                     }
                   />
                   <Label
                     size={12}
-                    bold={w.pane() === page()[0]}
+                    bold={requestRail(page()[0])}
                     color={
-                      w.pane() === page()[0] ? colors().blue : colors().muted
+                      requestRail(page()[0]) ? colors().blue : colors().muted
                     }
                   >
-                    {page()[1]}
+                    {caption(page()[1])}
                   </Label>
                 </Button>
-                <If when={w.pane() === page()[0]}>
+                <If when={requestRail(page()[0])}>
                   {() => (
                     <View
                       style={{
@@ -817,8 +861,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     >
                       <Glyph name="search" size={14} />
                       <Field
-                        label="搜索接口"
-                        placeholder="关键字 / URL"
+                        label={caption("搜索接口")}
+                        placeholder={caption("关键字 / URL")}
                         value={search()}
                         change={search.set}
                         style={{
@@ -847,7 +891,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     </View>
                     <Button
                       id="add-request"
-                      title="新建接口"
+                      title={caption("新建接口")}
                       label="＋"
                       primary
                       bind={(v) => {
@@ -859,12 +903,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   </View>
                   <View style={{ ...row, paddingHorizontal: 14, height: 28 }}>
                     <Label size={12} color={colors().muted}>
-                      全部接口
+                      {caption("全部接口")}
                     </Label>
                     <View style={{ flex: 1 }} />
                     <Button
                       icon="search"
-                      title="定位当前接口"
+                      title={caption("定位当前接口")}
                       size={14}
                       style={{ width: 22, paddingHorizontal: 0 }}
                       onPress={() => {
@@ -877,14 +921,14 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     />
                     <Button
                       icon="arrow-up"
-                      title="导入项目"
+                      title={caption("导入项目")}
                       size={13}
                       style={{ width: 24, paddingHorizontal: 0 }}
                       onPress={() => show("file")}
                     />
                     <Button
                       icon="arrow-down"
-                      title="导出项目"
+                      title={caption("导出项目")}
                       size={13}
                       style={{ width: 24, paddingHorizontal: 0 }}
                       onPress={() => show("export")}
@@ -902,10 +946,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 style={{ ...row, height: 30, gap: 2 }}
                               >
                                 <Button
-                                  title={folder()}
+                                  title={
+                                    caption("折叠或展开目录") + " " + folder()
+                                  }
                                   style={{
                                     height: 30,
-                                    paddingHorizontal: 6,
+                                    paddingHorizontal: 0,
                                     paddingLeft:
                                       6 +
                                       Math.min(
@@ -913,15 +959,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                         folder().split("/").length - 1,
                                       ) *
                                         12,
-                                    gap: 8,
                                   }}
-                                  onPress={() =>
-                                    closed.set(
-                                      closed().includes(folder())
-                                        ? closed().filter((f) => f !== folder())
-                                        : [...closed(), folder()],
-                                    )
-                                  }
+                                  onPress={() => toggleFolder(folder())}
                                 >
                                   <Glyph
                                     name={
@@ -931,6 +970,16 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                     }
                                     size={12}
                                   />
+                                </Button>
+                                <Button
+                                  title={folder()}
+                                  style={{
+                                    height: 30,
+                                    paddingHorizontal: 6,
+                                    gap: 8,
+                                  }}
+                                  onPress={() => pressFolder(folder())}
+                                >
                                   <Glyph
                                     name="folder"
                                     color={colors().blue}
@@ -1083,7 +1132,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     </Each>
                     <Button
                       id="sidebar-new"
-                      label="＋ 新建"
+                      label={caption("＋ 新建")}
                       outline
                       style={{
                         height: 32,
@@ -1177,15 +1226,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             borderWidth: 1,
                             borderTopWidth: 2,
                             borderBottomWidth: 0,
-                            borderTopColor:
-                              w.selected() === id() && !activeWire()
-                                ? colors().blue
-                                : colors().line,
+                            borderTopColor: activeHttp(id())
+                              ? colors().blue
+                              : colors().line,
                             borderColor: colors().line,
-                            backgroundColor:
-                              w.selected() === id() && !activeWire()
-                                ? colors().bg
-                                : colors().panel,
+                            backgroundColor: activeHttp(id())
+                              ? colors().bg
+                              : colors().panel,
                             borderTopLeftRadius: 6,
                             borderTopRightRadius: 6,
                           }}
@@ -1245,6 +1292,49 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         </View>
                       )}
                     </Each>
+                    <Each of={w.folderTabs()} key={(folder) => folder}>
+                      {(folder) => (
+                        <View
+                          style={{
+                            ...row,
+                            height: 32,
+                            borderWidth: 1,
+                            borderBottomWidth: 0,
+                            borderTopWidth: 2,
+                            borderColor: colors().line,
+                            borderTopColor:
+                              w.pane() === "directory" &&
+                              w.activeFolder() === folder()
+                                ? colors().blue
+                                : colors().line,
+                            borderTopLeftRadius: 6,
+                            borderTopRightRadius: 6,
+                            backgroundColor:
+                              w.pane() === "directory" &&
+                              w.activeFolder() === folder()
+                                ? colors().bg
+                                : colors().panel,
+                          }}
+                        >
+                          <Button
+                            id={"folder-tab-" + folder()}
+                            icon="folder"
+                            label={folderDisplayName(
+                              folder(),
+                              w.project()?.settings,
+                            )}
+                            onPress={() => openFolder(folder())}
+                          />
+                          <Button
+                            icon="close"
+                            title={caption("关闭目录标签")}
+                            size={11}
+                            style={{ width: 22, paddingHorizontal: 0 }}
+                            onPress={() => w.closeFolder(folder())}
+                          />
+                        </View>
+                      )}
+                    </Each>
                   </View>
                 </Scroll>
                 <View
@@ -1259,7 +1349,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 >
                   <Button
                     id="tab-list"
-                    title="已打开的标签"
+                    title={caption("已打开的标签")}
                     icon="chevron-down"
                     size={11}
                     style={{ width: 23, height: 24, paddingHorizontal: 0 }}
@@ -1269,7 +1359,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     onPress={() => show("tabs", refList)}
                   />
                   <Button
-                    title="新建接口标签页"
+                    title={caption("新建接口标签页")}
                     icon="add"
                     size={13}
                     style={{ width: 24, height: 24, paddingHorizontal: 0 }}
@@ -1279,7 +1369,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     onPress={() => openCreate("", refTabAdd)}
                   />
                   <Button
-                    title="标签操作"
+                    title={caption("标签操作")}
                     icon="more"
                     size={13}
                     style={{ width: 24, height: 24, paddingHorizontal: 0 }}
@@ -1292,7 +1382,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     {() => (
                       <View style={row}>
                         <Button
-                          title="向左滚动标签"
+                          title={caption("向左滚动标签")}
                           label="‹"
                           disabled={tabScroll().x <= 1}
                           style={{
@@ -1303,7 +1393,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           onPress={() => scrollTabs(-1)}
                         />
                         <Button
-                          title="向右滚动标签"
+                          title={caption("向右滚动标签")}
                           label="›"
                           disabled={
                             tabScroll().x + tabScroll().width >=
@@ -1317,7 +1407,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           onPress={() => scrollTabs(1)}
                         />
                         <Button
-                          title="精简模式"
+                          title={caption("精简模式")}
                           icon="▤"
                           size={12}
                           style={{
@@ -1347,7 +1437,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   </If>
                   <Button
                     icon="env-settings"
-                    title="环境管理"
+                    title={caption("环境管理")}
                     size={14}
                     style={{ width: 24, height: 24, paddingHorizontal: 0 }}
                     onPress={() => show("env")}
@@ -1455,15 +1545,22 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               Local API {w.version()}
             </Label>
             <Button
-              label="设置"
+              id="appearance-settings"
+              label={caption("设置")}
               icon="appearance"
               size={10}
-              onPress={() => enterPage("settings")}
+              bind={(v) => {
+                refAppearance = v;
+              }}
+              onPress={() => show("appearance")}
             />
           </View>
         </View>
       </View>
-      <If when={popup()}>
+      <If when={popup() === "appearance"}>
+        {() => <Appearance w={w} close={dismiss} />}
+      </If>
+      <If when={popup() && popup() !== "appearance"}>
         {() => (
           <View
             style={{
@@ -1566,7 +1663,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             {popupTitle()}
                           </Label>
                           <Button
-                            title="关闭"
+                            title={caption("关闭")}
                             icon="close"
                             bind={(v) => {
                               refPanelClose = v;
@@ -1628,8 +1725,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           {() => (
                             <View style={{ gap: 8 }}>
                               <Field
-                                label="名称"
-                                placeholder="名称"
+                                label={caption("名称")}
+                                placeholder={caption("名称")}
                                 value={input()}
                                 change={input.set}
                               />
@@ -1691,7 +1788,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           {() => (
                             <View style={{ gap: 5 }}>
                               <Button
-                                label="创建接口副本"
+                                label={caption("创建接口副本")}
                                 onPress={() =>
                                   w.act(() => {
                                     w.clone(
@@ -1707,7 +1804,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 when={popup() === "row"}
                                 else={
                                   <Button
-                                    label="保存整个项目"
+                                    label={caption("保存整个项目")}
                                     onPress={() =>
                                       w.act(async () => {
                                         await saveAll();
@@ -1735,11 +1832,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           {() => (
                             <View>
                               <Button
-                                label="生成 cURL"
+                                label={caption("生成 cURL")}
                                 onPress={() => show("curl-preview")}
                               />
                               <Button
-                                label="创建执行计划"
+                                label={caption("创建执行计划")}
                                 onPress={() => {
                                   dismiss();
                                   w.mode.set("接口用例");
@@ -1824,6 +1921,25 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         <If when={popup() === "tabs"}>
                           {() => (
                             <Scroll style={{ maxHeight: 260 }}>
+                              <Each of={w.folderTabs()} key={(f) => f}>
+                                {(folder) => (
+                                  <Button
+                                    icon="folder"
+                                    label={folderDisplayName(
+                                      folder(),
+                                      w.project()?.settings,
+                                    )}
+                                    selected={
+                                      w.pane() === "directory" &&
+                                      w.activeFolder() === folder()
+                                    }
+                                    onPress={() => {
+                                      openFolder(folder());
+                                      dismiss();
+                                    }}
+                                  />
+                                )}
+                              </Each>
                               <Each of={w.tabs()} key={(id) => id}>
                                 {(id) => (
                                   <Button
@@ -1831,9 +1947,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                       w.requests().find((r) => r.id === id())
                                         ?.name
                                     }
-                                    selected={
-                                      w.selected() === id() && !activeWire()
-                                    }
+                                    selected={activeHttp(id())}
                                     onPress={() => {
                                       chooseRequest(id());
                                       dismiss();
@@ -1886,12 +2000,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                             (id) =>
                                               !others ||
                                               activeWire() ||
+                                              w.pane() === "directory" ||
                                               id !== w.selected(),
                                           ),
                                         projectWires().filter(
                                           (t) => !others || t !== activeWire(),
                                         ),
                                         action().startsWith("强制"),
+                                        w
+                                          .folderTabs()
+                                          .filter(
+                                            (f) =>
+                                              !others ||
+                                              w.pane() !== "directory" ||
+                                              f !== w.activeFolder(),
+                                          ),
                                       );
                                     })
                                   }
@@ -1956,7 +2079,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 style={{ height: 145, fontFamily: "monospace" }}
                               />
                               <Button
-                                label="导入"
+                                label={caption("导入")}
                                 primary
                                 disabled={!input().trim()}
                                 onPress={() =>
@@ -2018,8 +2141,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       <View style={{ gap: 7 }}>
                         <Field
                           id="project-name-search"
-                          label="搜索项目"
-                          placeholder="搜索项目"
+                          label={caption("搜索项目")}
+                          placeholder={caption("搜索项目")}
                           value={projectSearch()}
                           change={projectSearch.set}
                           bind={(v) => {
@@ -2072,7 +2195,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         color={colors().muted}
                         style={{ lineHeight: 20 }}
                       >
-                        新建
+                        {caption("新建")}
                       </Label>
                       <View
                         style={{
@@ -2106,7 +2229,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         color={colors().muted}
                         style={{ lineHeight: 20, marginTop: 4 }}
                       >
-                        导入
+                        {caption("导入")}
                       </Label>
                       <View style={{ ...row, flexWrap: "wrap", gap: 8 }}>
                         <CreateTile

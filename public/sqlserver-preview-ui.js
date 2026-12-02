@@ -1,5 +1,7 @@
 // Host capability controls discoverability, not authority. Server rechecks every
 // registration/query. No localStorage, project settings, credential cache or gate setter.
+import { optionalDatabasePort as sqlServerPortInput } from "./mysql-port-input.js";
+export { sqlServerPortInput };
 const providers = new Map([
   ["sqlserver", "SQL Server"],
   ["oracle", "Oracle"],
@@ -31,18 +33,6 @@ export async function loadDatabasePreviewCapabilities(selector, api) {
   } catch {
     // Authentication/network/unsupported-host failure stays closed.
   }
-}
-export function sqlServerPortInput(raw) {
-  if (raw === "") return undefined;
-  if (
-    typeof raw !== "string" ||
-    !/^[1-9][0-9]{0,4}$/.test(raw) ||
-    Number(raw) > 65535
-  )
-    throw Error(
-      "数据库端口须留空或为1至65535的十进制整数，不接受空格、零或科学计数法",
-    );
-  return Number(raw);
 }
 export function readDatabasePreviewConnection(
   selector,

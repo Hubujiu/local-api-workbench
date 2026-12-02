@@ -7,10 +7,13 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 
 
 def until(read, description, timeout=25):
@@ -32,6 +35,7 @@ def run_journey(package, profile, evidence, crash):
     projects = profile / "data/projects"
     sample_body = '{\n  "测试": "原生 &quot; <tag> 🌱",\n  "重试": false\n}'
     evidence.mkdir(parents=True, exist_ok=True)
+    launch_url = None
 
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
@@ -57,11 +61,13 @@ def run_journey(package, profile, evidence, crash):
         return len(rgb) == 3 and rgb[2] > 150 and rgb[2] - rgb[0] > 60
 
     def libraries():
+        nonlocal launch_url
         for proc in Path("/proc").glob("[0-9]*"):
             try:
                 if (proc / "exe").resolve() != renderer:
                     continue
-                if ("LOCAL_API_DESKTOP_DATA=" + env["LOCAL_API_DESKTOP_DATA"]).encode() not in (proc / "environ").read_bytes().split(b"\0"):
+                process_env = (proc / "environ").read_bytes().split(b"\0")
+                if ("LOCAL_API_DESKTOP_DATA=" + env["LOCAL_API_DESKTOP_DATA"]).encode() not in process_env:
                     continue
                 names = {line.split()[-1] for line in (proc / "maps").read_text().splitlines()
                          if "/lib" in line}
@@ -70,8 +76,20 @@ def run_journey(package, profile, evidence, crash):
             assert any("libgtk-4" in name for name in names), "GTK 4 is missing"
             browser = re.compile(r"webkit|electron|chromium|libcef|javascriptcore|webview2", re.I)
             assert not any(browser.search(Path(name).name) for name in names), "Browser runtime mapped"
+            launch_url = next(v.split(b"=", 1)[1].decode() for v in process_env
+                              if v.startswith(b"LOCAL_API_NATIVE_SESSION="))
             return True
         return False
+
+    def session_api(path, body=None):
+        address = urlsplit(launch_url)
+        assert address.scheme == "http" and address.hostname == "127.0.0.1" and address.port
+        token = parse_qs(address.fragment)["token"][0]
+        request = Request(f"http://127.0.0.1:{address.port}/api" + path,
+                          data=json.dumps(body).encode() if body is not None else None,
+                          headers={"content-type": "application/json", "x-local-token": token})
+        with urlopen(request, timeout=5) as response:
+            return json.load(response)
 
     def saved_body():
         files = list(projects.glob("*/apis/*.json"))
@@ -109,6 +127,22 @@ def run_journey(package, profile, evidence, crash):
 
     with launch() as (proc, win):
         capture(win, "light")
+        keys("mousemove", "--window", win, "1157", "835", "click", "1")
+        until(lambda: max(pixel(win, 75, 25)) < 175 and min(pixel(win, 985, 144)) >= 253,
+              "the centered appearance preferences")
+        capture(win, "appearance")
+        keys("key", "Escape")
+        until(lambda: ready(win), "the request workspace after preferences")
+        keys("mousemove", "--window", win, "25", "262", "click", "1")
+        keys("mousemove", "--window", win, "1120", "121", "click", "1")
+        time.sleep(0.25)
+        capture(win, "database-manager")
+        keys("mousemove", "--window", win, "1124", "168", "click", "1")
+        until(lambda: pixel(win, 360, 600)[2] - pixel(win, 360, 600)[0] > 75,
+              "the local database query action")
+        capture(win, "database")
+        keys("mousemove", "--window", win, "25", "138", "click", "1")
+        until(lambda: ready(win), "the reopened HTTP workspace")
         keys("mousemove", "--window", win, "25", "813", "click", "1")
         until(lambda: max(pixel(win, 75, 25)) < 175 and min(pixel(win, 650, 365)) > 215,
               "the centered recycle bin and its dimmed backdrop")
@@ -149,8 +183,22 @@ def run_journey(package, profile, evidence, crash):
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=8)
         else:
-            keys("key", "--clearmodifiers", "ctrl+q")
-            assert proc.wait(timeout=12) == 0, "Native Quit did not finish cleanly"
+            project = next(projects.glob("*/apis/*.json")).parents[1]
+            route = "/projects/" + project.name + "/protocol-sessions"
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen(1)
+                listener.settimeout(6)
+                record = session_api(route, {"type": "tcp", "host": "127.0.0.1", "port": listener.getsockname()[1]})
+                with listener.accept()[0] as peer:
+                    until(lambda: session_api(route + "/" + record["id"])["state"] == "open",
+                          "an active loopback connection before native Quit")
+                    keys("key", "--clearmodifiers", "ctrl+q")
+                    assert proc.wait(timeout=12) == 0, "Native Quit did not finish cleanly"
+                    peer.settimeout(2)
+                    assert peer.recv(1) == b"", "Quit left the protocol connection open"
+            finished = json.loads((project / "history/protocols.json").read_text())
+            assert len(finished) == 1 and finished[0]["id"] == record["id"], "Missing persisted shutdown receipt"
     with launch() as (_, win):
         assert saved_body() and response_count() == 1, "Unexpected automatic replay"
         keys("mousemove", "--window", win, "1002", "157", "click", "1")

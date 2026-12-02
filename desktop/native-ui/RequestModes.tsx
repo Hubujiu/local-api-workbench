@@ -1,6 +1,6 @@
 import { Clipboard, Scroll, View, signal } from "nsh";
 import { AlertDialog } from "nsh/base";
-import { Button, Field, Label, colors, row } from "./controls";
+import { caption, Button, Field, Label, colors, row } from "./controls";
 import { mockURL } from "../../public/mock-target.js";
 import type { RecordData, Workspace } from "./workspace";
 
@@ -101,9 +101,9 @@ export function RequestModes(p: { w: Workspace }) {
         <If when={w.mode() === "设计"}>
           {() => (
             <View style={{ gap: 8 }}>
-              <Label>接口名称</Label>
+              <Label>{caption("接口名称")}</Label>
               <Field
-                label="接口名称"
+                label={caption("接口名称")}
                 value={r().name}
                 change={(name) => w.edit({ name })}
               />
@@ -115,9 +115,9 @@ export function RequestModes(p: { w: Workspace }) {
                 change={(description) => w.edit({ description })}
                 style={{ height: 72 }}
               />
-              <Label>请求数据结构</Label>
+              <Label>{caption("请求数据结构")}</Label>
               <Field
-                label="请求 JSON Schema"
+                label={caption("请求 JSON Schema")}
                 value={schema() || JSON.stringify(r().schema || {}, null, 2)}
                 multiline
                 change={(v) => {
@@ -149,8 +149,8 @@ export function RequestModes(p: { w: Workspace }) {
             <View style={{ gap: 8 }}>
               <View style={{ ...row, gap: 8 }}>
                 <Field
-                  label="用例名称"
-                  placeholder="用例名称"
+                  label={caption("用例名称")}
+                  placeholder={caption("用例名称")}
                   value={title()}
                   change={title.set}
                   style={{ flex: 1 }}
@@ -174,7 +174,7 @@ export function RequestModes(p: { w: Workspace }) {
                   >
                     <Label style={{ flex: 1 }}>{item().name}</Label>
                     <Button
-                      label="执行"
+                      label={caption("执行")}
                       disabled={!!active()}
                       onPress={() => w.act(() => run(item().request, false))}
                     />
@@ -198,9 +198,9 @@ export function RequestModes(p: { w: Workspace }) {
                   change={runs.set}
                   style={{ width: 80 }}
                 />
-                <Label>并发数</Label>
+                <Label>{caption("并发数")}</Label>
                 <Field
-                  label="并发数"
+                  label={caption("并发数")}
                   value={workers()}
                   change={workers.set}
                   style={{ width: 80 }}
@@ -266,7 +266,7 @@ export function RequestModes(p: { w: Workspace }) {
                       }
                     />
                     <Field
-                      label="响应正文"
+                      label={caption("响应正文")}
                       value={list()[index()].body || ""}
                       multiline
                       change={(body) =>

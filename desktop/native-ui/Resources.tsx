@@ -1,6 +1,8 @@
 import { Scroll, View, signal } from "nsh";
 import { TextView } from "nsh/base";
-import { Button, Field, Glyph, Label, colors, row } from "./controls";
+import { caption, Button, Field, Glyph, Label, colors, row } from "./controls";
+import { DatabaseConnection, DatabaseManager } from "./Database";
+import { Directory } from "./Directory";
 import { groupRecentHistory } from "../../public/recent-history-model.js";
 import { saveModel } from "../../public/model-edit.js";
 import type { RecordData, Workspace } from "./workspace";
@@ -79,19 +81,19 @@ function Documents(p: Props) {
             }}
           >
             <Field
-              label="文档标题"
+              label={caption("文档标题")}
               value={document()?.title || ""}
               change={(title) => change({ title })}
               style={{ fontSize: 17, fontWeight: "600" }}
             />
             <View style={{ ...row, gap: 6 }}>
               <Button
-                label="编辑"
+                label={caption("编辑")}
                 selected={!preview()}
                 onPress={() => preview.set(false)}
               />
               <Button
-                label="预览"
+                label={caption("预览")}
                 selected={preview()}
                 onPress={() => preview.set(true)}
               />
@@ -102,7 +104,7 @@ function Documents(p: Props) {
               when={preview()}
               else={
                 <Field
-                  label="Markdown 正文"
+                  label={caption("Markdown 正文")}
                   multiline
                   value={document()?.content || ""}
                   change={(content) => change({ content })}
@@ -267,7 +269,12 @@ function Models(p: Props) {
           change={filter.set}
           style={{ flex: 1 }}
         />
-        <Button label="新建模型" icon="add" outline onPress={() => edit(-1)} />
+        <Button
+          label={caption("新建模型")}
+          icon="add"
+          outline
+          onPress={() => edit(-1)}
+        />
       </View>
       <Each
         of={data()
@@ -291,9 +298,9 @@ function Models(p: Props) {
             <Label bold style={{ flex: 1, marginLeft: 8 }}>
               {x().m.name}
             </Label>
-            <Button label="编辑" onPress={() => edit(x().i)} />
+            <Button label={caption("编辑")} onPress={() => edit(x().i)} />
             <Button
-              label="应用到当前接口"
+              label={caption("应用到当前接口")}
               disabled={!w.current()}
               onPress={() => {
                 w.edit({ schema: JSON.parse(JSON.stringify(x().m.schema)) });
@@ -313,8 +320,8 @@ function Models(p: Props) {
         {() => (
           <View style={{ gap: 8 }}>
             <Field
-              label="模型名称"
-              placeholder="模型名称"
+              label={caption("模型名称")}
+              placeholder={caption("模型名称")}
               value={name()}
               change={name.set}
             />
@@ -333,11 +340,44 @@ function Models(p: Props) {
               )}
             </If>
             <View style={{ ...row, justifyContent: "flex-end", gap: 8 }}>
-              <Button label="取消" onPress={() => index.set(null)} />
+              <Button label={caption("取消")} onPress={() => index.set(null)} />
               <Button label="保存模型" primary onPress={save} />
             </View>
           </View>
         )}
+      </If>
+    </View>
+  );
+}
+function Dictionary(p: Props) {
+  const page = signal<"models" | "database-manager" | "database">("models");
+  const manage = () => page.set("database-manager");
+  return (
+    <View style={{ gap: 12 }}>
+      <If when={page() === "models"}>
+        {() => (
+          <View style={{ gap: 14 }}>
+            <View style={{ ...row, justifyContent: "space-between", gap: 8 }}>
+              <Label id="resource-heading" size={20} bold>
+                {caption("数据字典")}
+              </Label>
+              <Button label={caption("数据库管理")} outline onPress={manage} />
+            </View>
+            <Models w={p.w} />
+          </View>
+        )}
+      </If>
+      <If when={page() === "database-manager"}>
+        {() => (
+          <DatabaseManager
+            w={p.w}
+            back={() => page.set("models")}
+            configure={() => page.set("database")}
+          />
+        )}
+      </If>
+      <If when={page() === "database"}>
+        {() => <DatabaseConnection w={p.w} manage={manage} />}
       </If>
     </View>
   );
@@ -353,22 +393,45 @@ export function Resources(p: Props) {
       trash: "回收站",
       settings: "项目基本信息",
       apis: "APIs",
+      directory: "目录",
     })[w.pane()];
   return (
     <Scroll style={{ flex: 1, padding: 24, backgroundColor: colors().bg }}>
-      <Label
-        id={
-          w.pane() === "settings" ? "project-basic-heading" : "resource-heading"
-        }
-        size={20}
-        bold
-        style={{ marginBottom: 18 }}
-      >
-        {title()}
-      </Label>
+      <If when={w.pane() !== "dictionary" && w.pane() !== "directory"}>
+        {() => (
+          <Label
+            id={
+              w.pane() === "settings"
+                ? "project-basic-heading"
+                : "resource-heading"
+            }
+            size={20}
+            bold
+            style={{ marginBottom: 18 }}
+          >
+            {caption(title())}
+          </Label>
+        )}
+      </If>
       <If when={w.pane() === "recent"}>{() => <History w={w} />}</If>
+      <If when={w.pane() === "directory"}>
+        {() => (
+          <Each of={[w.activeFolder()]} key={(f) => f}>
+            {() => <Directory w={w} />}
+          </Each>
+        )}
+      </If>
       <If when={w.pane() === "docs"}>{() => <Documents w={w} />}</If>
-      <If when={w.pane() === "dictionary"}>{() => <Models w={w} />}</If>
+      <If when={w.pane() === "dictionary"}>
+        {() => (
+          <Each
+            of={w.project()?.id ? [w.project()!.id as string] : []}
+            key={(id) => id}
+          >
+            {() => <Dictionary w={w} />}
+          </Each>
+        )}
+      </If>
       <If when={w.pane() === "git"}>
         {() => (
           <View style={{ gap: 12, alignItems: "flex-start" }}>
@@ -394,22 +457,22 @@ export function Resources(p: Props) {
       <If when={w.pane() === "settings"}>
         {() => (
           <View style={{ maxWidth: 650, gap: 10 }}>
-            <Label>项目名称</Label>
+            <Label>{caption("项目名称")}</Label>
             <Field
-              label="项目名称"
+              label={caption("项目名称")}
               value={w.project()?.name || ""}
               change={(name) => w.updateProject({ name })}
             />
-            <Label>项目描述</Label>
+            <Label>{caption("项目描述")}</Label>
             <Field
-              label="项目描述"
+              label={caption("项目描述")}
               value={w.project()?.description || ""}
               multiline
               change={(description) => w.updateProject({ description })}
               style={{ height: 80 }}
             />
             <Button
-              label="保存项目"
+              label={caption("保存项目")}
               primary
               style={{ alignSelf: "flex-start", marginTop: 6 }}
               onPress={() => w.act(w.save)}
