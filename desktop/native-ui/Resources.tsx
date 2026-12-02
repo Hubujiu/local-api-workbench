@@ -342,38 +342,6 @@ function Models(p: Props) {
     </View>
   );
 }
-function RecycleBin(p: Props) {
-  const w = p.w;
-  const rows = () =>
-    (w.project()?.requests || []).filter(
-      (r: RecordData) => r.deletedAt,
-    ) as RecordData[];
-  return (
-    <View style={{ gap: 7 }}>
-      <Each of={rows()} key={(r) => r.id}>
-        {(r) => (
-          <View
-            style={{
-              ...row,
-              height: 42,
-              paddingHorizontal: 8,
-              borderBottomWidth: 1,
-              borderColor: colors().line,
-            }}
-          >
-            <Glyph name="♲" />
-            <Label style={{ flex: 1, marginLeft: 8 }}>{r().name}</Label>
-            <Button
-              label="恢复"
-              onPress={() => w.act(() => w.recycle(r().id, true))}
-            />
-          </View>
-        )}
-      </Each>
-      <If when={!rows().length}>{() => <Empty text="回收站为空" />}</If>
-    </View>
-  );
-}
 export function Resources(p: Props) {
   const w = p.w;
   const title = () =>
@@ -401,7 +369,6 @@ export function Resources(p: Props) {
       <If when={w.pane() === "recent"}>{() => <History w={w} />}</If>
       <If when={w.pane() === "docs"}>{() => <Documents w={w} />}</If>
       <If when={w.pane() === "dictionary"}>{() => <Models w={w} />}</If>
-      <If when={w.pane() === "trash"}>{() => <RecycleBin w={w} />}</If>
       <If when={w.pane() === "git"}>
         {() => (
           <View style={{ gap: 12, alignItems: "flex-start" }}>

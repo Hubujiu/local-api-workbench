@@ -23,6 +23,7 @@ import {
   type Wire,
 } from "./Protocols";
 import { Resources } from "./Resources";
+import { RecycleBin } from "./RecycleBin";
 import {
   activeFolderPaths,
   allocateFolderPath,
@@ -150,6 +151,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     refList: any,
     refTabAdd: any,
     refTabActions: any,
+    refTrash: any,
+    refPanelClose: any,
     panelSequence = 0;
   const visibleSide = () => width() >= 610;
   const sideWidth = () => Math.min(side(), Math.max(175, width() * 0.33));
@@ -172,6 +175,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     input.set("");
     projectSearch.set("");
     popup.set(name);
+    if (name === "trash")
+      setTimeout(() => {
+        if (popup() === "trash") refPanelClose?.focus();
+      }, 0);
     if (anchor)
       void anchor.measure().then((m: any) => {
         if (!m || seq !== panelSequence) return;
@@ -218,14 +225,20 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   };
   const dismiss = () => {
     const name = popup();
+    if (name === "trash" && w.lifecycle()) return;
     ++panelSequence;
     popup.set("");
     if (name === "projects") refProject?.focus();
     if (name === "create") createOpener?.focus();
+    if (name === "trash") refTrash?.focus();
     if (name === "tabs") refList?.focus();
     if (name === "tab-actions") refTabActions?.focus();
   };
   function enterPage(page: Pane) {
+    if (page === "trash") {
+      show("trash");
+      return;
+    }
     protocol.set("");
     popup.set("");
     expanded.set(false);
@@ -247,14 +260,22 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   }
   const popupWidth = () =>
     Math.min(
-      popup() === "create"
-        ? 446
-        : ["tabs", "tab-actions"].includes(popup())
-          ? 238
-          : 390,
+      popup() === "trash"
+        ? 800
+        : popup() === "create"
+          ? 446
+          : ["tabs", "tab-actions"].includes(popup())
+            ? 238
+            : 390,
       width() - 24,
     );
-  const panelTop = () => menuAnchor()?.y ?? (popup() === "create" ? 100 : 44);
+  const panelTop = () =>
+    menuAnchor()?.y ??
+    (popup() === "trash"
+      ? Math.max(12, (windowSize().height - 459) / 2)
+      : popup() === "create"
+        ? 100
+        : 44);
   const panelLeft = () =>
     menuAnchor()?.x ??
     (popup() === "create"
@@ -537,6 +558,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         newProject: "新建项目",
         folder: "新建目录",
         share: "分享接口",
+        trash: "回收站",
         "design-preview": "接口预览",
         send: "发送选项",
         save: "保存选项",
@@ -702,6 +724,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               >
                 <Button
                   id={"page-" + page()[0]}
+                  bind={
+                    page()[0] === "trash"
+                      ? (v) => {
+                          refTrash = v;
+                        }
+                      : undefined
+                  }
                   title={page()[1]}
                   selected={w.pane() === page()[0]}
                   style={{
@@ -1452,6 +1481,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 right: 0,
                 bottom: 0,
                 left: 0,
+                backgroundColor:
+                  popup() === "trash" ? "rgba(0,0,0,0.44)" : "transparent",
               }}
               onPress={dismiss}
             />
@@ -1473,10 +1504,16 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 left: panelLeft(),
                 width: popupWidth(),
                 maxHeight: Math.min(580, windowSize().height - panelTop() - 12),
-                padding: 12,
+                height:
+                  popup() === "trash"
+                    ? Math.min(459, windowSize().height - 24)
+                    : undefined,
+                padding: popup() === "trash" ? 0 : 12,
+                paddingHorizontal: popup() === "trash" ? 20 : 12,
+                paddingBottom: popup() === "trash" ? 12 : undefined,
                 gap: 8,
                 backgroundColor: colors().surface,
-                borderWidth: 1,
+                borderWidth: popup() === "trash" ? 0 : 1,
                 borderColor: colors().edge,
                 borderRadius: popup() === "create" ? 6 : 7,
                 boxShadow: colors().shadow,
@@ -1511,13 +1548,35 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <If
                     when={popup() === "projects"}
                     else={
-                      <View style={{ gap: 9 }}>
+                      <View
+                        style={{
+                          gap: popup() === "trash" ? 0 : 9,
+                          flex: popup() === "trash" ? 1 : undefined,
+                          minHeight: 0,
+                        }}
+                      >
                         <View
-                          style={{ ...row, justifyContent: "space-between" }}
+                          style={{
+                            ...row,
+                            justifyContent: "space-between",
+                            height: popup() === "trash" ? 54 : undefined,
+                          }}
                         >
-                          <Label bold>{popupTitle()}</Label>
-                          <Button title="关闭" icon="close" onPress={dismiss} />
+                          <Label bold size={popup() === "trash" ? 16 : 13}>
+                            {popupTitle()}
+                          </Label>
+                          <Button
+                            title="关闭"
+                            icon="close"
+                            bind={(v) => {
+                              refPanelClose = v;
+                            }}
+                            onPress={dismiss}
+                          />
                         </View>
+                        <If when={popup() === "trash"}>
+                          {() => <RecycleBin w={w} />}
+                        </If>
                         <If when={popup() === "design-preview"}>
                           {() => (
                             <Scroll style={{ maxHeight: 350 }}>

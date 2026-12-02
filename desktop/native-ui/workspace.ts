@@ -4,6 +4,7 @@ import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
 import { nativeRequestLifecycleOperation } from "../../public/native-request-lifecycle.js";
+import { recycleBinEntries } from "../../public/recycle-bin-model.js";
 import { localSession, serviceFetch } from "./session.js";
 export type RecordData = Record<string, any>;
 export type Pane =
@@ -233,12 +234,13 @@ export function createWorkspace(session: string, desktop?: any) {
     documentId.set(doc.id);
     pane.set("docs");
   }
-  async function save() {
+  async function save(duringLifecycle = false) {
+    if (lifecycle() && !duringLifecycle) throw Error("请等待回收站操作完成");
     checkDraft();
     if (saveInProgress) {
       const owner = generation;
       await saveInProgress;
-      if (owner === generation && dirty()) await save();
+      if (owner === generation && dirty()) await save(duringLifecycle);
       return;
     }
     saveInProgress = persist().finally(() => {
@@ -277,7 +279,7 @@ export function createWorkspace(session: string, desktop?: any) {
   async function send() {
     const target = current(),
       p = project();
-    if (!p || !target || running()) return;
+    if (!p || !target || running() || lifecycle()) return;
     checkDraft(target.id);
     if (!target.url?.trim()) {
       say("请先输入 URL");
@@ -361,6 +363,73 @@ export function createWorkspace(session: string, desktop?: any) {
       select(copy.id);
     say("已创建接口副本");
   }
+  const trashEntries = (): RecordData[] =>
+    project() ? recycleBinEntries(project(), projects()) : [];
+  const configVersion = (data: RecordData) =>
+    data.configRevision ?? data.revision ?? 0;
+  function checkReceipt(saved: RecordData, snapshot: RecordData) {
+    if (
+      saved?.id !== snapshot.id ||
+      saved.configRevision !== configVersion(snapshot) + 1 ||
+      typeof saved._diskFingerprint !== "string" ||
+      !Array.isArray(saved.requests)
+    )
+      throw Error("回收站操作回执不完整，请刷新项目核对");
+  }
+  async function restoreStoredRequest(
+    owner: RecordData,
+    item: RecordData,
+    epoch: number,
+    version: number,
+  ) {
+    const path = projectPath();
+    const snapshot = await api(path);
+    if (
+      generation !== epoch ||
+      change !== version ||
+      configVersion(snapshot) !== configVersion(owner) ||
+      snapshot._diskFingerprint !== owner._diskFingerprint
+    )
+      throw Error("项目已有其他修改，请刷新后重新恢复");
+    const row = snapshot.requests.find((r: RecordData) => r.id === item.id);
+    if (!row?.deletedAt) return false;
+    if (row.deletedAt !== item.deletedAt)
+      throw Error("接口回收状态已变化，请刷新后核对");
+    delete row.deletedAt;
+    const saved = await api(path, "PUT", {
+      ...snapshot,
+      history: [],
+      runs: [],
+    });
+    checkReceipt(saved, snapshot);
+    const confirmed = saved.requests.find((r: RecordData) => r.id === item.id);
+    const live = project();
+    if (
+      !live ||
+      generation !== epoch ||
+      !confirmed ||
+      confirmed.deletedAt ||
+      live.requests.find((r: RecordData) => r.id === item.id)?.deletedAt !==
+        item.deletedAt
+    )
+      throw Error("请重新加载以核对恢复状态");
+    project.set({
+      ...live,
+      requests: live.requests.map((r: RecordData) => {
+        if (r.id !== item.id) return r;
+        const updated = { ...r };
+        delete updated.deletedAt;
+        return updated;
+      }),
+      revision: saved.revision,
+      configRevision: saved.configRevision,
+      _diskFingerprint: saved._diskFingerprint,
+      updatedAt: saved.updatedAt,
+      history: saved.history,
+      runs: saved.runs,
+    });
+    return true;
+  }
   async function recycle(id: string, restore = false) {
     const owner = project(),
       item = owner?.requests?.find((r: RecordData) => r.id === id);
@@ -376,9 +445,10 @@ export function createWorkspace(session: string, desktop?: any) {
     checkDraft(id);
     const epoch = generation,
       version = change;
-    const intent = owner.settings?.nativeInheritance
-      ? nativeRequestLifecycleOperation(owner, id, restore)
-      : null;
+    const intent =
+      owner.settings?.nativeInheritance && item.nativeInheritance
+        ? nativeRequestLifecycleOperation(owner, id, restore)
+        : null;
     const confirm = intent
       ? intent.confirmation
       : restore
@@ -419,7 +489,7 @@ export function createWorkspace(session: string, desktop?: any) {
             change !== version
           )
             return;
-          await save();
+          await save(true);
         }
         if (epoch !== generation || change !== version || dirty()) return;
         const current = project()!;
@@ -440,7 +510,10 @@ export function createWorkspace(session: string, desktop?: any) {
         if (epoch !== generation || change !== version || data.id !== owner.id)
           throw Error("请重新加载以核对回收状态");
         project.set(data);
-      } else {
+      } else if (
+        !restore ||
+        !(await restoreStoredRequest(owner, item, epoch, version))
+      ) {
         const updated = { ...item };
         if (restore) delete updated.deletedAt;
         else updated.deletedAt = new Date().toISOString();
@@ -455,6 +528,176 @@ export function createWorkspace(session: string, desktop?: any) {
         if (!selected() && requests()[0]) select(requests()[0].id);
       }
       say(restore ? "已恢复接口" : "已移到回收站");
+    } finally {
+      lifecycle.set(false);
+    }
+  }
+  async function restoreEntry(entry: RecordData) {
+    if (entry.kind === "request") return recycle(entry.id, true);
+    if (lifecycle() || running() || saving()) throw Error("请等待当前操作完成");
+    const epoch = generation,
+      owner = project();
+    if (
+      !owner ||
+      !trashEntries().some((x) => x.kind === entry.kind && x.id === entry.id)
+    )
+      throw Error("回收站内容已变化");
+    lifecycle.set(true);
+    try {
+      if (entry.kind === "project") {
+        const path = "/projects/" + encodeURIComponent(entry.id);
+        const snapshot = await api(path);
+        if (!snapshot.archived) throw Error("项目已恢复，请重新加载项目列表");
+        const saved = await api(path, "PUT", {
+          ...snapshot,
+          archived: false,
+          history: [],
+          runs: [],
+        });
+        checkReceipt(saved, snapshot);
+        if (saved.archived) throw Error("项目恢复未确认");
+        projects.set(await api("/projects"));
+        say("项目已恢复");
+        return;
+      }
+      if (entry.kind !== "batch") throw Error("未知回收站项目");
+      const version = change;
+      if (dirty()) {
+        const choice = await AlertDialog.show({
+          title: "保存当前修改",
+          description: "先保存当前项目修改，再恢复整批资源？",
+          actions: [
+            { id: "cancel", label: "取消", role: "cancel" },
+            { id: "save", label: "保存并继续" },
+          ],
+        });
+        if (
+          choice.action !== "save" ||
+          generation !== epoch ||
+          change !== version
+        )
+          return;
+        await save(true);
+      }
+      if (generation !== epoch || change !== version || dirty())
+        throw Error("项目已变化，请重新确认恢复");
+      const current = project()!,
+        native = Boolean(current.settings?.nativeInheritance);
+      const prior = owner.apiResourceTrash?.batches.find(
+        (b: RecordData) => b.id === entry.id,
+      );
+      const batch = current.apiResourceTrash?.batches.find(
+        (b: RecordData) => b.id === entry.id,
+      );
+      if (
+        !batch ||
+        batch.restoredAt ||
+        JSON.stringify(batch) !== JSON.stringify(prior)
+      )
+        throw Error("回收范围已变化，请重新确认");
+      const saved = await api(
+        projectPath() +
+          (native ? "/native-inheritance-edit" : "/api-resource-restore"),
+        "POST",
+        {
+          configRevision: configVersion(current),
+          ...(native
+            ? { operation: { type: "restore-folder", batchId: entry.id } }
+            : { batchId: entry.id }),
+        },
+      );
+      checkReceipt(saved, current);
+      const restored = native
+        ? saved.settings?.nativeInheritance?.folderLifecycle?.records.some(
+            (r: RecordData) => r.batchId === entry.id && r.state === "restored",
+          )
+        : saved.apiResourceTrash?.batches.some(
+            (b: RecordData) => b.id === entry.id && b.restoredAt,
+          );
+      if (!restored || generation !== epoch || change !== version)
+        throw Error("请重新加载以核对批次恢复结果");
+      project.set(saved);
+      say("已恢复到 APIs");
+    } finally {
+      lifecycle.set(false);
+    }
+  }
+  async function purgeEntries(entries: RecordData[]) {
+    if (
+      !entries.length ||
+      entries.some((e) => e.kind !== "request" && e.kind !== "batch")
+    )
+      throw Error("请选择可彻底删除的回收资源");
+    if (lifecycle() || saving() || running()) throw Error("请等待当前操作完成");
+    const owner = project()!,
+      epoch = generation,
+      version = change;
+    const targets = entries.map(({ kind, id }) => ({ kind, id }));
+    if (
+      !targets.every((t) =>
+        trashEntries().some((e) => e.kind === t.kind && e.id === t.id),
+      )
+    )
+      throw Error("回收站内容已变化");
+    lifecycle.set(true);
+    try {
+      const saved = await api(projectPath() + "/api-resource-purge", "POST", {
+        configRevision: configVersion(owner),
+        fingerprint: owner._diskFingerprint,
+        targets,
+      });
+      checkReceipt(saved, owner);
+      const remaining = new Set(saved.requests.map((r: RecordData) => r.id));
+      if (
+        generation !== epoch ||
+        change !== version ||
+        (owner.apiResourceTrash &&
+          !Array.isArray(saved.apiResourceTrash?.batches)) ||
+        targets.some((t) =>
+          t.kind === "batch"
+            ? saved.apiResourceTrash?.batches.some(
+                (b: RecordData) => b.id === t.id,
+              )
+            : remaining.has(t.id),
+        )
+      )
+        throw Error("删除结果待核对，请重新加载项目");
+      const next: RecordData = {
+        ...owner,
+        requests: owner.requests.filter(
+          (r: RecordData) => !r.deletedAt || remaining.has(r.id),
+        ),
+        revision: saved.revision,
+        configRevision: saved.configRevision,
+        _diskFingerprint: saved._diskFingerprint,
+        updatedAt: saved.updatedAt,
+        history: saved.history,
+        runs: saved.runs,
+      };
+      for (const key of ["apiResourceTrash", "requestDefinitionHistory"])
+        if (saved[key]) next[key] = saved[key];
+      if (owner.settings?.nativeInheritance) {
+        const graph = owner.settings.nativeInheritance,
+          updated = saved.settings.nativeInheritance;
+        const folders = new Set(
+          updated.folders.map((f: RecordData) => f.sourceId),
+        );
+        next.settings = {
+          ...owner.settings,
+          nativeInheritance: {
+            ...graph,
+            folders: graph.folders.filter((f: RecordData) =>
+              folders.has(f.sourceId),
+            ),
+            bindings: graph.bindings.filter((b: RecordData) =>
+              remaining.has(b.requestId),
+            ),
+            folderLifecycle: updated.folderLifecycle,
+          },
+        };
+      }
+      project.set(next);
+      say("已彻底删除所选资源");
     } finally {
       lifecycle.set(false);
     }
@@ -558,6 +801,10 @@ export function createWorkspace(session: string, desktop?: any) {
     mcp,
     clone,
     recycle,
+    restoreEntry,
+    trashEntries,
+    purgeEntries,
+    lifecycle,
     graphqlDrafts,
     pendingGraphql,
     documentId,

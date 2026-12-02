@@ -489,7 +489,10 @@ test("cloning, cancelling removal and restoring a saved request preserves indepe
   await app.press("id:delete");
   await app.press("id:page-trash");
   await app.waitFor("text:创建用户 副本");
+  app.onDialog(() => "确认恢复");
   await app.press("text:恢复");
+  await app.waitFor("text:已恢复接口");
+  await app.keyboard.press("Escape");
   await app.keyboard.press("mod+s");
   await app.waitFor("text:已保存到本地");
   const saved = JSON.parse(
@@ -506,6 +509,42 @@ test("cloning, cancelling removal and restoring a saved request preserves indepe
     [request.body, false],
     [request.body, false],
   ]);
+});
+
+test("restoring a stored request from the centered recycle bin leaves an unrelated URL draft on screen", async () => {
+  const removed = {
+    ...request,
+    id: "removed",
+    name: "已回收接口",
+    deletedAt: "2026-01-01T10:00:00Z",
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: server({
+      configRevision: 1,
+      _diskFingerprint: "base",
+      requests: [request, removed],
+    }),
+  });
+  await app.waitFor("id:url");
+  await app.clear("id:url");
+  await app.type("id:url", "http://127.0.0.1/unsaved");
+  await app.press("id:page-trash");
+  await app.waitFor("text:已回收接口");
+  const dialog = app.layout("id:native-panel")!;
+  expect([dialog.x, dialog.width, dialog.height]).toEqual([194, 800, 459]);
+  app.onDialog(() => "确认恢复");
+  await app.press("text:恢复");
+  await app.waitFor("text:已恢复接口");
+  const snapshot = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  );
+  expect(snapshot.requests[0].url).toBe(request.url);
+  expect(Boolean(snapshot.requests[1].deletedAt)).toBe(false);
+  await app.keyboard.press("Escape");
+  expect(app.value("id:url")).toBe("http://127.0.0.1/unsaved");
 });
 
 test("minimum window still exposes send, the active request and scrollable creation actions", async () => {
