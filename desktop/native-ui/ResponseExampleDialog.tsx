@@ -37,6 +37,7 @@ export function ResponseExampleDialog(p: {
   function save() {
     try {
       const request = w.current();
+      if (original) w.exampleDrafts.assertReplaceable(original);
       if (
         w.project()?.id !== project ||
         request?.id !== r.id ||

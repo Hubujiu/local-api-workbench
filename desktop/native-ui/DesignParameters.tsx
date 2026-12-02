@@ -5,7 +5,7 @@ import { Button, Choice, Glyph, Label, colors, row } from "./controls";
 import { DesignHeading } from "./DesignMetadata";
 import { DesignPairs } from "./DesignPairs";
 import { DesignTabs } from "./DesignTabs";
-import { AuthScope } from "./ProjectParameters";
+import { RequestAuth } from "./RequestAuth";
 import type { RecordData, Workspace } from "./workspace";
 
 function DesignBody(p: { w: Workspace }) {
@@ -209,14 +209,7 @@ export function DesignParameters(p: { w: Workspace }) {
           )}
         </If>
         <If when={tab() === "body"}>{() => <DesignBody w={w} />}</If>
-        <If when={tab() === "auth"}>
-          {() => (
-            <AuthScope
-              value={r().auth || { type: "none" }}
-              change={(auth) => w.edit({ auth })}
-            />
-          )}
-        </If>
+        <If when={tab() === "auth"}>{() => <RequestAuth w={w} />}</If>
       </View>
     </View>
   );

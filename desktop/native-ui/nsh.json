@@ -35,6 +35,9 @@
       "max": 1
     },
     "application": true,
-    "picker": true
+    "picker": true,
+    "openUrl": {
+      "schemes": ["http", "https"]
+    }
   }
 }

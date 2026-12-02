@@ -2500,3 +2500,240 @@ test("native debug Cookie library keeps failed edits and masks receipts while pa
     0,
   );
 });
+
+test("native request auth preserves inactive method drafts but transmits and saves only the selected method", async () => {
+  const app = await launch();
+  await app.waitFor("id:param-auth");
+  await app.press("id:param-auth");
+  await app.press("id:request-auth");
+  await app.press("text:Basic auth");
+  await app.type("id:auth-field-username", "reader");
+  await app.type("id:auth-field-password", "example-only");
+  await app.press("id:request-auth");
+  await app.press("text:Bearer Token");
+  await app.type("id:auth-field-token", "demo-token");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  );
+  expect(saved.requests[0].auth).toEqual({
+    type: "bearer",
+    token: "demo-token",
+  });
+  expect(JSON.stringify(saved).includes("example-only")).toBe(false);
+  await app.press("id:param-query");
+  await app.press("id:param-auth");
+  await app.press("id:request-auth");
+  await app.press("text:Basic auth");
+  expect(app.value("id:auth-field-username")).toBe("reader");
+  expect(app.value("id:auth-field-password")).toBe("example-only");
+  await app.press("id:request-auth");
+  await app.press("text:无需认证");
+  await app.press("id:send");
+  await app.waitUntil(() =>
+    app.requests().some((v) => v.url.endsWith("/execute")),
+  );
+  const sent = JSON.parse(
+    app.requests().find((v) => v.url.endsWith("/execute"))!.body!,
+  ).request;
+  expect(sent.auth).toEqual({ type: "none" });
+  expect(sent.inheritAuth).toBe(false);
+});
+
+test("native OAuth applies a requested grant to the current method and can cancel the pending PIN flow", async () => {
+  const url = origin + "/api";
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server({
+        requests: [
+          {
+            ...request,
+            auth: {
+              type: "oauth2",
+              clientId: "review",
+              grantType: "client_credentials",
+            },
+          },
+        ],
+      }),
+      ["POST " + url + "/oauth/token"]: {
+        body: { accessToken: "new-example", refreshToken: "refresh-example" },
+      },
+      ["POST " + url + "/oauth1/start"]: {
+        body: { id: "test-flow", authorizationUrl: origin + "/authorize" },
+      },
+      ["POST " + url + "/oauth1/cancel"]: { body: { ok: true } },
+      ["POST " + url + "/oauth1/complete"]: {
+        body: { accessToken: "pin-access", tokenSecret: "pin-secret" },
+      },
+      ["POST " + url + "/oauth/start"]: {
+        body: {
+          id: "pkce-flow",
+          authorizationUrl: origin + "/authorize?state=ephemeral",
+          redirectUri: origin + "/callback",
+        },
+      },
+      ["GET " + url + "/oauth/status/pkce-flow"]: {
+        body: { status: "completed", result: { accessToken: "pkce-access" } },
+      },
+    },
+  });
+  await app.waitFor("id:param-auth");
+  await app.press("id:param-auth");
+  await app.press("id:auth-grant");
+  await app.waitUntil(() => app.value("id:auth-field-token") === "new-example");
+  expect(app.value("id:auth-field-refreshToken")).toBe("refresh-example");
+  expect(
+    app
+      .requests()
+      .some((v) => v.method === "PUT" || v.url.endsWith("/execute")),
+  ).toBe(false);
+  await app.press("id:request-auth");
+  await app.press("text:OAuth 1.0");
+  app.onDialog(() => "继续");
+  await app.press("id:auth-grant");
+  await app.waitFor("label:Verifier / PIN");
+  await app.press("label:打开服务授权页面");
+  expect(app.openedUrls()).toEqual([origin + "/authorize"]);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() =>
+    app.requests().some((v) => v.url.endsWith("/oauth1/cancel")),
+  );
+  expect(app.requests().some((v) => v.url.endsWith("/oauth1/complete"))).toBe(
+    false,
+  );
+  await app.press("id:auth-grant");
+  await app.waitFor("label:Verifier / PIN");
+  await app.type("label:Verifier / PIN", "345321");
+  await app.press("label:交换访问令牌");
+  await app.waitUntil(
+    () => app.value("id:auth-field-accessToken") === "pin-access",
+  );
+  expect(app.value("id:auth-field-tokenSecret")).toBe("pin-secret");
+  expect(
+    JSON.parse(
+      app.requests().find((v) => v.url.endsWith("/oauth1/complete"))!.body!,
+    ),
+  ).toEqual({ id: "test-flow", verifier: "345321" });
+  await app.press("id:request-auth");
+  await app.press("text:OAuth 2.0");
+  await app.press("label:授权方式");
+  await app.press("text:authorization_code");
+  await app.press("id:auth-grant");
+  await app.waitFor("label:回调地址");
+  expect(app.value("label:回调地址")).toBe(origin + "/callback");
+  await app.press("label:检查授权结果");
+  await app.waitUntil(() => app.value("id:auth-field-token") === "pkce-access");
+  expect(
+    app
+      .requests()
+      .some((v) => v.method === "PUT" || v.url.endsWith("/execute")),
+  ).toBe(false);
+});
+
+test("a delayed native OAuth grant cannot write into a changed authentication method", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    clock: {},
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server({
+        requests: [
+          { ...request, auth: { type: "oauth2", clientId: "before" } },
+        ],
+      }),
+      ["POST " + origin + "/api/oauth/token"]: {
+        delay: 1300,
+        body: { accessToken: "expired-grant" },
+      },
+    },
+  });
+  await app.waitFor("id:param-auth");
+  await app.press("id:param-auth");
+  await app.press("id:auth-grant");
+  await app.clear("id:auth-field-clientId");
+  await app.type("id:auth-field-clientId", "after");
+  await app.wait(1500);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const auth = JSON.parse(app.requests().find((v) => v.method === "PUT")!.body!)
+    .requests[0].auth;
+  expect(auth).toEqual({ type: "oauth2", clientId: "after" });
+});
+
+test("native response examples keep invalid JSON, restore an unsaved preset and require a matching save receipt", async () => {
+  const stored = {
+    name: "原响应",
+    status: 200,
+    body: '{"code":1}',
+    headers: { "content-type": "application/json" },
+    delayMs: 9,
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ requests: [{ ...request, examples: [stored] }] }),
+  });
+  await app.waitFor("id:response-响应示例");
+  await app.press("id:response-响应示例");
+  await app.waitFor("id:debug-example-body");
+  await app.clear("id:debug-example-body");
+  await app.type("id:debug-example-body", "{");
+  await app.keyboard.press("mod+s");
+  await app.press("id:send");
+  expect(
+    app
+      .requests()
+      .some((v) => v.method === "PUT" || v.url.endsWith("/execute")),
+  ).toBe(false);
+  await app.press("id:response-实时响应");
+  await app.press("id:response-响应示例");
+  expect(app.value("id:debug-example-body")).toBe("{");
+  expect(app.shows("text:● 有未保存修改")).toBe(true);
+  await app.press("label:撤回正文修改");
+  expect(app.shows("text:✓ 已保存")).toBe(true);
+  expect(app.value("id:debug-example-body")).toBe(stored.body);
+  expect(app.layout("id:debug-example-body")!.height).toBe(160);
+  await app.drag("id:example-resize", { x: 0, y: 48 });
+  expect(app.layout("id:debug-example-body")!.height).toBe(208);
+  await app.press("id:example-choice-failure");
+  await app.type("id:debug-example-body", "Missing");
+  await app.waitFor("id:example-choice-1");
+  await app.clear("id:debug-example-body");
+  await app.waitFor("id:example-choice-failure");
+  expect(app.shows("id:example-choice-1")).toBe(false);
+  await app.type("id:debug-example-body", "Not found");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const rows = JSON.parse(app.requests().find((v) => v.method === "PUT")!.body!)
+    .requests[0].examples;
+  expect(rows).toEqual([
+    stored,
+    {
+      name: "失败",
+      status: 404,
+      body: "Not found",
+      headers: { "content-type": "text/plain" },
+    },
+  ]);
+  await app.clear("id:debug-example-body");
+  expect(app.shows("id:example-choice-1")).toBe(true);
+  await app.press("id:example-edit");
+  await app.waitFor("id:example-name");
+  await app.clear("id:example-name");
+  await app.type("id:example-name", "保存的失败");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("label:保存的失败");
+  expect(app.requests().filter((v) => v.method === "PUT").length).toBe(1);
+  await app.press("id:example-add");
+  await app.waitFor("id:example-name");
+  await app.type("id:example-name", "忽略");
+  await app.keyboard.press("escape");
+  expect(app.shows("id:example-choice-2")).toBe(false);
+});

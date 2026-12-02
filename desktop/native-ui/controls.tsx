@@ -264,25 +264,27 @@ export function Field(p: {
   cancel?: () => void;
   bind?: (v: any) => void;
 }) {
-  let focused = false,
-    control: any,
-    timer: ReturnType<typeof setTimeout> | undefined;
-  const editKeys = signal(false),
+  let control: any, timer: ReturnType<typeof setTimeout> | undefined;
+  const focused = signal(false),
     composing = signal(false);
   effect(() => {
-    if (!p.cancel || !editKeys() || composing()) return;
+    if (!p.cancel || !focused() || composing()) return;
+    const keys: Record<string, () => void> = { escape: () => p.cancel?.() };
+    if (p.submit) keys.enter = () => p.submit?.();
     cleanup(
-      keymap.bind(
-        { enter: () => p.submit?.(), escape: () => p.cancel?.() },
-        { scope: "app", when: "always", forFocus: true, overFocused: true },
-      ),
+      keymap.bind(keys, {
+        scope: "app",
+        when: "always",
+        forFocus: true,
+        overFocused: true,
+      }),
     );
   });
   const reveal = () => {
-    if (!p.revealStart || focused) return;
+    if (!p.revealStart || focused()) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!focused) control?.setSelection(0, 0);
+      if (!focused()) control?.setSelection(0, 0);
     }, 0);
   };
   effect(() => {
@@ -299,19 +301,11 @@ export function Field(p: {
         p.bind?.(v);
         reveal();
       }}
-      onFocus={() => {
-        focused = true;
-        if (p.cancel) editKeys.set(true);
-      }}
-      onCompositionChange={(e) => {
-        if (p.cancel) composing.set(e.composing);
-      }}
+      onFocus={() => focused.set(true)}
+      onCompositionChange={(e) => composing.set(e.composing)}
       onBlur={() => {
-        focused = false;
-        if (p.cancel) {
-          editKeys.set(false);
-          composing.set(false);
-        }
+        focused.set(false);
+        composing.set(false);
         reveal();
         p.blur?.();
       }}
@@ -347,7 +341,7 @@ export function Choice(p: {
   id?: string;
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
   change: (v: string) => void;
   style?: any;
   color?: string;
@@ -361,7 +355,11 @@ export function Choice(p: {
       testID={p.id}
       disabled={p.disabled}
       accessibilityLabel={p.label}
-      items={p.options.map((x) => ({ value: x.value, title: x.label }))}
+      items={p.options.map((x) => ({
+        value: x.value,
+        title: x.label,
+        disabled: x.disabled,
+      }))}
       value={p.value}
       onChange={(e) => {
         if (e.value !== null) p.change(e.value);

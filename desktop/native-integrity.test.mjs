@@ -47,6 +47,7 @@ test("the actual native window bundles NSH views and cannot pull in the browser 
     false,
     "A WebView capability can preload WebKit on macOS",
   );
+  assert.deepEqual(capabilities.openUrl, { schemes: ["http", "https"] });
   assert.deepEqual(capabilities.network.http, [
     { host: "127.0.0.1", schemes: ["http"], pathPrefixes: ["/api"] },
   ]);

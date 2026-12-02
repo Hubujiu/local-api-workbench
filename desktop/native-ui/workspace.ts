@@ -14,6 +14,7 @@ import { sameProjectData } from "../../public/project-data-copy.js";
 import {
   lifecycle as appLifecycle,
   Clipboard,
+  computed,
   cleanup,
   effect,
   signal,
@@ -27,7 +28,10 @@ import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
 import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
-import { captureAfterSendExample } from "../../public/http-debug-example-model.js";
+import {
+  captureAfterSendExample,
+  createDebugExampleDrafts,
+} from "../../public/http-debug-example-model.js";
 import { nativeRequestLifecycleOperation } from "../../public/native-request-lifecycle.js";
 import { recycleBinEntries } from "../../public/recycle-bin-model.js";
 import { activeFolderPaths } from "../../public/folder-tree.js";
@@ -76,7 +80,7 @@ export function createWorkspace(session: string, desktop?: any) {
   const parameter = signal("body"),
     responseTab = signal("实时响应"),
     mode = signal("调试");
-  const dirty = signal(false),
+  const projectEdited = signal(false),
     saving = signal(false),
     running = signal("");
   const environment = signal(""),
@@ -150,6 +154,23 @@ export function createWorkspace(session: string, desktop?: any) {
     Record<string, { field: string; text: string; error: string }>
   >({});
   const lifecycle = signal(false);
+  const exampleSelections = new Map<string, string>();
+  const exampleDrafts = createDebugExampleDrafts();
+  const exampleRevision = signal(0);
+  const dirty = computed(
+    () =>
+      projectEdited() ||
+      (exampleRevision() > 0 &&
+        exampleDrafts.pending(project()?.requests || [])),
+  );
+  function exampleInputChanged() {
+    change++;
+    exampleRevision.set(exampleRevision() + 1);
+  }
+  function retractExampleBody(row: RecordData) {
+    if (exampleDrafts.clear(row)) exampleInputChanged();
+  }
+  const inactiveAuth = new Map<string, Map<string, RecordData>>();
   const designResponseViews = new Map<string, RecordData>();
   const caseSessions = new Map<string, ReturnType<typeof createCaseSession>>();
   const caseRun = signal<{ key: string; stop: () => Promise<void> } | null>(
@@ -315,6 +336,14 @@ export function createWorkspace(session: string, desktop?: any) {
     results.set(next);
   }
   function checkDraft(id?: string) {
+    if (
+      exampleDrafts.pending(
+        (project()?.requests || []).filter(
+          (v: RecordData) => !id || v.id === id,
+        ),
+      )
+    )
+      throw Error("请返回响应示例，修正或撤回无效正文");
     if ((!id || id === selected()) && provisionalQueryChanged())
       throw Error(
         "待命名 Query 参数选项未保存，请返回设计 Query 填写参数名，或重置待命名选项。",
@@ -390,7 +419,7 @@ export function createWorkspace(session: string, desktop?: any) {
     if (!project()) return;
     project.set({ ...project(), ...patch });
     change++;
-    dirty.set(true);
+    projectEdited.set(true);
   }
   const pathOwners = new Map<
     string,
@@ -466,6 +495,58 @@ export function createWorkspace(session: string, desktop?: any) {
     }
     updateProject(changes);
   }
+  function editExampleBody(
+    row: RecordData | undefined,
+    key: string,
+    body: string,
+  ): string | undefined {
+    const owner = project(),
+      request = current();
+    if (
+      !owner ||
+      !request ||
+      pane() !== "apis" ||
+      mode() !== "调试" ||
+      responseTab() !== "响应示例"
+    )
+      return;
+    const draft = { ...request, examples: [...(request.examples || [])] };
+    if (row && !draft.examples.includes(row))
+      throw Error("示例已变化，请重新选择");
+    if (row) {
+      const hadInvalid = !!exampleDrafts.read(row);
+      const only = exampleDrafts.soleImplicitEdit(
+        owner.id,
+        row,
+        change,
+        dirty(),
+      );
+      const restored = exampleDrafts.returnToPreset(draft, row, body);
+      if (restored) {
+        if (hadInvalid) exampleInputChanged();
+        edit({ examples: draft.examples });
+        if (only) projectEdited.set(false);
+        return restored;
+      }
+    }
+    const item = row || exampleDrafts.materializePreset(draft, key, body);
+    if (!item) return;
+    const only = exampleDrafts.soleImplicitEdit(
+      owner.id,
+      item,
+      change,
+      dirty(),
+    );
+    const previous = item.body,
+      wasInvalid = !!exampleDrafts.read(item);
+    exampleDrafts.edit(draft, item, body);
+    if (wasInvalid || exampleDrafts.read(item)) exampleInputChanged();
+    if (!row || item.body !== previous) {
+      edit({ examples: draft.examples });
+      if (only) exampleDrafts.rememberSoleEdit(owner.id, item, change);
+    }
+    return String(draft.examples.indexOf(item));
+  }
   async function choose(id: string) {
     const epoch = ++generation,
       version = change;
@@ -478,7 +559,8 @@ export function createWorkspace(session: string, desktop?: any) {
     if (version !== change && dirty())
       throw Error("切换期间草稿已变化，请重新确认");
     change = 0;
-    dirty.set(false);
+    exampleRevision.set(0);
+    projectEdited.set(false);
     project.set(data);
     tabs.set([]);
     folderTabs.set([]);
@@ -498,6 +580,8 @@ export function createWorkspace(session: string, desktop?: any) {
     descriptionViews.clear();
     pathOwners.clear();
     designParameter.set("headers");
+    inactiveAuth.clear();
+    exampleSelections.clear();
     designResponseViews.clear();
     parameter.set("body");
     environment.set(
@@ -639,6 +723,7 @@ export function createWorkspace(session: string, desktop?: any) {
               ),
             },
       payload = { ...patchRules(p), history: [], runs: [] };
+    const examples = exampleDrafts.pinSave(p, payload);
     saving.set(true);
     try {
       const data = await api(projectPath(), "PUT", payload);
@@ -652,10 +737,11 @@ export function createWorkspace(session: string, desktop?: any) {
         if (!sameProjectData(confirmed?.mockRules, stage.rules))
           throw Error("条件响应规则的保存回执不完整，请重新读取项目");
       }
+      examples.confirm(data);
       if (epoch !== generation || disposed) return;
       if (revision === change) {
         project.set(data);
-        dirty.set(false);
+        projectEdited.set(false);
       } else
         project.set({
           ...patchRules(project()!),
@@ -665,6 +751,9 @@ export function createWorkspace(session: string, desktop?: any) {
           updatedAt: data.updatedAt,
         });
       say("已保存到本地");
+    } catch (error) {
+      examples.reject();
+      throw error;
     } finally {
       saving.set(false);
     }
@@ -772,6 +861,7 @@ export function createWorkspace(session: string, desktop?: any) {
         policy &&
         draft &&
         resultVersions.get(id) === resultVersion &&
+        !exampleDrafts.pending([draft]) &&
         JSON.stringify(draft.examples || []) === previousExamples
       ) {
         const next = { ...draft, examples: JSON.parse(previousExamples) };
@@ -1745,6 +1835,11 @@ export function createWorkspace(session: string, desktop?: any) {
     designParameter,
     queryOptions,
     provisionalQueryChanged,
+    exampleSelections,
+    exampleDrafts,
+    editExampleBody,
+    retractExampleBody,
+    inactiveAuth,
     designResponseViews,
     replacePair,
     settingsSection,

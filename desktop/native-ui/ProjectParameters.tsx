@@ -289,7 +289,7 @@ export function ProjectParameters(p: {
   );
 }
 
-const authChoices: Record<string, [string, string, string[]][]> = {
+export const authChoices: Record<string, [string, string, string[]][]> = {
   asap: [["alg", "ASAP 算法", asapAlgorithms]],
   jwt: [
     ["algorithm", "JWT 算法", jwtAlgorithms],

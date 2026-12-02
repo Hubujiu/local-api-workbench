@@ -1,19 +1,27 @@
 """Drive the packaged request editor against one isolated loopback HTTP peer."""
+import base64
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 
 def exercise_debug(win, keys, paste, capture, project, session_api, until):
-    received = []
+    received, credentials, grants = [], [], []
 
     class Peer(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers.get("content-length", 0)))
-            received.append((self.path, self.headers.get("Cookie")))
-            body = b'{"token":"window-proof"}'
-            self.send_response(202)
+            data = self.rfile.read(int(self.headers.get("content-length", 0)))
+            if self.path == "/grant":
+                grants.append(parse_qs(data.decode()))
+                body = b'{"access_token":"fixture-access","token_type":"Bearer"}'
+                self.send_response(200)
+            else:
+                received.append((self.path, self.headers.get("Cookie")))
+                credentials.append(self.headers.get("Authorization"))
+                body = b'{"token":"window-proof"}'
+                self.send_response(202)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -56,9 +64,24 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         keys("key", "--clearmodifiers", chord)
         time.sleep(.15)
 
-    def fill(title, text):
-        click(title)
+    def fill(title, text, role=None):
+        click(title, role)
         paste(text)
+
+    def auth_method(method):
+        click("认证方式", Atspi.Role.COMBO_BOX)
+        click(method, Atspi.Role.OPTION_PANE)
+
+    def scroll_auth(title, role):
+        # Scroll the upper editor independently of the example editor below it.
+        for _ in range(25):
+            point = locate(title, role)
+            if point and 243 <= point[1] <= 465:
+                return
+            wheel = "4" if point and point[1] < 243 else "5"
+            keys("mousemove", "--window", win, "995", "413", "click", wheel)
+            time.sleep(.1)
+        raise RuntimeError("Unable to reveal the native auth field " + title)
 
     def shot(name):
         keys("mousemove", "--window", win, "10", "812")
@@ -144,6 +167,66 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         shot("extract-dark-430")
         keys("windowsize", "--sync", win, "1188", "848")
         time.sleep(.35)
+        click("切换主题", Atspi.Role.PUSH_BUTTON)
+        click("认证", Atspi.Role.PAGE_TAB)
+        shot("auth-type")
+        auth_method("Basic auth")
+        fill("Username", "fixture-user", Atspi.Role.GROUPING)
+        fill("Password", "fixture-password", Atspi.Role.GROUPING)
+        shot("auth-basic")
+        assert len(received) == 1 and not grants
+        assert definition().get("auth", {}).get("type") != "basic"
+        key("ctrl+Return")
+        basic = base64.b64encode(b"fixture-user:fixture-password").decode()
+        until(lambda: credentials == [None, "Basic " + basic], "an explicit request with Basic credentials")
+        until(lambda: len(project()["history"]) >= 2, "the second response recorded")
+        auth_method("OAuth 2.0")
+        for title, value in (("tokenEndpoint", url + "/grant"), ("clientId", "fixture-client"),
+                             ("clientSecret", "fixture-secret")):
+            scroll_auth(title, Atspi.Role.GROUPING)
+            fill(title, value, Atspi.Role.GROUPING)
+        scroll_auth("获取令牌", Atspi.Role.PUSH_BUTTON)
+        assert not grants and len(received) == 2
+        click("获取令牌", Atspi.Role.PUSH_BUTTON)
+        until(lambda: grants, "the explicitly requested OAuth grant")
+        assert grants == [{"grant_type": ["client_credentials"], "client_id": ["fixture-client"],
+                           "client_secret": ["fixture-secret"]}]
+        until(lambda: locate("OAuth 令牌已获取，尚未保存到磁盘", None), "the grant receipt in the native window")
+        shot("auth-grant")
+        assert definition().get("auth", {}).get("type") != "oauth2" and len(received) == 2
+        key("ctrl+s")
+        until(lambda: definition().get("auth", {}).get("token") == "fixture-access", "the selected OAuth configuration")
+        assert "fixture-password" not in json.dumps(definition())
+        key("ctrl+Return")
+        until(lambda: len(credentials) == 3 and credentials[-1] == "Bearer fixture-access", "the OAuth-authenticated request")
+        until(lambda: len(project()["history"]) >= 3, "the third response recorded")
+        initial = definition()["examples"]
+        click("响应示例", Atspi.Role.PAGE_TAB)
+        shot("response-examples")
+        click("失败", Atspi.Role.PAGE_TAB)
+        fill("响应示例正文", "Native example body", Atspi.Role.GROUPING)
+        click("编辑响应示例", Atspi.Role.PUSH_BUTTON)
+        fill("示例名称", "原生示例", Atspi.Role.GROUPING)
+        fill("示例状态码", "409", Atspi.Role.GROUPING)
+        shot("edit-example")
+        key("ctrl+s")
+        until(lambda: locate("原生示例", Atspi.Role.PAGE_TAB), "the metadata applied to the unsaved example")
+        assert definition()["examples"] == initial
+        key("ctrl+s")
+        until(lambda: any(item["name"] == "原生示例" for item in definition()["examples"]), "the explicitly saved example")
+        assert definition()["examples"] == initial + [{"name": "原生示例", "status": 409, "body": "Native example body",
+                                                        "headers": {"content-type": "text/plain"}}]
+        assert len(grants) == 1 and len(received) == 3
+        click("切换主题", Atspi.Role.PUSH_BUTTON)
+        keys("windowsize", "--sync", win, "430", "740")
+        time.sleep(.4)
+        click("编辑响应示例", Atspi.Role.PUSH_BUTTON)
+        until(lambda: locate("示例名称", Atspi.Role.GROUPING), "the narrow example editor")
+        shot("example-dark-430")
+        key("Escape")
+    except Exception:
+        shot("debug-input-failure")
+        raise
     finally:
         server.shutdown()
         server.server_close()

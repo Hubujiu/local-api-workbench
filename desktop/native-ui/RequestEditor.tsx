@@ -1,13 +1,23 @@
 import { requestParameterItems } from "../../public/http-request-tab-model.js";
-import { cleanup, effect } from "nsh";
 import { DebugPairs } from "./DebugPairs";
+import { RequestExampleList, DebugExamples } from "./RequestExamples";
+import { RequestAuth } from "./RequestAuth";
 import { RequestChecks } from "./RequestChecks";
 import { DesignPairs } from "./DesignPairs";
 import { Menu, MenuItem } from "nsh/base";
 import { usesDesignPathDraft } from "../../public/design-path-model.js";
 import { DictionaryParameter } from "./DictionaryParameter";
 import { prettyResponseJSON } from "../../public/response-json.js";
-import { Clipboard, Scroll, Text, View, signal, windowSize } from "nsh";
+import {
+  cleanup,
+  effect,
+  Clipboard,
+  Scroll,
+  Text,
+  View,
+  signal,
+  windowSize,
+} from "nsh";
 import {
   BinaryBody,
   changeBodyFamily,
@@ -32,21 +42,7 @@ import {
 } from "./controls";
 import type { RecordData, Workspace } from "./workspace";
 import { jsonTokens } from "../../public/code-format.js";
-import { authTypes } from "../../public/auth-model.js";
 
-const fields = [
-  ["headers", "Header"],
-  ["query", "Query"],
-  ["path", "Path"],
-  ["body", "Body"],
-  ["auth", "认证"],
-  ["cookies", "Cookie"],
-  ["before", "预执行操作"],
-  ["after", "后执行操作"],
-  ["examples", "响应示例"],
-  ["assertions", "断言"],
-  ["extract", "提取变量"],
-];
 const responses = [
   "实时响应",
   "响应头",
@@ -91,6 +87,7 @@ export function Strip(p: {
     scroll = signal(0),
     widths = signal<Record<string, number>>({});
   const refs = new Map<string, any>();
+  let scroller: import("nsh").ScrollRef | undefined;
   const total = () =>
     p.items.reduce((sum, item) => sum + (widths()[item.key] || 0), 0) +
     Math.max(0, p.items.length - 1) * (p.gap ?? 5);
@@ -99,18 +96,20 @@ export function Strip(p: {
     const key = p.current,
       available = viewport(),
       content = total();
-    if (!available || content <= available) return;
-    const timer = setTimeout(
-      () =>
+    if (!available) return;
+    const timer = setTimeout(() => {
+      if (content <= available + 1) {
+        scroller?.scrollTo({ x: 0, animated: false });
+      } else {
         refs
           .get(key)
           ?.reveal({
             horizontal: "nearest",
             vertical: "nearest",
             animated: false,
-          }),
-      16,
-    );
+          });
+      }
+    }, 16);
     cleanup(() => clearTimeout(timer));
   });
   function measure(key: string, size: number) {
@@ -157,6 +156,7 @@ export function Strip(p: {
       }}
     >
       <Scroll
+        ref={(v) => (scroller = v)}
         horizontal
         scrollbar={false}
         onScroll={(e) => scroll.set(e.offset.x)}
@@ -410,161 +410,28 @@ function RequestFields(p: { w: Workspace }) {
     return (
       <DebugPairs w={p.w} group={kind() as "headers" | "query" | "cookies"} />
     );
-  const json = signal<string | null>(null),
-    invalid = signal("");
-  const standard = () =>
-    ["headers", "query", "path", "cookies"].includes(kind());
-  const write = (value: any) => p.w.edit({ [kind()]: value });
-  return (
-    <If
-      when={standard()}
-      else={
-        <If
-          when={kind() === "auth"}
-          else={
-            <View style={{ flex: 1, padding: 8, gap: 6 }}>
-              <Label color={colors().muted}>
-                {fields.find((f) => f[0] === kind())?.[1]} · JSON
-              </Label>
-              <Field
-                label="JSON 定义"
-                multiline
-                value={
-                  json() ?? JSON.stringify(current()[kind()] || [], null, 2)
-                }
-                change={(v) => {
-                  json.set(v);
-                  try {
-                    const rows = JSON.parse(v);
-                    if (!Array.isArray(rows)) throw Error();
-                    write(rows);
-                    invalid.set("");
-                  } catch {
-                    invalid.set("请输入 JSON 数组");
-                  }
-                }}
-                style={{ flex: 1, fontFamily: "monospace" }}
-              />
-              <If when={invalid()}>
-                {() => <Label color={colors().red}>{invalid()}</Label>}
-              </If>
-            </View>
-          }
-        >
-          {() => (
-            <View style={{ padding: 10, gap: 8 }}>
-              <Choice
-                label={caption("认证方式")}
-                value={current().auth?.type || "none"}
-                options={options(authTypes)}
-                change={(v) => {
-                  write({ type: v });
-                  json.set(null);
-                  invalid.set("");
-                }}
-                style={{ width: 160 }}
-              />
-              <Each
-                of={
-                  (current().auth?.type === "bearer"
-                    ? [["token", "Token", "secret"]]
-                    : current().auth?.type === "basic"
-                      ? [
-                          ["username", "用户名", ""],
-                          ["password", "密码", "secret"],
-                        ]
-                      : current().auth?.type === "apiKey"
-                        ? [
-                            ["key", "参数名", ""],
-                            ["value", "参数值", "secret"],
-                          ]
-                        : []) as string[][]
-                }
-                key={(f) => f[0]}
-              >
-                {(f) => (
-                  <Field
-                    label={f()[1]}
-                    placeholder={f()[1]}
-                    secret={f()[2] === "secret"}
-                    value={current().auth?.[f()[0]] || ""}
-                    change={(v) => write({ ...current().auth, [f()[0]]: v })}
-                    style={{ maxWidth: 400 }}
-                  />
-                )}
-              </Each>
-              <If when={current().auth?.type === "apiKey"}>
-                {() => (
-                  <Choice
-                    label={caption("添加位置")}
-                    value={current().auth.in || "header"}
-                    options={options(["header", "query"])}
-                    change={(v) => write({ ...current().auth, in: v })}
-                    style={{ width: 160 }}
-                  />
-                )}
-              </If>
-              <If
-                when={
-                  current().auth?.type &&
-                  !["none", "bearer", "basic", "apiKey"].includes(
-                    current().auth.type,
-                  )
-                }
-              >
-                {() => (
-                  <View style={{ gap: 4 }}>
-                    <Field
-                      label="认证配置"
-                      multiline
-                      value={json() ?? JSON.stringify(current().auth, null, 2)}
-                      change={(v) => {
-                        json.set(v);
-                        try {
-                          const auth = JSON.parse(v);
-                          if (auth.type !== current().auth.type) throw Error();
-                          write(auth);
-                          invalid.set("");
-                        } catch {
-                          invalid.set("请输入当前认证方式的 JSON 对象");
-                        }
-                      }}
-                      style={{ height: 86, fontFamily: "monospace" }}
-                    />
-                    <If when={invalid()}>
-                      {() => <Label color={colors().red}>{invalid()}</Label>}
-                    </If>
-                  </View>
-                )}
-              </If>
-            </View>
-          )}
-        </If>
-      }
-    >
-      {() => (
-        <If
-          when={
-            kind() === "path" && usesDesignPathDraft(p.w.project(), current())
-          }
-          else={
-            <Pairs
-              w={p.w}
-              group={kind()}
-              rows={current()[kind()] || []}
-              write={write}
-            />
-          }
-        >
-          {() => (
-            <Scroll style={{ flex: 1, padding: 8 }}>
-              <DesignPairs w={p.w} group="path" debug />
-            </Scroll>
-          )}
-        </If>
-      )}
-    </If>
-  );
+  if (kind() === "auth")
+    return (
+      <Scroll style={{ flex: 1 }}>
+        <RequestAuth w={p.w} />
+      </Scroll>
+    );
+  if (kind() === "path" && usesDesignPathDraft(p.w.project(), current()))
+    return (
+      <Scroll style={{ flex: 1, padding: 8 }}>
+        <DesignPairs w={p.w} group="path" debug />
+      </Scroll>
+    );
+  if (kind() === "path")
+    return (
+      <Pairs
+        w={p.w}
+        group="path"
+        rows={current().path || []}
+        write={(path) => p.w.edit({ path })}
+      />
+    );
+  return <RequestExampleList w={p.w} />;
 }
 function Response(p: {
   w: Workspace;
@@ -620,173 +487,198 @@ function Response(p: {
         gap={9}
       />
       <If
-        when={!!result() || ["实际请求", "响应示例"].includes(selected())}
+        when={selected() === "响应示例"}
         else={
-          <View
-            style={{
-              flex: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 13,
-            }}
+          <If
+            when={!!result() || ["实际请求", "响应示例"].includes(selected())}
+            else={
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 13,
+                }}
+              >
+                <View
+                  style={{
+                    width: 88,
+                    height: 88,
+                    borderRadius: 44,
+                    backgroundImage:
+                      "radial-gradient(circle, " +
+                      colors().blue +
+                      "20 0%, " +
+                      colors().blue +
+                      "0b 52%, transparent 74%)",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  <Glyph name="rocket" size={52} color={colors().blue} />
+                </View>
+                <Label color={colors().secondary}>
+                  {caption("输入 URL 后点击发送获取响应结果")}
+                </Label>
+                <Label color={colors().muted} size={11}>
+                  {globalThis.process?.platform === "darwin"
+                    ? "⌘ + Enter 发送请求 · ⌘ + S 保存接口"
+                    : "Ctrl + Enter 发送请求 · Ctrl + S 保存接口"}
+                </Label>
+              </View>
+            }
           >
-            <View
-              style={{
-                width: 88,
-                height: 88,
-                borderRadius: 44,
-                backgroundImage:
-                  "radial-gradient(circle, " +
-                  colors().blue +
-                  "20 0%, " +
-                  colors().blue +
-                  "0b 52%, transparent 74%)",
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <Glyph name="rocket" size={52} color={colors().blue} />
-            </View>
-            <Label color={colors().secondary}>
-              {caption("输入 URL 后点击发送获取响应结果")}
-            </Label>
-            <Label color={colors().muted} size={11}>
-              {globalThis.process?.platform === "darwin"
-                ? "⌘ + Enter 发送请求 · ⌘ + S 保存接口"
-                : "Ctrl + Enter 发送请求 · Ctrl + S 保存接口"}
-            </Label>
-          </View>
-        }
-      >
-        {() => (
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={{ ...row, gap: 12, height: 36 }}>
-              <Label
-                bold
-                color={result()?.error ? colors().red : colors().green}
-              >
-                {String(
-                  result()?.status || (result()?.error ? "请求失败" : ""),
-                )}
-              </Label>
-              <If when={!!result() && !result()?.error}>
-                {() => (
-                  <View style={{ ...row, gap: 8 }}>
-                    <Label color={colors().muted}>
-                      {String(result()?.duration ?? 0)} ms
-                    </Label>
-                    <Label color={colors().muted}>
-                      {String(result()?.size ?? 0)} B
-                    </Label>
-                  </View>
-                )}
-              </If>
-              <View style={{ flex: 1 }} />
-              <If
-                when={
-                  !!result() && !result()?.error && selected() === "实时响应"
-                }
-              >
-                {() => (
-                  <Choice
-                    label={caption("响应格式")}
-                    value={p.w.responseFormats()[p.w.selected()] || "pretty"}
-                    options={[
-                      { value: "pretty", label: caption("美化") },
-                      { value: "raw", label: caption("原始") },
-                    ]}
-                    change={(value) =>
-                      p.w.responseFormats.set({
-                        ...p.w.responseFormats(),
-                        [p.w.selected()]: value,
-                      })
+            {() => (
+              <View style={{ flex: 1, gap: 4 }}>
+                <View style={{ ...row, gap: 12, height: 36 }}>
+                  <Label
+                    bold
+                    color={result()?.error ? colors().red : colors().green}
+                  >
+                    {String(
+                      result()?.status || (result()?.error ? "请求失败" : ""),
+                    )}
+                  </Label>
+                  <If when={!!result() && !result()?.error}>
+                    {() => (
+                      <View style={{ ...row, gap: 8 }}>
+                        <Label color={colors().muted}>
+                          {String(result()?.duration ?? 0)} ms
+                        </Label>
+                        <Label color={colors().muted}>
+                          {String(result()?.size ?? 0)} B
+                        </Label>
+                      </View>
+                    )}
+                  </If>
+                  <View style={{ flex: 1 }} />
+                  <If
+                    when={
+                      !!result() &&
+                      !result()?.error &&
+                      selected() === "实时响应"
+                    }
+                  >
+                    {() => (
+                      <Choice
+                        label={caption("响应格式")}
+                        value={
+                          p.w.responseFormats()[p.w.selected()] || "pretty"
+                        }
+                        options={[
+                          { value: "pretty", label: caption("美化") },
+                          { value: "raw", label: caption("原始") },
+                        ]}
+                        change={(value) =>
+                          p.w.responseFormats.set({
+                            ...p.w.responseFormats(),
+                            [p.w.selected()]: value,
+                          })
+                        }
+                      />
+                    )}
+                  </If>
+                  <Button
+                    title={caption("复制响应正文")}
+                    icon="copy-request"
+                    onPress={() =>
+                      p.w.act(() =>
+                        Clipboard.write({ text: raw() || content() }),
+                      )
                     }
                   />
-                )}
-              </If>
-              <Button
-                title={caption("复制响应正文")}
-                icon="copy-request"
-                onPress={() =>
-                  p.w.act(() => Clipboard.write({ text: raw() || content() }))
-                }
-              />
-            </View>
-            <Scroll style={{ flex: 1 }}>
-              <If
-                when={selected() === "响应头"}
-                else={
-                  <Text
-                    style={{
-                      fontFamily: "monospace",
-                      fontSize: points(12),
-                      color: colors().text,
-                      userSelect: "text",
-                    }}
+                </View>
+                <Scroll style={{ flex: 1 }}>
+                  <If
+                    when={selected() === "响应头"}
+                    else={
+                      <Text
+                        style={{
+                          fontFamily: "monospace",
+                          fontSize: points(12),
+                          color: colors().text,
+                          userSelect: "text",
+                        }}
+                      >
+                        {content()}
+                      </Text>
+                    }
                   >
-                    {content()}
-                  </Text>
-                }
-              >
-                {() => (
-                  <View>
-                    <View
-                      style={{
-                        ...row,
-                        padding: 6,
-                        backgroundColor: colors().panel,
-                      }}
-                    >
-                      <Label bold style={{ width: "33%" }}>
-                        {caption("参数名")}
-                      </Label>
-                      <Label bold>{caption("参数值")}</Label>
-                    </View>
-                    <Each of={headers()}>
-                      {(value) => (
+                    {() => (
+                      <View>
                         <View
                           style={{
                             ...row,
                             padding: 6,
-                            borderBottomWidth: 1,
-                            borderColor: colors().line,
+                            backgroundColor: colors().panel,
                           }}
                         >
-                          <Label
-                            wrap
-                            style={{ width: "33%", userSelect: "text" }}
-                          >
-                            {value()[0]}
+                          <Label bold style={{ width: "33%" }}>
+                            {caption("参数名")}
                           </Label>
-                          <Label wrap style={{ flex: 1, userSelect: "text" }}>
-                            {value()[1]}
-                          </Label>
+                          <Label bold>{caption("参数值")}</Label>
                         </View>
-                      )}
-                    </Each>
-                  </View>
-                )}
-              </If>
-            </Scroll>
-            <If
-              when={
-                selected() === "实时响应" &&
-                p.w.preferences()["after-send-show-assertions"] === "on" &&
-                result()?.assertions?.length
-              }
-            >
-              {() => (
-                <Button
-                  label={
-                    caption("断言结果") + " · " + result()!.assertions.length
+                        <Each of={headers()}>
+                          {(value) => (
+                            <View
+                              style={{
+                                ...row,
+                                padding: 6,
+                                borderBottomWidth: 1,
+                                borderColor: colors().line,
+                              }}
+                            >
+                              <Label
+                                wrap
+                                style={{ width: "33%", userSelect: "text" }}
+                              >
+                                {value()[0]}
+                              </Label>
+                              <Label
+                                wrap
+                                style={{ flex: 1, userSelect: "text" }}
+                              >
+                                {value()[1]}
+                              </Label>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    )}
+                  </If>
+                </Scroll>
+                <If
+                  when={
+                    selected() === "实时响应" &&
+                    p.w.preferences()["after-send-show-assertions"] === "on" &&
+                    result()?.assertions?.length
                   }
-                  outline
-                  style={{ alignSelf: "flex-start" }}
-                  onPress={() => p.w.responseTab.set("断言结果")}
-                />
-              )}
-            </If>
-          </View>
+                >
+                  {() => (
+                    <Button
+                      label={
+                        caption("断言结果") +
+                        " · " +
+                        result()!.assertions.length
+                      }
+                      outline
+                      style={{ alignSelf: "flex-start" }}
+                      onPress={() => p.w.responseTab.set("断言结果")}
+                    />
+                  )}
+                </If>
+              </View>
+            )}
+          </If>
+        }
+      >
+        {() => (
+          <Each
+            of={[JSON.stringify([p.w.project()?.id, p.w.selected()])]}
+            key={(key) => key}
+          >
+            {() => <DebugExamples w={p.w} />}
+          </Each>
         )}
       </If>
       <Button

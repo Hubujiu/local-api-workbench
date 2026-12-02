@@ -1,3 +1,4 @@
+import { copyProjectData } from "./project-data-copy.js";
 import { validateMockResponse } from "./response-example.js";
 import { isJsonResponseType, isResponseMediaType } from "./response-media.js";
 
@@ -207,7 +208,9 @@ export function createDebugExampleDrafts() {
       for (const [requestIndex, request] of owner.requests.entries())
         for (const [rowIndex, row] of (request.examples || []).entries())
           if (implicit.has(row)) {
-            const example = snapshot.requests[requestIndex].examples[rowIndex];
+            const example = copyProjectData(
+              snapshot.requests[requestIndex].examples[rowIndex],
+            );
             captured.push({ id: request.id, rowIndex, row, example });
             pinned.add(row);
           }

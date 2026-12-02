@@ -588,6 +588,8 @@ export function DesignResponses(p: { w: Workspace }) {
                             v.existing,
                             v.body,
                           );
+                          if (v.existing)
+                            w.exampleDrafts.assertReplaceable(v.existing);
                           const all = [...examples()];
                           const index = v.existing ? v.index : all.length;
                           all[index] = next;
