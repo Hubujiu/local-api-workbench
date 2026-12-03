@@ -4,7 +4,10 @@ import {
   dictionaryValue,
   matchesDictionarySearch,
 } from "../../public/dictionary-parameter-model.js";
-import { formTextExample } from "../../public/form-field-types.js";
+import {
+  formFileRepresentation,
+  formTextExample,
+} from "../../public/form-field-types.js";
 import { assertModelSchema } from "../../public/model-edit.js";
 import { Button, Choice, Field, Label, colors, row } from "./controls";
 import { ShareCheck } from "./SharePicker";
@@ -51,7 +54,7 @@ export function DictionaryParameter(p: {
       if (p.mode === "choose") {
         const item = entries().find((v) => v.id === chosen());
         if (!item) throw Error("请选择字典参数");
-        if (group === "form" && entry.type === "file")
+        if (group === "form" && formFileRepresentation(entry))
           throw Error("请先将文件字段切换为文本");
         const val = dictionaryValue(item);
         replacement = {

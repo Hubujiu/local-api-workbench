@@ -1,4 +1,6 @@
 import { requestParameterItems } from "../../public/http-request-tab-model.js";
+import { BodySelector } from "./BodySelector";
+import { DebugForm } from "./DebugForm";
 import { DebugPairs } from "./DebugPairs";
 import {
   RequestExampleList,
@@ -16,12 +18,7 @@ import { Menu, MenuItem } from "nsh/base";
 import { usesDesignPathDraft } from "../../public/design-path-model.js";
 import { DictionaryParameter } from "./DictionaryParameter";
 import { cleanup, effect, Scroll, Text, View, signal, windowSize } from "nsh";
-import {
-  BinaryBody,
-  changeBodyFamily,
-  GraphQLBody,
-  bodyFamilies as families,
-} from "./BodyFields";
+import { BinaryBody, GraphQLBody } from "./BodyFields";
 import { adjacentTab } from "./DesignTabs";
 import { RequestModes } from "./RequestModes";
 import { RequestActions } from "./RequestActions";
@@ -65,14 +62,6 @@ const methods = [
   "CONNECT",
 ];
 
-const familyWidths: Record<string, number> = {
-  none: 65,
-  "form-data": 94,
-  urlencoded: 103,
-  binary: 72,
-  msgpack: 90,
-  raw: 64,
-};
 export function Strip(p: {
   items: { key: string; label: string; count?: number }[];
   current: string;
@@ -1034,117 +1023,7 @@ export function RequestEditor(p: {
                 {() => (
                   <View style={{ flex: 1, minHeight: 0, paddingBottom: 12 }}>
                     <If when={!p.expanded}>
-                      {() => (
-                        <Scroll
-                          horizontal
-                          scrollbar={false}
-                          style={{ height: 52, flexGrow: 0, flexShrink: 0 }}
-                        >
-                          <View
-                            style={{
-                              ...row,
-                              height: 52,
-                              paddingHorizontal: 8,
-                            }}
-                          >
-                            <Each of={families}>
-                              {(family) => (
-                                <View
-                                  role="radio"
-                                  focusable
-                                  accessibilityLabel={family()}
-                                  accessibilityState={{
-                                    checked:
-                                      (config() ? "raw" : r().bodyType) ===
-                                      family(),
-                                  }}
-                                  onPress={() =>
-                                    w.act(() =>
-                                      changeBodyFamily(
-                                        w,
-                                        family() === "raw" ? "json" : family(),
-                                      ),
-                                    )
-                                  }
-                                  style={{
-                                    ...row,
-                                    gap: 4,
-                                    width: familyWidths[family()],
-                                    height: 30,
-                                    flexShrink: 0,
-                                    cursor: "pointer",
-                                  }}
-                                  focusVisibleStyle={{
-                                    outlineWidth: 2,
-                                    outlineColor: colors().blue,
-                                    borderRadius: 3,
-                                  }}
-                                >
-                                  <View
-                                    style={{
-                                      width: 13,
-                                      height: 13,
-                                      borderRadius: 7,
-                                      borderWidth: 1,
-                                      borderColor:
-                                        (config() ? "raw" : r().bodyType) ===
-                                        family()
-                                          ? colors().blue
-                                          : colors().muted,
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                    }}
-                                  >
-                                    <If
-                                      when={
-                                        (config() ? "raw" : r().bodyType) ===
-                                        family()
-                                      }
-                                    >
-                                      {() => (
-                                        <View
-                                          style={{
-                                            width: 7,
-                                            height: 7,
-                                            borderRadius: 4,
-                                            backgroundColor: colors().blue,
-                                          }}
-                                        />
-                                      )}
-                                    </If>
-                                  </View>
-                                  <Label
-                                    size={13}
-                                    color={
-                                      (config() ? "raw" : r().bodyType) ===
-                                      family()
-                                        ? colors().text
-                                        : colors().muted
-                                    }
-                                  >
-                                    {family()}
-                                  </Label>
-                                </View>
-                              )}
-                            </Each>
-                            <If when={["json", "raw"].includes(r().bodyType)}>
-                              {() => (
-                                <Choice
-                                  label="Raw 格式"
-                                  value={config() ? "JSON" : "Text"}
-                                  options={options(["JSON", "Text"])}
-                                  change={(v) =>
-                                    w.edit({
-                                      bodyType: v === "JSON" ? "json" : "raw",
-                                    })
-                                  }
-                                  style={{ width: 76 }}
-                                />
-                              )}
-                            </If>
-                          </View>
-                        </Scroll>
-                      )}
+                      {() => <BodySelector w={w} split={split()} />}
                     </If>
                     <If
                       when={raw()}
@@ -1173,12 +1052,18 @@ export function RequestEditor(p: {
                           }
                         >
                           {() => (
-                            <Pairs
-                              w={w}
-                              group="form"
-                              rows={r().form || []}
-                              write={(v) => w.edit({ form: v })}
-                            />
+                            <Each
+                              of={[
+                                JSON.stringify([
+                                  w.project()?.id,
+                                  w.selected(),
+                                  r().bodyType,
+                                ]),
+                              ]}
+                              key={(key) => key}
+                            >
+                              {() => <DebugForm w={w} />}
+                            </Each>
                           )}
                         </If>
                       }

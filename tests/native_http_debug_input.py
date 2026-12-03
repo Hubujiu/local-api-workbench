@@ -6,11 +6,13 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+from native_http_form_input import exercise_forms
 
-def exercise_debug(win, keys, paste, capture, project, session_api, until):
+
+def exercise_debug(win, keys, paste, capture, project, session_api, until, forms=False):
     received, credentials, grants = [], [], []
 
-    preview_hits = []
+    preview_hits, submissions = [], []
     class Peer(BaseHTTPRequestHandler):
         def do_GET(self):
             preview_hits.append(self.path)
@@ -18,6 +20,8 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
 
         def do_POST(self):
             data = self.rfile.read(int(self.headers.get("content-length", 0)))
+            if self.path == "/form":
+                submissions.append((self.headers.get("Content-Type"), data))
             if self.path == "/grant":
                 grants.append(parse_qs(data.decode()))
                 body = b'{"access_token":"fixture-access","token_type":"Bearer"}'
@@ -48,7 +52,7 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
     inputs = (Atspi.Role.ENTRY, Atspi.Role.TEXT, Atspi.Role.PASSWORD_TEXT, Atspi.Role.GROUPING)
 
     def find(node, title, role):
-        if node.get_name() == title and (role is None or node.get_role() in (role if isinstance(role, tuple) else (role,))):
+        if (title is None or node.get_name() == title) and (role is None or node.get_role() in (role if isinstance(role, tuple) else (role,))):
             rect = node.get_extents(Atspi.CoordType.WINDOW)
             if rect.width > 0 and rect.height > 0:
                 return rect.x + rect.width // 2, rect.y + rect.height // 2
@@ -131,6 +135,9 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
     thread.start()
     url = "http://127.0.0.1:" + str(server.server_port)
     try:
+        if forms:
+            exercise_forms(win, keys, paste, click, fill, key, shot, locate, until, definition, url, submissions, Atspi.Role, inputs)
+            return
         response_tab("实际请求")
         until(lambda: locate("未定义请求头", None), "the empty actual request")
         shot("unsent-actual")

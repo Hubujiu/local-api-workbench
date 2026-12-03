@@ -7,8 +7,7 @@ import {
 } from "../../public/debug-pair-model.js";
 import { Button, Choice, Field, Glyph, Label, colors, row } from "./controls";
 import { CookieLibrary } from "./CookieLibrary";
-import { DictionaryParameter } from "./DictionaryParameter";
-import { DynamicPair } from "./DesignPairs";
+import { PairCommands, PairDialog, type PairCommand } from "./PairCommands";
 import { LiteralQuery } from "./LiteralQuery";
 import { ShareCheck } from "./SharePicker";
 import type { RecordData, Workspace } from "./workspace";
@@ -35,10 +34,7 @@ export function DebugPairs(p: { w: Workspace; group: Group }) {
     header || (group === "cookies" && r().graphqlEditorVersion !== 1);
   const blank = signal(""),
     nextEnabled = signal(true),
-    dialog = signal<{
-      kind: "choose" | "define" | "dynamic";
-      index: number;
-    } | null>(null);
+    dialog = signal<PairCommand | null>(null);
   const jar = signal<string | null>(null),
     width = signal(850),
     refs = new Map<number, any>();
@@ -189,47 +185,15 @@ export function DebugPairs(p: { w: Workspace; group: Group }) {
               const nameLabel = () =>
                 pending() ? "新" + label + "参数名" : "参数名";
               const actions = () => (
-                <View
-                  style={{
-                    ...row,
-                    justifyContent: "flex-end",
-                    gap: 3,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Button
-                    title={"编辑动态值 " + (item().key || i() + 1)}
-                    label={item().dynamic ? "动态✓" : "动态"}
-                    outline
-                    size={12}
-                    style={smallButton}
-                    onPress={() => dialog.set({ kind: "dynamic", index: i() })}
-                  />
-                  <Button
-                    title={"为参数 " + (i() + 1) + " 选择字典项"}
-                    label="字典"
-                    outline
-                    size={12}
-                    style={smallButton}
-                    onPress={() => dialog.set({ kind: "choose", index: i() })}
-                  />
-                  <Button
-                    title={"定义参数 " + (item().key || i() + 1)}
-                    label="定义"
-                    outline
-                    size={12}
-                    style={smallButton}
-                    onPress={() => dialog.set({ kind: "define", index: i() })}
-                  />
-                  <Button
-                    title="删除参数"
-                    icon="close"
-                    outline
-                    size={12}
-                    style={smallButton}
-                    onPress={() => write(rows().filter((_, n) => n !== i()))}
-                  />
-                </View>
+                <PairCommands
+                  w={w}
+                  group={group}
+                  index={i()}
+                  entry={item()}
+                  buttonStyle={smallButton}
+                  open={dialog.set}
+                  remove={() => write(rows().filter((_, j) => j !== i()))}
+                />
               );
               return (
                 <View
@@ -380,7 +344,7 @@ export function DebugPairs(p: { w: Workspace; group: Group }) {
                             size={12}
                             style={{ ...smallButton, alignSelf: "flex-end" }}
                             onPress={() =>
-                              dialog.set({ kind: "choose", index: -1 })
+                              dialog.set({ mode: "choose", index: -1 })
                             }
                           />
                         )}
@@ -444,27 +408,12 @@ export function DebugPairs(p: { w: Workspace; group: Group }) {
         </If>
         <If when={dialog()}>
           {() => (
-            <If
-              when={dialog()!.kind === "dynamic"}
-              else={
-                <DictionaryParameter
-                  w={w}
-                  group={group}
-                  index={dialog()!.index}
-                  mode={dialog()!.kind as "choose" | "define"}
-                  close={() => dialog.set(null)}
-                />
-              }
-            >
-              {() => (
-                <DynamicPair
-                  w={w}
-                  group={group}
-                  index={dialog()!.index}
-                  close={() => dialog.set(null)}
-                />
-              )}
-            </If>
+            <PairDialog
+              w={w}
+              group={group}
+              command={dialog()!}
+              close={() => dialog.set(null)}
+            />
           )}
         </If>
       </View>

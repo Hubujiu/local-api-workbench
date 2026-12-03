@@ -1,26 +1,13 @@
 import { uiHTML } from "./workbench-language.js";
 import { formFileRepresentation } from "./form-field-types.js";
-import { debugPairFromKey } from "./debug-pair-composer.js";
+import { multipartSelection } from "./debug-pair-model.js";
+export { multipartSelection, newMultipartTextRow } from "./debug-pair-model.js";
 
 export const isDebugMultipart = (page, mode, param, bodyType) =>
   page === "apis" &&
   mode === "debug" &&
   param === "body" &&
   bodyType === "form-data";
-
-export const newMultipartTextRow = (key) => {
-  const row = debugPairFromKey(key);
-  return row && { ...row, type: "text" };
-};
-
-export function multipartSelection(rows) {
-  const checked = rows.filter(({ enabled }) => enabled !== false).length;
-  return {
-    disabled: rows.length === 0,
-    checked: checked > 0 && checked === rows.length,
-    indeterminate: checked > 0 && checked < rows.length,
-  };
-}
 
 export function syncMultipartAll(control, rows) {
   if (control) Object.assign(control, multipartSelection(rows));
@@ -37,7 +24,9 @@ export function debugMultipartEditor(rows, esc) {
       const file = formFileRepresentation(row);
       const value =
         file && row.type !== "file"
-          ? uiHTML('<span class="muted">文件数据未作为文本显示；如需文本，请转换字段。</span>')
+          ? uiHTML(
+              '<span class="muted">文件数据未作为文本显示；如需文本，请转换字段。</span>',
+            )
           : file
             ? uiHTML`<label class="debug-multipart-file"><input type="file" data-field-file="${i}" aria-label="选择参数文件"><span>${esc(row.filename || "请选择文件")}</span></label>`
             : uiHTML`<input data-pair="form:${i}:value" aria-label="参数值" value="${esc(row.value)}">`;

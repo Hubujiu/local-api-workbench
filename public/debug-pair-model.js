@@ -42,3 +42,17 @@ export function debugQueryEqualityLabel(checked) {
     ? "当参数值为空时，自动添加等号"
     : "当参数值为空时，不添加等号";
 }
+
+export const newMultipartTextRow = (key) => {
+  const row = debugPairFromKey(key);
+  return row && { ...row, type: "text" };
+};
+
+export function multipartSelection(rows) {
+  const checked = rows.filter(({ enabled }) => enabled !== false).length;
+  return {
+    disabled: rows.length === 0,
+    checked: checked > 0 && checked === rows.length,
+    indeterminate: checked > 0 && checked < rows.length,
+  };
+}

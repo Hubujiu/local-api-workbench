@@ -1,14 +1,6 @@
 import { uiHTML } from "./workbench-language.js";
-export const httpBodyFamilies = Object.freeze([
-  "none",
-  "form-data",
-  "urlencoded",
-  "binary",
-  "msgpack",
-  "raw",
-]);
-
-export const httpBodyFamily = (type) => (type === "json" ? "raw" : type);
+import { httpBodyFamilies, httpBodyFamily } from "./http-body-family.js";
+export { httpBodyFamilies, httpBodyFamily } from "./http-body-family.js";
 export const httpBodyRadios = 'input[name="body-type"]';
 export const compactHTTPBodySelector = "#http-split-body-family";
 

@@ -2992,3 +2992,169 @@ test("native response binary download hands the original octets to the desktop s
     bytes: [0, 255, 128],
   });
 });
+
+test("native multipart composer keeps exact names, bytes and selection until an explicit conversion or send", async () => {
+  const app = await launch();
+  await app.waitFor("id:send");
+  await app.press("label:form-data");
+  await app.waitFor("id:debug-form-key-0");
+  await app.compose("id:debug-form-key-0", "biao");
+  expect(app.shows("id:debug-form-key-1")).toBe(false);
+  await app.compose("id:debug-form-key-0", "");
+  await app.type("id:debug-form-key-0", "标题 +");
+  await app.type("id:debug-form-value-0", "甲 & 乙");
+  await app.type("id:debug-form-key-1", "upload");
+  await app.press("id:debug-form-type-1");
+  await app.press("text:file");
+  await app.waitFor("id:debug-form-file-1");
+  app.onPick(() => [
+    { name: "像素.bin", data: new Uint8Array([0, 255, 128, 13, 10]) },
+  ]);
+  await app.press("id:debug-form-file-1");
+  await app.waitFor("text:像素.bin");
+  expect(app.picks()[0].maxSize).toBe(6 * 1024 * 1024);
+  expect(app.shows("text:AP+ADQo=")).toBe(false);
+  await app.press("label:编辑动态值 upload");
+  await app.waitFor("text:文件参数不能配置动态文本值");
+  await app.press("label:urlencoded");
+  await app.waitFor(
+    "text:URLencoded 不支持文件或 multipart 分项内容类型，请先处理对应表单字段。",
+  );
+  await app.press("id:debug-form-type-1");
+  app.onDialog(() => "取消");
+  await app.keyboard.press("home");
+  await app.keyboard.press("enter");
+  expect(app.shows("text:像素.bin")).toBe(true);
+  expect(
+    app
+      .requests()
+      .some((x) => x.url.endsWith("/execute") || x.method === "PUT"),
+  ).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.press("id:send");
+  await app.waitFor("text:200");
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  const sent = JSON.parse(
+    app.requests().find((x) => x.url.endsWith("/execute"))!.body!,
+  ).request;
+  expect(saved.form).toEqual(sent.form);
+  expect(sent.form).toEqual([
+    { key: "标题 +", value: "甲 & 乙", enabled: true, type: "text" },
+    {
+      key: "upload",
+      value: "AP+ADQo=",
+      enabled: true,
+      type: "file",
+      filename: "像素.bin",
+      requiresFile: false,
+    },
+  ]);
+  app.onDialog(() => "更改");
+  await app.press("id:debug-form-type-1");
+  await app.keyboard.press("home");
+  await app.keyboard.press("enter");
+  await app.press("label:urlencoded");
+  await app.waitFor("label:URLencoded 参数");
+  expect(app.value("id:debug-form-value-1")).toBe("");
+  await app.type("id:debug-form-value-1", "复用");
+  await app.press("label:启用全部表单参数");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(
+    () => app.requests().filter((x) => x.method === "PUT").length === 2,
+  );
+  const converted = JSON.parse(
+    app.requests().filter((x) => x.method === "PUT")[1].body!,
+  ).requests[0];
+  expect(converted.bodyType).toBe("urlencoded");
+  expect(converted.form).toEqual([
+    { key: "标题 +", value: "甲 & 乙", enabled: false, type: "text" },
+    { key: "upload", value: "复用", enabled: false, type: "text" },
+  ]);
+});
+test("legacy URLencoded file rows keep their bytes private while native form edits preserve metadata and mixed selection", async () => {
+  const legacy = {
+    key: "legacy",
+    type: "text",
+    filename: "archive.bin",
+    value: "REVBREJFRUY=",
+    enabled: false,
+  };
+  const text = {
+    key: "name",
+    value: "19",
+    enabled: true,
+    description: "保留",
+    required: true,
+    schema: { type: "string" },
+    schemaDefined: false,
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      requests: [{ ...request, bodyType: "urlencoded", form: [legacy, text] }],
+    }),
+  });
+  await app.waitFor("id:debug-form-type-0");
+  expect(app.shows("id:debug-form-value-0")).toBe(false);
+  expect(app.texts().includes(legacy.value)).toBe(false);
+  expect(app.shows("id:debug-form-file-0")).toBe(false);
+  await app.press("label:启用全部表单参数");
+  await app.clear("id:debug-form-key-1");
+  await app.type("id:debug-form-key-1", "renamed");
+  await app.type("id:debug-form-key-2", "   ");
+  await app.press("label:添加表单参数");
+  expect(app.shows("id:debug-form-key-3")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((x) => x.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.form).toEqual([
+    { ...legacy, enabled: true },
+    {
+      key: "renamed",
+      value: "19",
+      enabled: true,
+      description: "保留",
+      required: true,
+      schema: { type: "string" },
+    },
+  ]);
+});
+
+test("native body family keyboard controls keep the raw subtype and follow the responsive split panel", async () => {
+  const app = await launch();
+  await app.waitFor("label:Raw 格式");
+  await app.press("label:Raw 格式");
+  await app.press("text:Text");
+  await app.press("label:raw");
+  expect(app.shows("label:Raw 格式 >> text:Text")).toBe(true);
+  await app.keyboard.press("home");
+  await app.waitFor("text:当前请求未包含 Body");
+  await app.keyboard.press("right");
+  await app.waitFor("id:debug-form-key-0");
+  await app.type("id:debug-form-key-0", "via-keyboard");
+  await app.press("id:response-layout");
+  await app.press("label:左右分屏");
+  await app.waitFor("id:split-body-family");
+  expect(app.shows("label:请求正文类型 >> text:form-data")).toBe(true);
+  await app.press("id:split-body-family");
+  await app.press("text:urlencoded");
+  await app.waitFor("label:URLencoded 参数");
+  expect(app.value("id:debug-form-key-0")).toBe("via-keyboard");
+  await app.setViewport(430, 740);
+  await app.waitFor("label:urlencoded");
+  expect(app.shows("id:split-body-family")).toBe(false);
+  await app.setViewport(1188, 848);
+  await app.waitFor("id:split-body-family");
+  expect(app.shows("id:split-body-family >> text:urlencoded")).toBe(true);
+  expect(
+    app
+      .requests()
+      .some((x) => x.method === "PUT" || x.url.endsWith("/execute")),
+  ).toBe(false);
+});

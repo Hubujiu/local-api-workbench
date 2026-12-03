@@ -1,5 +1,5 @@
-import { Picker, View, effect, signal, windowSize } from "nsh";
-import { AlertDialog } from "nsh/base";
+import { View, effect, signal, windowSize } from "nsh";
+import { formFileControls } from "./form-files";
 import {
   designQueryMetadata,
   designQueryTypes,
@@ -8,71 +8,15 @@ import {
   changedProvisionalQuery,
   provisionalQueryRow,
 } from "../../public/design-query-model.js";
-import {
-  formFileRepresentation,
-  prepareFormTypeChange,
-} from "../../public/form-field-types.js";
-import { parseDynamicEdits } from "../../public/dynamic-value-model.js";
-import { DynamicFields } from "./PlanHTTPFields";
-import { dynamicFields } from "./plan-http-form";
+import { formFileRepresentation } from "../../public/form-field-types.js";
 import { Button, Choice, Field, Label, colors, options, row } from "./controls";
-import { DictionaryParameter } from "./DictionaryParameter";
+import { PairCommands, PairDialog, type PairCommand } from "./PairCommands";
 import { ShareCheck } from "./SharePicker";
-import { ShareWindow } from "./ShareWindow";
 import type { RecordData, Workspace } from "./workspace";
 
 const smallButton = { height: 24, paddingHorizontal: 4, borderRadius: 3 };
 const cell = { flex: 1, minWidth: 0 };
 type Group = "headers" | "query" | "path" | "form";
-export function DynamicPair(p: {
-  w: Workspace;
-  group: Group | "cookies";
-  index: number;
-  close: () => void;
-}) {
-  const request = p.w.current()!,
-    entry = request[p.group][p.index];
-  const fields = signal<RecordData>(dynamicFields(entry.dynamic)),
-    error = signal("");
-  function apply() {
-    try {
-      if (
-        p.w.current()?.id !== request.id ||
-        p.w.current()?.[p.group]?.[p.index] !== entry
-      )
-        throw Error("参数草稿已经变化，请重新打开");
-      const spec = parseDynamicEdits(fields(), entry.dynamic);
-      const next = { ...entry };
-      if (spec) next.dynamic = spec;
-      else delete next.dynamic;
-      p.w.replacePair(p.group, p.index, next);
-      p.close();
-    } catch (e) {
-      error.set((e as Error).message);
-    }
-  }
-  return (
-    <ShareWindow
-      title="编辑动态值"
-      form
-      width={560}
-      height={550}
-      action="确定"
-      close={p.close}
-      submit={apply}
-    >
-      <DynamicFields value={fields()} change={fields.set} />
-      <If when={!!error()}>
-        {() => (
-          <Label color={colors().red} wrap>
-            {error()}
-          </Label>
-        )}
-      </If>
-    </ShareWindow>
-  );
-}
-
 export function DesignPairs(p: {
   w: Workspace;
   group: Group;
@@ -86,10 +30,7 @@ export function DesignPairs(p: {
   const narrow = () => windowSize().width < 760;
   const draft = w.queryOptions;
   const blank = signal(""),
-    dialog = signal<{
-      mode: "choose" | "define" | "dynamic";
-      index: number;
-    } | null>(null);
+    dialog = signal<PairCommand | null>(null);
   let owner = "",
     previousLength = 0;
   const nameRefs = new Map<number, any>();
@@ -128,57 +69,7 @@ export function DesignPairs(p: {
   function focusName(i: number) {
     nameRefs.get(i)?.focus();
   }
-  async function type(i: number, value: string) {
-    const entry = rows()[i],
-      request = r(),
-      group = p.group,
-      change = prepareFormTypeChange(entry, value, r().bodyType);
-    if (!change) return;
-    if (change.confirm) {
-      const choice = await AlertDialog.show({
-        title: "更改字段类型",
-        description: "切换类型将清除原字段值和文件。",
-        actions: [
-          { id: "cancel", label: "取消", role: "cancel" },
-          { id: "change", label: "更改", role: "destructive" },
-        ],
-      });
-      if (choice.action !== "change") return;
-    }
-    if (
-      w.current()?.id === request.id &&
-      p.group === group &&
-      rows()[i] === entry
-    )
-      w.replacePair(group, i, change.row);
-  }
-  async function pick(i: number) {
-    const request = r(),
-      entry = rows()[i],
-      group = p.group;
-    const owns = () =>
-      w.current()?.id === request.id &&
-      p.group === group &&
-      rows()[i] === entry &&
-      r().bodyType === "form-data";
-    const [file] = await Picker.pickFiles({
-      multiple: false,
-      maxSize: 6 * 1024 * 1024,
-    });
-    if (!file || !owns()) return;
-    if (file.status === "tooLarge") throw Error("文件不能超过 6 MiB");
-    if (!file.file) throw Error("未能读取文件");
-    const bytes = new Uint8Array(await file.file.arrayBuffer());
-    if (!owns()) return;
-    let data = "";
-    for (let offset = 0; offset < bytes.length; offset += 8192)
-      data += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-    patch(i, {
-      filename: file.file.name,
-      value: btoa(data),
-      requiresFile: false,
-    });
-  }
+  const files = formFileControls(w);
   function setType(i: number, value: string) {
     if (i === rows().length) {
       draft.set({ ...draft(), type: value });
@@ -278,47 +169,15 @@ export function DesignPairs(p: {
                 ? formFileRepresentation(item())
                 : item().type === "file");
             const actions = () => (
-              <View
-                style={{
-                  ...row,
-                  gap: 3,
-                  flexWrap: "wrap",
-                  justifyContent: "flex-end",
-                }}
-              >
-                <Button
-                  title={"编辑动态值 " + (item().key || i() + 1)}
-                  label={item().dynamic ? "动态✓" : "动态"}
-                  size={12}
-                  outline
-                  style={smallButton}
-                  onPress={() => dialog.set({ mode: "dynamic", index: i() })}
-                />
-                <Button
-                  title={"为参数 " + (i() + 1) + " 选择字典项"}
-                  label="字典"
-                  size={12}
-                  outline
-                  style={smallButton}
-                  onPress={() => dialog.set({ mode: "choose", index: i() })}
-                />
-                <Button
-                  title={"定义参数 " + (item().key || i() + 1)}
-                  label="定义"
-                  size={12}
-                  outline
-                  style={smallButton}
-                  onPress={() => dialog.set({ mode: "define", index: i() })}
-                />
-                <Button
-                  title="删除参数"
-                  icon="close"
-                  size={12}
-                  outline
-                  style={smallButton}
-                  onPress={() => write(rows().filter((_, j) => j !== i()))}
-                />
-              </View>
+              <PairCommands
+                w={w}
+                group={p.group}
+                index={i()}
+                entry={item()}
+                buttonStyle={smallButton}
+                open={dialog.set}
+                remove={() => write(rows().filter((_, j) => j !== i()))}
+              />
             );
             return (
               <View
@@ -497,7 +356,9 @@ export function DesignPairs(p: {
                                     ? [{ value: "file", label: "文件" }]
                                     : []),
                                 ]}
-                                change={(v) => w.act(() => type(i(), v))}
+                                change={(v) =>
+                                  w.act(() => files.change(i(), v))
+                                }
                                 style={{ height: 27, paddingHorizontal: 3 }}
                               />
                             )}
@@ -538,7 +399,7 @@ export function DesignPairs(p: {
                                     label={item().filename || "选择文件"}
                                     size={12}
                                     outline
-                                    onPress={() => w.act(() => pick(i()))}
+                                    onPress={() => w.act(() => files.pick(i()))}
                                   />
                                 )}
                               </If>
@@ -613,27 +474,12 @@ export function DesignPairs(p: {
       </If>
       <If when={dialog()}>
         {() => (
-          <If
-            when={dialog()!.mode === "dynamic"}
-            else={
-              <DictionaryParameter
-                w={w}
-                group={p.group}
-                index={dialog()!.index}
-                mode={dialog()!.mode as "define" | "choose"}
-                close={() => dialog.set(null)}
-              />
-            }
-          >
-            {() => (
-              <DynamicPair
-                w={w}
-                group={p.group}
-                index={dialog()!.index}
-                close={() => dialog.set(null)}
-              />
-            )}
-          </If>
+          <PairDialog
+            w={w}
+            group={p.group}
+            command={dialog()!}
+            close={() => dialog.set(null)}
+          />
         )}
       </If>
     </View>

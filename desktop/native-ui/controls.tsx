@@ -356,11 +356,13 @@ export function Choice(p: {
   color?: string;
   disabled?: boolean;
   menuWidth?: number;
+  bind?: (v: any) => void;
 }) {
   const selected = () =>
     p.options.find((x) => x.value === p.value)?.label || p.value;
   return (
     <Select
+      ref={p.bind}
       testID={p.id}
       disabled={p.disabled}
       accessibilityLabel={p.label}

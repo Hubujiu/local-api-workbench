@@ -9,14 +9,7 @@ import { caption, Button, Field, Label, colors, row } from "./controls";
 import { NamedQueries, SchemaDirectory } from "./GraphQLWorkspace";
 import type { RecordData, Workspace } from "./workspace";
 
-export const bodyFamilies = [
-  "none",
-  "form-data",
-  "urlencoded",
-  "binary",
-  "msgpack",
-  "raw",
-];
+export { httpBodyFamilies as bodyFamilies } from "../../public/http-body-family.js";
 const maxBinary = 6 * 1024 * 1024;
 function templateBody(r: RecordData) {
   return (
