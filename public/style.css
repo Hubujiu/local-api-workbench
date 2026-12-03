@@ -7377,6 +7377,11 @@ body.dark .request-panel > .debug-path-pairs .design-path-type {
 @media (min-width: 1240px) {
   .editor[data-editor-mode="debug"]:not(.split-layout)
     .debug-path-pairs
+    tr[data-design-path-linked]:has(.debug-path-value) {
+    height: 39px;
+  }
+  .editor[data-editor-mode="debug"]:not(.split-layout)
+    .debug-path-pairs
     tr[data-design-path-linked]:has(.debug-path-value)
     > td:first-child {
     padding-inline-start: 0;

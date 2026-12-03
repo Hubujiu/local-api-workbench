@@ -378,9 +378,10 @@ test("optimistic catch rollback sites use the common owner receipt", () => {
   assert.match(saveProtocol, /receipt\?\.owner !== owner/);
   assert.match(saveProtocol, /rollbackProjectSave\(error, \(\) =>/);
   for (const kind of ["grpcDefinitions", "socketioDefinitions"])
-    assert.ok(
-      source.includes(
-        `persistProtocolDefinition(owner, tab, "${kind}", definition)`,
+    assert.match(
+      source,
+      new RegExp(
+        `persistProtocolDefinition\\(\\s*owner,\\s*tab,\\s*"${kind}",\\s*definition,?\\s*\\)`,
       ),
     );
   assert.doesNotMatch(
