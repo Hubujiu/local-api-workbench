@@ -32,6 +32,7 @@ import { interfaceDefaultStatus } from "../../public/interface-status-model.js";
 import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
+import type { DirectoryListState } from "./directory-list-state";
 import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
 import {
@@ -64,6 +65,7 @@ export function createWorkspace(session: string, desktop?: any) {
   const selected = signal("");
   const tabs = signal<string[]>([]);
   const unlistedRequests = signal<string[]>([]);
+  const directoryLists = new Map<string, DirectoryListState>();
   const folderTabs = signal<string[]>([]),
     activeFolder = signal("");
   const shareEditor = signal<RecordData | null>(null);
@@ -494,6 +496,7 @@ export function createWorkspace(session: string, desktop?: any) {
     pane.set("directory");
   }
   function closeFolder(path: string) {
+    directoryLists.delete(path);
     const rest = folderTabs().filter((entry) => entry !== path);
     folderTabs.set(rest);
     if (activeFolder() !== path) return;
@@ -660,6 +663,7 @@ export function createWorkspace(session: string, desktop?: any) {
     tabs.set([]);
     unlistedRequests.set([]);
     folderTabs.set([]);
+    directoryLists.clear();
     activeFolder.set("");
     pane.set("apis");
     results.set({});
@@ -1250,6 +1254,12 @@ export function createWorkspace(session: string, desktop?: any) {
           : destination + value.slice(root.length)
         : value;
     };
+    const views = [...directoryLists].filter(([path]) => scope(path));
+    for (const [path] of views) directoryLists.delete(path);
+    for (const [path, view] of views) {
+      const key = rename(path);
+      if (key) directoryLists.set(key, view);
+    }
     const next = folderTabs().map(rename).filter(Boolean);
     folderTabs.set([...new Set(next)]);
     if (scope(activeFolder())) {
@@ -2021,6 +2031,7 @@ export function createWorkspace(session: string, desktop?: any) {
     projects,
     selected,
     tabs,
+    directoryLists,
     folderTabs,
     activeFolder,
     openFolder,

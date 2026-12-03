@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { parseDocument } from "../DocumentPreview";
+import { directoryListFixture } from "../../../tests/directory-list-fixture.js";
 import { workspaceTreeFixture } from "../../../tests/workspace-tree-fixture.js";
 const origin = "http://127.0.0.1:4318";
 const request = {
@@ -462,7 +463,7 @@ test("folder labels open native tabs while the independent disclosure control on
   expect(app.shows("id:directory-heading")).toBe(false);
   await app.press("label:示例接口");
   await app.waitFor("id:directory-heading");
-  await app.press("text:目录描述");
+  await app.press("id:directory-settings-tab");
   await app.type("label:目录 Markdown 正文", "## 原生目录说明");
   await app.press("text:预览");
   await app.waitFor("text:/原生目录说明/");
@@ -475,7 +476,7 @@ test("folder labels open native tabs while the independent disclosure control on
       .at(-1)!.body!,
   );
   expect(saved.settings.folderDescriptions["示例接口"]).toBe("## 原生目录说明");
-  await app.press("text:接口列表");
+  await app.press("id:directory-list-tab");
   await app.press("id:directory-request-first");
   await app.waitFor("id:send");
   await app.press("id:folder-tab-示例接口");
@@ -4896,4 +4897,105 @@ test("native scoped export cancels a pending preview and drops its late receipt"
     1,
   );
   expect(app.storage()["picked-response"]).toBe(undefined);
+});
+
+test("native directory tables search descendants, combine filters and keep selections after tab switches", async () => {
+  const fixture = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...fixture,
+      documents: [
+        {
+          id: "directory-doc",
+          title: "目录说明",
+          folder: "业务/订单",
+          content: "说明",
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.waitFor("id:directory-row-http:read");
+  expect(app.shows("id:directory-row-http:write")).toBe(true);
+  expect(app.shows("id:directory-row-http:outside")).toBe(false);
+  expect(app.shows("id:directory-row-document:directory-doc")).toBe(false);
+  await app.type("id:directory-search", "/SUBMIT");
+  expect(app.shows("id:directory-row-http:read")).toBe(false);
+  expect(app.shows("id:directory-row-http:write")).toBe(true);
+  await app.clear("id:directory-search");
+  await app.press("id:directory-filters");
+  await app.press("id:directory-filter-add");
+  await app.press("id:directory-filter-values-1");
+  await app.press("id:directory-filter-option-1-SSE");
+  expect(app.shows("id:directory-row-http:read")).toBe(false);
+  await app.press("id:directory-filter-option-1-HTTP");
+  await app.keyboard.press("Escape");
+  await app.press("id:directory-filter-add");
+  await app.press("id:directory-filter-field-2");
+  await app.press("id:directory-filter-field-2-folder");
+  await app.press("id:directory-filter-values-2");
+  await app.press("id:directory-filter-option-2-业务/订单");
+  expect(app.shows("id:directory-row-http:read")).toBe(true);
+  expect(app.shows("id:directory-row-http:write")).toBe(false);
+  await app.keyboard.press("Escape");
+  await app.press("id:directory-filter-clear");
+  await app.keyboard.press("Escape");
+  await app.press("id:directory-sort-method");
+  expect(app.layout("id:directory-row-http:read")!.y).toBeLessThan(
+    app.layout("id:directory-row-http:write")!.y,
+  );
+  await app.press("id:directory-sort-method");
+  expect(app.layout("id:directory-row-http:write")!.y).toBeLessThan(
+    app.layout("id:directory-row-http:read")!.y,
+  );
+  await app.press("id:directory-select-page");
+  await app.press("id:directory-select-http:write");
+  expect(app.shows("text:已选 1")).toBe(true);
+  await app.press("id:directory-columns");
+  await app.type("id:directory-column-search", "接口路径");
+  await app.press("id:directory-column-url");
+  await app.keyboard.press("Escape");
+  expect(app.shows("id:directory-sort-url")).toBe(false);
+  await app.press("id:directory-request-read");
+  await app.waitFor("id:url");
+  expect(app.value("id:url")).toBe(origin + "/orders");
+  await app.press("id:tree-folder-业务");
+  await app.waitFor("id:directory-row-http:read");
+  expect(app.shows("id:directory-sort-url")).toBe(false);
+  expect(app.shows("text:已选 1")).toBe(true);
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+});
+
+test("native directory pagination clamps when search shrinks the collection", async () => {
+  const fixture = directoryListFixture(origin);
+  const rows = Array.from({ length: 24 }, (_, index) => ({
+    id: "entry-" + index,
+    name: "清单-" + index,
+    method: "GET",
+    url: origin + "/entry/" + index,
+    folder: "业务/订单",
+  }));
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({ ...fixture, requests: rows }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.waitFor("id:directory-row-http:entry-0");
+  await app.press("id:directory-page-next");
+  await app.waitFor("id:directory-row-http:entry-10");
+  expect(app.shows("id:directory-row-http:entry-0")).toBe(false);
+  await app.press("id:directory-page-size");
+  await app.press("id:directory-page-size-20");
+  await app.waitFor("id:directory-row-http:entry-0");
+  await app.type("id:directory-search", "清单-23");
+  await app.waitFor("id:directory-row-http:entry-23");
+  expect(app.enabled("id:directory-page-next")).toBe(false);
+  expect(app.shows("id:directory-row-http:entry-20")).toBe(false);
 });

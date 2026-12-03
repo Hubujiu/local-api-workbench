@@ -1,5 +1,12 @@
 import { uiHTML, uiText } from "./workbench-language.js";
-import { workspaceTreeItems } from "./api-sidebar-tree.js";
+import {
+  directoryColumns as columns,
+  directoryFilterFields as filterFields,
+  directoryFilterOptions,
+  directoryPage,
+  directoryRows,
+  filterDirectoryRows,
+} from "./directory-list-model.js";
 import { folderDisplayPath } from "./folder-tree.js";
 import { documentCounts } from "./workspace-document.js";
 import { markdownEdit, markdownTools } from "./design-markdown.js";
@@ -8,10 +15,12 @@ import { workspaceMarkdownIcon } from "./workspace-markdown-icons.js";
 import { bindWorkspaceDocumentScroll } from "./workspace-document-scroll.js";
 import { bindLocalDocumentImage } from "./document-local-image.js";
 import { authPanel } from "./auth-view.js";
-import { directoryParameterTypes, validateGlobalParameters } from "./global-parameters.js";
+import {
+  directoryParameterTypes,
+  validateGlobalParameters,
+} from "./global-parameters.js";
 import { renderMarkdown } from "./vendor/markdown-renderer.js";
 import { icon } from "./icons.js";
-import { interfaceDefaultStatus, interfaceStatuses } from "./resource-view.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -146,32 +155,6 @@ export function bindDirectoryDescription(
   });
 }
 
-const columns = [
-  ["name", "接口名称"],
-  ["method", "请求类型"],
-  ["url", "接口路径"],
-  ["folder", "接口目录"],
-  ["creator", "创建人"],
-  ["createdAt", "创建时间"],
-  ["editor", "最后修改人"],
-  ["updatedAt", "修改时间"],
-  ["status", "状态"],
-  ["tags", "标签"],
-];
-const filterFields = new Map(
-  columns.filter(([key]) =>
-    ["method", "folder", "creator", "editor", "status", "tags"].includes(key),
-  ),
-);
-const directoryRequestTypes = new Map([
-  ["http", "HTTP"],
-  ["sse", "SSE"],
-  ["websocket", "Websocket"],
-  ["grpc", "gRPC"],
-  ["document", "Markdown"],
-  ["graphql", "GraphQL"],
-  ["socketio", "Socket.IO"],
-]);
 const batchActions = [
   ["trash", "♲", "删除选中接口"],
   ["status", "batch-status", "修改状态"],
@@ -181,47 +164,6 @@ const batchActions = [
   ["move", "folder-move", "移动选中接口"],
 ];
 const batchCommands = new Set(batchActions.map(([command]) => command));
-const localTime = (value) => {
-  if (!value) return "";
-  const time = new Date(value);
-  return Number.isNaN(time.getTime())
-    ? ""
-    : time.toLocaleString("zh-CN", { hour12: false }).replaceAll("/", "-");
-};
-
-function directoryRows(tab, project, drafts) {
-  if (!tab.path) return [];
-  const configured = interfaceStatuses(project.settings);
-  const statuses = new Map(configured.map((status) => [status.id, status]));
-  const fallback =
-    project.settings?.statuses === undefined
-      ? interfaceDefaultStatus(configured)
-      : undefined;
-  return workspaceTreeItems(project, "", "all", drafts)
-    .filter(
-      (item) =>
-        item.kind !== "document" &&
-        (item.folder === tab.path || item.folder?.startsWith(tab.path + "/")),
-    )
-    .map((item) => ({
-      ...item,
-      rowKey: item.kind + ":" + item.id,
-      folderLabel: folderDisplayPath(item.folder || "", project.settings),
-      method: item.method || item.label,
-      requestType:
-        directoryRequestTypes.get(
-          item.graphqlEditorVersion === 1 ? "graphql" : item.kind,
-        ) || item.label,
-      creator: typeof item.createdBy === "string" ? item.createdBy : "local",
-      editor: typeof item.updatedBy === "string" ? item.updatedBy : "local",
-      createdAt: localTime(item.createdAt),
-      updatedAt: localTime(item.updatedAt),
-      status: (statuses.get(item.statusId) || fallback)?.name || "",
-      statusColor: (statuses.get(item.statusId) || fallback)?.color,
-      tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
-    }));
-}
-
 export function directoryListHTML(tab) {
   return uiHTML`<section class="directory-list" aria-label="目录接口列表">
     <div class="directory-list-toolbar">
@@ -274,14 +216,10 @@ export function bindDirectoryList(
   const columnSearch = find(".directory-columns input[type=search]");
   const table = find(".directory-table-wrap");
   const refreshStatus = find("[data-directory-refresh-status]");
-  let rows = directoryRows(tab, project, drafts);
+  let rows = directoryRows(tab.path, project, drafts);
   let folderSettings = project.settings;
   const choiceLabel = (field, value) =>
     field === "folder" ? folderDisplayPath(value, folderSettings) : value;
-  const filterValue = (row, key) => {
-    if (key === "tags") return row.tags;
-    return [key === "method" ? row.requestType : row[key]];
-  };
   const pruneSelection = () => {
     const rowKeys = new Set(rows.map(({ rowKey }) => rowKey));
     for (const key of state.selected)
@@ -294,31 +232,20 @@ export function bindDirectoryList(
     checkbox.checked = !state.hidden.has(checkbox.dataset.directoryColumn);
 
   const filterSummary = (field, options, index) =>
-    `<span class="directory-filter-chips">${options.size ? [...options].map((choice) => {
-      const label = esc(choiceLabel(field, choice));
-      return `<button type="button" class="ghost directory-filter-chip" data-directory-remove-choice="${index}" data-directory-choice="${esc(choice)}" aria-label="移除筛选值 ${label}">${label}${icon("close")}</button>`;
-    }).join("") : "请选择选项"}</span>${icon("chevron-down")}`;
+    `<span class="directory-filter-chips">${
+      options.size
+        ? [...options]
+            .map((choice) => {
+              const label = esc(choiceLabel(field, choice));
+              return `<button type="button" class="ghost directory-filter-chip" data-directory-remove-choice="${index}" data-directory-choice="${esc(choice)}" aria-label="移除筛选值 ${label}">${label}${icon("close")}</button>`;
+            })
+            .join("")
+        : "请选择选项"
+    }</span>${icon("chevron-down")}`;
   const renderFilters = () => {
-    const requestTypes = [
-      ...new Set([
-        ...directoryRequestTypes.values(),
-        ...rows.map(({ requestType }) => requestType).filter(Boolean),
-      ]),
-    ];
     filters.innerHTML = state.filters
       .map(({ field, options }, index) => {
-        const choices =
-          field === "method"
-            ? requestTypes
-            : field
-              ? [
-                  ...new Set(
-                    rows
-                      .flatMap((row) => filterValue(row, field))
-                      .filter(Boolean),
-                  ),
-                ].sort()
-              : [];
+        const choices = field ? directoryFilterOptions(rows, field) : [];
         return uiHTML`<div class="directory-filter-row"><select data-directory-filter-field="${index}" aria-label="筛选字段"><option value="">请选择字段</option>${[...filterFields].map(([key, label]) => `<option value="${key}"${field === key ? " selected" : ""}>${uiText(label)}</option>`).join("")}</select><span>包含</span><details data-directory-filter-picker="${index}"><summary>${filterSummary(field, options, index)}</summary><div>${choices.length ? choices.map((choice) => `<label><input type="checkbox" value="${esc(choice)}" data-directory-filter-value="${index}"${options.has(choice) ? " checked" : ""}>${esc(choiceLabel(field, choice))}</label>`).join("") : uiHTML("<p>暂无选项</p>")}</div></details>${iconButton("close", "移除条件", `data-directory-remove-filter="${index}"`)}</div>`;
       })
       .join("");
@@ -341,33 +268,17 @@ export function bindDirectoryList(
       "已选 " + state.selected.size;
   };
   const drawPage = () => {
-    const query = state.search.trim().toLocaleLowerCase();
-    const filtered = rows.filter(
-      (row) =>
-        (row.name + " " + (row.url || ""))
-          .toLocaleLowerCase()
-          .includes(query) &&
-        state.filters.every(
-          ({ field, options }) =>
-            !options.size ||
-            filterValue(row, field).some((value) => options.has(value)),
-        ),
-    );
     const { sort } = state;
-    if (sort)
-      filtered.sort(
-        (a, b) =>
-          String(a[sort.key === "folder" ? "folderLabel" : sort.key] || "").localeCompare(
-            String(b[sort.key === "folder" ? "folderLabel" : sort.key] || ""),
-            "zh-CN",
-          ) * sort.direction,
-      );
-    lastPage = Math.max(1, Math.ceil(filtered.length / state.size));
-    state.page = Math.min(lastPage, Math.max(1, state.page));
-    pageRows = filtered.slice(
-      (state.page - 1) * state.size,
-      state.page * state.size,
+    const filtered = filterDirectoryRows(
+      rows,
+      state.search,
+      state.filters,
+      state.sort,
     );
+    const result = directoryPage(filtered, state.page, state.size);
+    lastPage = result.lastPage;
+    state.page = result.page;
+    pageRows = result.rows;
     const shown = columns.filter(([key]) => !state.hidden.has(key));
     head.innerHTML = uiHTML`<tr><th scope="col"><input type="checkbox" data-directory-select-page aria-label="选择当前页"${pageRows.length ? "" : " disabled"}></th>${shown.map(([key, label]) => `<th scope="col" aria-sort="${sort?.key === key ? (sort.direction > 0 ? "ascending" : "descending") : "none"}"><button type="button" class="ghost" data-directory-sort="${key}">${uiText(label)}<span aria-hidden="true">${sort?.key === key ? (sort.direction > 0 ? "↑" : "↓") : "↕"}</span></button></th>`).join("")}</tr>`;
     body.innerHTML = pageRows.length
@@ -430,7 +341,7 @@ export function bindDirectoryList(
     try {
       const loaded = await refresh(button);
       if (!loaded || !root.isConnected) return;
-      rows = directoryRows(tab, loaded);
+      rows = directoryRows(tab.path, loaded);
       folderSettings = loaded.settings;
       pruneSelection();
       renderFilters();
@@ -760,7 +671,8 @@ const folderSetting = (project, tab, map) =>
     ? project.settings[map][tab.path]
     : undefined;
 const nativeFolderLayer = (settings, path) =>
-  settings?.nativeInheritance?.folders.find((item) => item.path === path)?.layer;
+  settings?.nativeInheritance?.folders.find((item) => item.path === path)
+    ?.layer;
 const nativeFolderAuth = (settings, path) => {
   const auth = nativeFolderLayer(settings, path)?.auth;
   return auth?.mode === "none" ? { type: "none" } : auth?.value;
@@ -768,7 +680,8 @@ const nativeFolderAuth = (settings, path) => {
 const readAuth = (project, tab) =>
   Object.hasOwn(tab.directoryChanges || {}, "auth")
     ? tab.directoryChanges.auth
-    : nativeFolderAuth(project.settings, tab.path) || folderSetting(project, tab, "folderAuth");
+    : nativeFolderAuth(project.settings, tab.path) ||
+      folderSetting(project, tab, "folderAuth");
 const readScripts = (project, tab) =>
   tab.directoryChanges?.scripts ||
   nativeFolderLayer(project.settings, tab.path)?.scripts ||
@@ -866,7 +779,9 @@ export function bindDirectoryParameters(
     const wasEmpty = index === values.length;
     if (wasEmpty) values.push({ key: "", value: "", enabled: true });
     if (field === "schemaType") values[index].schema = { type: control.value };
-    else values[index][field] = field === "enabled" ? control.checked : control.value;
+    else
+      values[index][field] =
+        field === "enabled" ? control.checked : control.value;
     if (wasEmpty) {
       const row = control.closest("tr");
       delete row.dataset.directoryParamEmpty;
@@ -886,7 +801,11 @@ export function bindDirectoryParameters(
   };
   root.addEventListener("input", (event) => {
     const control = event.target;
-    if (control.dataset.directoryParam && control.type !== "checkbox" && control.tagName !== "SELECT")
+    if (
+      control.dataset.directoryParam &&
+      control.type !== "checkbox" &&
+      control.tagName !== "SELECT"
+    )
       editParam(control);
     else if (control.id === "directory-script") {
       scripts()[section] = control.value;
@@ -909,7 +828,10 @@ export function bindDirectoryParameters(
         input.checked = control.checked;
       markDirty();
       syncCheckAll();
-    } else if (["enabled", "schemaType"].includes(control.dataset.directoryParam)) editParam(control);
+    } else if (
+      ["enabled", "schemaType"].includes(control.dataset.directoryParam)
+    )
+      editParam(control);
     else if (
       control.id === "directory-auth-enabled" ||
       control.id === "directory-auth-type"
@@ -948,8 +870,11 @@ export function applyDirectoryChanges(settings, path, edits) {
     for (const [kind, rows] of Object.entries(edits.parameters))
       layer[kind] = rows.filter((row) => row.key.trim() || row.value);
     if (Object.hasOwn(edits, "auth"))
-      layer.auth = edits.auth ? edits.auth.type === "none" ? { mode: "none" } :
-        { mode: "own", value: structuredClone(edits.auth) } : { mode: "inherit" };
+      layer.auth = edits.auth
+        ? edits.auth.type === "none"
+          ? { mode: "none" }
+          : { mode: "own", value: structuredClone(edits.auth) }
+        : { mode: "inherit" };
     return;
   }
   if (Object.keys(edits.parameters).length) {

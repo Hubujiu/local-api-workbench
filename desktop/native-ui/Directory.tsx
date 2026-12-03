@@ -1,25 +1,22 @@
 import { View, signal } from "nsh";
 import { openSavedShare } from "./share-data";
-import { shareAssets } from "../../public/document-share-model.js";
+import { DirectoryList } from "./DirectoryList";
 import { TextView } from "nsh/base";
-import {
-  folderDisplayName,
-  folderDisplayPath,
-  activeFolderPaths,
-} from "../../public/folder-tree.js";
-import { Button, Field, Glyph, Label, caption, colors, row } from "./controls";
+import { folderDisplayName } from "../../public/folder-tree.js";
+import { Button, Field, Label, caption, colors, row } from "./controls";
 import type { Workspace, RecordData } from "./workspace";
 
 export function Directory(p: {
   w: Workspace;
+  editFolder?: (path: string, trigger: any) => void;
   openProtocol?: (name: string, item: RecordData) => void;
 }) {
   const w = p.w,
     path = () => w.activeFolder(),
     owner = () => w.project()!;
   const tab = signal("list"),
-    preview = signal(false),
-    search = signal("");
+    preview = signal(false);
+  let nameButton: any, shareButton: any;
   const retained = () =>
     owner().settings?.nativeInheritance?.folders?.find(
       (f: RecordData) => f.path === path(),
@@ -28,30 +25,6 @@ export function Directory(p: {
     owner().settings?.folderDescriptions?.[path()] ??
     retained()?.description ??
     "";
-  const match = (name: string) =>
-    name.toLowerCase().includes(search().trim().toLowerCase());
-  const subfolders = () =>
-    Array.from(activeFolderPaths(owner()) as Set<string>).filter(
-      (f) =>
-        f.slice(0, f.lastIndexOf("/")) === path() &&
-        f.includes("/") &&
-        match(folderDisplayName(f, owner().settings)),
-    );
-  const requests = () =>
-    w.requests().filter((r) => r.folder === path() && match(r.name));
-  const docs = () =>
-    w
-      .visibleDocuments()
-      .filter(
-        (d) => !d.deletedAt && d.folder === path() && match(d.title || ""),
-      );
-  const protocols = () =>
-    shareAssets(owner()).filter(
-      (item) =>
-        !["http", "graphql", "document"].includes(item.kind) &&
-        item.folder === path() &&
-        match(item.name),
-    );
   const changeDescription = (value: string) => {
     if (retained()) return;
     const settings = owner().settings || {};
@@ -61,59 +34,97 @@ export function Directory(p: {
     w.updateProject({ settings: { ...settings, folderDescriptions: all } });
   };
   return (
-    <View style={{ gap: 14 }}>
-      <View style={{ ...row, gap: 10 }}>
-        <Glyph name="folder" size={20} color={colors().blue} />
-        <Label id="directory-heading" size={18} bold style={{ flex: 1 }}>
-          {folderDisplayName(path(), owner().settings)}
-        </Label>
-        <If when={!!path()}>
-          {() => (
-            <Button
-              label="分享"
-              icon="share"
-              onPress={() => {
-                const folder = path();
-                w.act(() =>
-                  openSavedShare(
-                    w,
-                    "folder",
-                    folder,
-                    () => w.pane() === "directory" && path() === folder,
-                  ),
-                );
-              }}
-            />
-          )}
-        </If>
+    <View style={{ gap: 12 }}>
+      <View style={{ ...row, height: 36, gap: 6 }}>
+        <Label>{caption("名称")}</Label>
         <Button
-          label={caption("新建接口")}
-          icon="add"
+          id="directory-heading"
+          title={caption("编辑目录名称")}
+          outline
+          bind={(v) => (nameButton = v)}
+          onPress={() => p.editFolder?.(path(), nameButton)}
+          style={{
+            width: 312,
+            flexShrink: 1,
+            minWidth: 0,
+            height: 36,
+            justifyContent: "flex-start",
+          }}
+        >
+          <Label size={14} bold style={{ flex: 1, minWidth: 0 }}>
+            {folderDisplayName(path(), owner().settings)}
+          </Label>
+        </Button>
+        <View style={{ flex: 1 }} />
+        <Button
+          title={caption("分享")}
+          label={caption("分享")}
+          outline
+          bind={(v) => (shareButton = v)}
+          style={{ height: 35 }}
+          onPress={() => {
+            const directory = path(),
+              projectId = owner().id;
+            w.act(() =>
+              openSavedShare(
+                w,
+                "folder",
+                directory,
+                () => w.pane() === "directory" && path() === directory,
+                () =>
+                  requestAnimationFrame(() => {
+                    if (w.project()?.id === projectId && path() === directory)
+                      shareButton?.focus();
+                  }),
+              ),
+            );
+          }}
+        />
+        <Button
+          id="directory-save"
+          label={caption("保存")}
           primary
-          onPress={() => w.newRequest(path())}
+          style={{ height: 35 }}
+          disabled={w.saving()}
+          onPress={() => w.act(w.save)}
         />
       </View>
-      <Label size={12} wrap color={colors().muted}>
-        {folderDisplayPath(path(), owner().settings)}
-      </Label>
       <View
         style={{
           ...row,
-          gap: 6,
-          borderBottomWidth: 1,
+          alignSelf: "flex-start",
+          height: 35,
+          gap: 3,
+          borderWidth: 1,
           borderColor: colors().line,
-          paddingBottom: 6,
+          borderRadius: 8,
+          paddingHorizontal: 4,
+          backgroundColor: colors().top,
         }}
       >
         <Button
+          id="directory-settings-tab"
+          role="tab"
+          label={caption("目录设置")}
+          selected={tab() === "description"}
+          onPress={() => tab.set("description")}
+          style={{
+            height: 27,
+            backgroundColor:
+              tab() === "description" ? colors().surface : "transparent",
+          }}
+        />
+        <Button
+          id="directory-list-tab"
+          role="tab"
           label={caption("接口列表")}
           selected={tab() === "list"}
           onPress={() => tab.set("list")}
-        />
-        <Button
-          label={caption("目录描述")}
-          selected={tab() === "description"}
-          onPress={() => tab.set("description")}
+          style={{
+            height: 27,
+            backgroundColor:
+              tab() === "list" ? colors().surface : "transparent",
+          }}
         />
       </View>
       <If
@@ -168,92 +179,7 @@ export function Directory(p: {
         }
       >
         {() => (
-          <View style={{ gap: 3 }}>
-            <Field
-              label={caption("搜索目录或接口")}
-              placeholder={caption("搜索目录或接口")}
-              value={search()}
-              change={search.set}
-              style={{ maxWidth: 360, marginBottom: 10 }}
-            />
-            <Each of={subfolders()} key={(f) => f}>
-              {(f) => (
-                <Button
-                  icon="folder"
-                  label={folderDisplayName(f(), owner().settings)}
-                  style={{ height: 36, justifyContent: "flex-start" }}
-                  onPress={() => w.openFolder(f())}
-                />
-              )}
-            </Each>
-            <Each of={requests()} key={(r) => r.id}>
-              {(r) => (
-                <Button
-                  id={"directory-request-" + r().id}
-                  title={r().name}
-                  style={{
-                    ...row,
-                    height: 38,
-                    justifyContent: "flex-start",
-                    borderBottomWidth: 1,
-                    borderColor: colors().line,
-                    gap: 10,
-                  }}
-                  onPress={() => w.select(r().id)}
-                >
-                  <Label color={colors().blue} size={11} bold>
-                    {r().method}
-                  </Label>
-                  <Label>{r().name}</Label>
-                  <Label color={colors().muted} style={{ flex: 1 }}>
-                    {r().url}
-                  </Label>
-                </Button>
-              )}
-            </Each>
-            <Each of={protocols()} key={(item) => item.ref}>
-              {(item) => (
-                <Button
-                  label={item().name}
-                  icon={
-                    "protocol-" +
-                    (item().kind === "websocket" ? "ws" : item().kind)
-                  }
-                  style={{ height: 36, justifyContent: "flex-start" }}
-                  onPress={() => p.openProtocol?.(item().kind, item())}
-                />
-              )}
-            </Each>
-            <Each of={docs()} key={(d) => d.id}>
-              {(d) => (
-                <Button
-                  label={d().title}
-                  icon="protocol-markdown"
-                  style={{ height: 36, justifyContent: "flex-start" }}
-                  onPress={() => {
-                    w.act(() => w.openDocument(d().id));
-                  }}
-                />
-              )}
-            </Each>
-            <If
-              when={
-                !subfolders().length &&
-                !requests().length &&
-                !docs().length &&
-                !protocols().length
-              }
-            >
-              {() => (
-                <View
-                  style={{ alignItems: "center", gap: 10, paddingVertical: 38 }}
-                >
-                  <Glyph name="body-empty" size={32} />
-                  <Label color={colors().muted}>{caption("暂无数据")}</Label>
-                </View>
-              )}
-            </If>
-          </View>
+          <DirectoryList w={w} path={path()} openProtocol={p.openProtocol} />
         )}
       </If>
     </View>

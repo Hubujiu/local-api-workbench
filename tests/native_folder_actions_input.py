@@ -28,7 +28,7 @@ def exercise_folder_actions(win, keys, paste, capture, project, until):
     try:
         keys("windowsize", "--sync", win, "1363", "1023")
         click(sample, roles.PUSH_BUTTON, "全部接口")
-        until(lambda: locate("目录描述", roles.PUSH_BUTTON), "the open directory tab")
+        until(lambda: locate("目录设置", (roles.PUSH_BUTTON, roles.PAGE_TAB)), "the open directory tab")
         x, y = until(lambda: locate(sample, roles.PUSH_BUTTON, "全部接口"), "the resource tree folder")
         keys("mousemove", "--window", win, str(x), str(y), "click", "3")
         for action in ("新建", "粘贴接口/文本", "分享", "移动至", "复制", "编辑", "删除"):

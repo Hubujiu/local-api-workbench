@@ -9,6 +9,7 @@ import type { RecordData, Workspace } from "./workspace";
 
 type Props = {
   w: Workspace;
+  editFolder?: (path: string, ref: any) => void;
   protocolBusy?: () => boolean;
   openProtocol?: (name: string, item: RecordData) => void;
 };
@@ -25,7 +26,8 @@ export function Resources(p: Props) {
         <Scroll
           style={{
             flex: 1,
-            padding: w.pane() === "recent" ? 16 : 24,
+            paddingHorizontal: w.pane() === "directory" ? 13 : 16,
+            paddingVertical: w.pane() === "directory" ? 18 : 16,
             backgroundColor: colors().bg,
           }}
         >
@@ -42,7 +44,13 @@ export function Resources(p: Props) {
           <If when={w.pane() === "directory"}>
             {() => (
               <Each of={[w.activeFolder()]} key={(f) => f}>
-                {() => <Directory w={w} openProtocol={p.openProtocol} />}
+                {() => (
+                  <Directory
+                    w={w}
+                    editFolder={p.editFolder}
+                    openProtocol={p.openProtocol}
+                  />
+                )}
               </Each>
             )}
           </If>

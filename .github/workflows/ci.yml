@@ -610,6 +610,9 @@ jobs:
       - name: Exercise native definition export, dependency review, and the system save dialog
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --scoped-export --reduced-motion --evidence dist/native-desktop-evidence/scoped-export
+      - name: Exercise the packaged directory table, filters, columns and pagination
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --directory-list --reduced-motion --evidence dist/native-desktop-evidence/directory-list
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

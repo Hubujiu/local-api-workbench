@@ -65,7 +65,11 @@ function ExportCheck(p: {
         borderColor: p.checked ? colors().blue : colors().edge,
         backgroundColor: p.checked ? colors().blue : colors().bg,
       }}
-      indicator={<Glyph name="check" size={10} color="#ffffff" />}
+      indicator={
+        <If when={p.checked}>
+          {() => <Glyph name="check" size={10} color="#ffffff" />}
+        </If>
+      }
     >
       {p.children}
     </Checkbox>

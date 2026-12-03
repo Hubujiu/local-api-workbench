@@ -290,7 +290,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     w.mode() === "调试" &&
                     !split()))
               ? 305
-              : activeWire() || documentOrWelcome()
+              : activeWire() || documentOrWelcome() || w.pane() === "directory"
                 ? 286
                 : 263),
     );
@@ -1990,6 +1990,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         else={
                           <Resources
                             w={w}
+                            editFolder={(path, trigger) =>
+                              folderCommand(path, "edit", trigger)
+                            }
                             openProtocol={(kind, item) => {
                               const owner = w.project()!;
                               const pool =

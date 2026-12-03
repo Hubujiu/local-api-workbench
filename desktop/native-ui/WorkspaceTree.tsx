@@ -326,7 +326,7 @@ export function WorkspaceTree(p: {
     focusLocated(pendingLocate);
   });
   const actionVisible = (r: TreeRow) =>
-    hover() === r.key || focus() === r.key || isSelected(r);
+    hover() === r.key || focus() === r.key || (!!r.item && isSelected(r));
   return (
     <View testID="workspace-tree" accessibilityLabel={caption("全部接口")}>
       <Each of={visible()} key={(v) => v.key}>

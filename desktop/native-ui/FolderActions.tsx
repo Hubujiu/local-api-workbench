@@ -366,7 +366,11 @@ export function FolderActionDialog(p: {
                         ? colors().blue
                         : colors().surface,
                     }}
-                    indicator={<Glyph name="check" size={11} color="#ffffff" />}
+                    indicator={
+                      <If when={ungroup()}>
+                        {() => <Glyph name="check" size={11} color="#ffffff" />}
+                      </If>
+                    }
                   >
                     <Label wrap style={{ flex: 1 }}>
                       {caption(
