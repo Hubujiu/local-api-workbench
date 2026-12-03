@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import { parseDocument } from "../DocumentPreview";
 const origin = "http://127.0.0.1:4318";
 const request = {
   id: "first",
@@ -712,7 +713,7 @@ test("Markdown documents created from the sidebar can be edited, previewed and s
   await app.press("text:预览");
   await app.waitFor("id:document-preview");
   expect(app.shows("text:原生文档")).toBe(true);
-  await app.press("text:保存文档");
+  await app.press("id:workspace-document-save");
   await app.waitFor("text:已保存到本地");
   const put = app.requests().find((r) => r.method === "PUT")!;
   expect(JSON.parse(put.body!).documents[0].content).toBe(
@@ -3340,4 +3341,163 @@ test("a native session-connection list resolving after a tab change cannot open 
   expect(
     app.requests().some((x) => x.method === "PUT" || x.method === "POST"),
   ).toBe(false);
+});
+
+test("saved Markdown shares the API tab strip, opens in preview and applies metadata only to its project draft", async () => {
+  const initial = {
+    id: "guide",
+    title: "项目说明",
+    content: "# 本地文档\r\n\r\n😀 notes",
+    folder: "",
+    statusId: "old",
+    attributes: { owner: "本机", disabled: "保留", custom: "原样" },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      documents: [initial],
+      settings: {
+        statuses: [{ id: "ready", name: "已完成" }],
+        attributes: [
+          { key: "owner", type: "string", label: "负责人" },
+          { key: "disabled", type: "string", label: "已停用", enabled: false },
+        ],
+      },
+    }),
+  });
+  await app.waitFor("id:sidebar-document-guide");
+  await app.press("id:sidebar-document-guide");
+  await app.waitFor("id:document-preview");
+  expect(app.shows("id:send")).toBe(false);
+  expect(app.shows("id:workspace-document-text")).toBe(false);
+  expect(app.shows("id:workspace-document-share")).toBe(true);
+  await app.press("id:workspace-document-settings");
+  await app.waitFor("id:document-settings-title");
+  await app.clear("id:document-settings-title");
+  await app.type("id:document-settings-title", "放弃");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:project-form", { state: "gone" });
+  expect(app.shows("label:关闭 项目说明")).toBe(true);
+  await app.press("id:workspace-document-settings");
+  await app.waitFor("id:document-settings-title");
+  await app.clear("id:document-settings-title");
+  await app.type("id:document-settings-title", "修改标题");
+  await app.clear("label:负责人");
+  await app.type("label:负责人", "组二");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:project-form", { state: "gone" });
+  expect(app.requests().filter((r) => r.method === "PUT")).toEqual([]);
+  await app.press("id:workspace-document-toggle");
+  await app.waitFor("id:workspace-document-text");
+  const tool = app.layout("id:document-tool-image")!,
+    source = app.layout("id:workspace-document-source")!,
+    preview = app.layout("id:workspace-document-preview")!;
+  expect([tool.x, tool.y, tool.width, tool.height]).toEqual([545, 185, 36, 32]);
+  expect(source.y).toBe(preview.y);
+  await app.press("label:创建用户");
+  await app.waitFor("id:send");
+  await app.press("id:document-tab-guide");
+  await app.waitFor("id:workspace-document-text");
+  await app.setViewport(430, 740);
+  const small = app.layout("id:workspace-document-source")!,
+    lower = app.layout("id:workspace-document-preview")!;
+  expect(lower.y >= small.y + small.height - 1).toBe(true);
+  expect(app.layout("id:workspace-document-toolbar")!.height).toBe(96);
+  expect(app.layout("id:workspace-tab-strip")!.width >= 120).toBe(true);
+  expect(app.shows("id:sidebar-document-guide")).toBe(true);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "PUT"));
+  const data = JSON.parse(app.requests().find((r) => r.method === "PUT")!.body!)
+    .documents[0];
+  expect(data).toMatchObject({
+    ...initial,
+    title: "修改标题",
+    attributes: { owner: "组二", disabled: "保留", custom: "原样" },
+  });
+  expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+  await app.press("label:关闭 修改标题");
+  await app.waitFor("id:send");
+});
+
+test("new Markdown stays off the sidebar until saved and a cancelled close preserves its editor and project", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:Markdown");
+  await app.waitFor("id:workspace-document-text");
+  expect(app.shows("id:workspace-document-share")).toBe(false);
+  await app.type("id:workspace-document-text", "未保存的正文");
+  await app.onDialog(() => "取消");
+  await app.press("label:关闭 未命名Markdown文档");
+  await app.waitFor("id:workspace-document-text");
+  expect(app.value("id:workspace-document-text")).toBe("未保存的正文");
+  await app.onDialog(() => "放弃并关闭");
+  await app.press("label:关闭 未命名Markdown文档");
+  await app.waitFor("id:send");
+  expect(app.shows("label:关闭 未命名Markdown文档")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "PUT"));
+  expect(
+    JSON.parse(app.requests().find((r) => r.method === "PUT")!.body!).documents,
+  ).toEqual([]);
+});
+
+test("Markdown inserts a format at a Unicode caret, undoes it and refuses non-image bytes", async () => {
+  const body = "标题😀",
+    saved = { id: "format", title: "格式", content: body };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ documents: [saved] }),
+  });
+  await app.waitFor("id:sidebar-document-format");
+  await app.press("id:sidebar-document-format");
+  await app.press("id:workspace-document-toggle");
+  await app.waitFor("id:workspace-document-text");
+  await app.clear("id:workspace-document-text");
+  await app.type("id:workspace-document-text", body);
+  await app.press("id:document-tool-bold");
+  await app.waitUntil(
+    () => app.value("id:workspace-document-text") === body + "**文字**",
+  );
+  await app.keyboard.press("mod+z");
+  await app.waitUntil(() => app.value("id:workspace-document-text") === body);
+  await app.keyboard.press("mod+shift+z");
+  await app.waitUntil(
+    () => app.value("id:workspace-document-text") === body + "**文字**",
+  );
+  app.onPick(() => [
+    { name: "bad.png", type: "image/png", data: new Uint8Array([1, 2, 3]) },
+  ]);
+  await app.press("id:document-tool-image");
+  await app.waitUntil(() => app.picks().length === 1);
+  expect(app.picks()[0].maxSize).toBe(131072);
+  await app.waitFor("text:/PNG文件头无效|仅支持PNG.JPEG图片/");
+  expect(app.value("id:workspace-document-text")).toBe(body + "**文字**");
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+});
+
+test("Markdown preview admits offline raster images and explicit links within the document budget", () => {
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJwAAAABJRU5ErkJggg==";
+  const content =
+    "# Guide\n\n![本地图](" +
+    png +
+    ")\n\n![外部图](https://example.invalid/no-fetch) [站点](https://example.invalid/guide) [邮件](mailto:team@example.invalid) [路径](file:///tmp/example)\n\n<span>原样</span>";
+  const parsed = JSON.stringify(parseDocument(content));
+  expect(parsed.includes(png)).toBe(true);
+  expect(parsed.includes("https://example.invalid/no-fetch")).toBe(false);
+  expect(parsed.includes("外部图")).toBe(true);
+  expect(parsed.includes('"url":"https://example.invalid/guide"')).toBe(true);
+  expect(parsed.includes('"url":"mailto:team@example.invalid"')).toBe(true);
+  expect(parsed.includes('"url":"file:')).toBe(false);
+  expect(parsed.includes("<span>原样</span>")).toBe(true);
+  expect(
+    JSON.stringify(parseDocument("a".repeat(262145))).includes(
+      "文档超过256KiB预览限制",
+    ),
+  ).toBe(true);
 });

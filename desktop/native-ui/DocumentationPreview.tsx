@@ -306,8 +306,7 @@ export function DocumentationPreview(p: {
                 <Button
                   label={caption("在 APIs 中打开")}
                   onPress={() => {
-                    p.w.documentId.set(d().id);
-                    p.w.pane.set("docs");
+                    p.w.act(() => p.w.openDocument(d().id));
                   }}
                 />
               </View>

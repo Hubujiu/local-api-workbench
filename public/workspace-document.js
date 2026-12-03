@@ -1,3 +1,11 @@
+import {
+  workspaceDocumentById,
+  documentCounts,
+} from "./workspace-document-model.js";
+export {
+  workspaceDocumentById,
+  documentCounts,
+} from "./workspace-document-model.js";
 import { uiHTML, uiText } from "./workbench-language.js";
 import { markdownTools } from "./design-markdown.js";
 import { workspaceMarkdownIcon } from "./workspace-markdown-icons.js";
@@ -13,12 +21,6 @@ const esc = (value) =>
       ],
   );
 
-export function workspaceDocumentById(project, id) {
-  if (typeof id !== "string" || !id) return null;
-  const matches = (project?.documents || []).filter((doc) => doc.id === id);
-  return matches.length === 1 ? matches[0] : null;
-}
-
 export function documentWorkspaceTabs(project, openedIds, activeId, drafts) {
   return openedIds
     .map((id) => workspaceDocumentById(project, id))
@@ -28,11 +30,6 @@ export function documentWorkspaceTabs(project, openedIds, activeId, drafts) {
       return uiHTML`<div class="tab${doc.id === activeId ? " selected" : ""}"${drafts?.has(doc) ? " data-draft-tab" : ""}><button type="button" class="ghost tab-switch" data-open-document-tab="${esc(doc.id)}" ${doc.id === activeId ? 'aria-current="page"' : ""}><span class="method MD">MD</span> <span data-workspace-document-tab-name>${esc(title)}</span></button><button type="button" class="ghost tab-close" data-close-document-tab="${esc(doc.id)}" aria-label="关闭 ${esc(title)}">${icon("close")}</button></div>`;
     })
     .join("");
-}
-
-export function documentCounts(content) {
-  const text = String(content ?? "");
-  return `字数: ${Array.from(text).length}　行数: ${text.split(/\r\n?|\n/).length}`;
 }
 
 function workspaceDocumentToolbar() {

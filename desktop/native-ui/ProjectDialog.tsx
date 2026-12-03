@@ -19,6 +19,8 @@ export function ProjectDialog(p: {
   focus?: () => void;
   children: JSX.Element;
   height?: number;
+  width?: number;
+  submitLabel?: string;
   canSave?: boolean;
   bindSubmit?: (fn: () => void) => void;
 }) {
@@ -51,7 +53,7 @@ export function ProjectDialog(p: {
     ),
   );
   p.bindSubmit?.(() => void submit());
-  const width = () => Math.min(520, windowSize().width - 24);
+  const width = () => Math.min(p.width || 520, windowSize().width - 24);
   const height = () =>
     Math.min((p.height || 220) + (error() ? 40 : 0), windowSize().height - 24);
   return (
@@ -135,7 +137,7 @@ export function ProjectDialog(p: {
           />
           <Button
             id="project-form-submit"
-            label={caption(pending() ? "保存中…" : "确定")}
+            label={caption(pending() ? "保存中…" : p.submitLabel || "确定")}
             primary
             disabled={pending() || p.canSave === false}
             onPress={() => void submit()}

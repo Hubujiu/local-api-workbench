@@ -37,7 +37,7 @@
     "application": true,
     "picker": true,
     "openUrl": {
-      "schemes": ["http", "https"]
+      "schemes": ["http", "https", "mailto"]
     }
   }
 }

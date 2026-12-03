@@ -251,17 +251,11 @@ export function ProjectImport(p: {
       }
       if (mode() === "markdown") {
         if (typeof content !== "string") throw Error("Markdown 内容无效");
-        const doc = {
-          id: crypto.randomUUID(),
-          title: source.name.replace(/\.(md|markdown)$/i, ""),
-          folder: "",
+        w.newDocument(
+          "",
+          source.name.replace(/\.(md|markdown)$/i, ""),
           content,
-        };
-        w.updateProject({
-          documents: [...(w.project()?.documents || []), doc],
-        });
-        w.documentId.set(doc.id);
-        w.pane.set("docs");
+        );
         return;
       }
       assertCurrent(ticket);

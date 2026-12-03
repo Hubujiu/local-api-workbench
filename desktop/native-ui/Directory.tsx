@@ -40,9 +40,11 @@ export function Directory(p: {
   const requests = () =>
     w.requests().filter((r) => r.folder === path() && match(r.name));
   const docs = () =>
-    ((owner().documents || []) as RecordData[]).filter(
-      (d) => !d.deletedAt && d.folder === path() && match(d.title || ""),
-    );
+    w
+      .visibleDocuments()
+      .filter(
+        (d) => !d.deletedAt && d.folder === path() && match(d.title || ""),
+      );
   const protocols = () =>
     shareAssets(owner()).filter(
       (item) =>
@@ -229,8 +231,7 @@ export function Directory(p: {
                   icon="protocol-markdown"
                   style={{ height: 36, justifyContent: "flex-start" }}
                   onPress={() => {
-                    w.documentId.set(d().id);
-                    w.pane.set("docs");
+                    w.act(() => w.openDocument(d().id));
                   }}
                 />
               )}

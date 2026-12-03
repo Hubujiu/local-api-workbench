@@ -184,7 +184,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const protocol = signal(""),
     wires = signal<Wire[]>([]);
   const activeWire = () =>
-    wires().find((t) => t.id === protocol() && t.project === w.project()?.id);
+    w.pane() === "apis"
+      ? wires().find(
+          (t) => t.id === protocol() && t.project === w.project()?.id,
+        )
+      : undefined;
   let wireActions: { connect: () => void; save: () => void } | undefined;
   let drag = 0,
     startWidth = 0,
@@ -201,7 +205,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     refAppearance: any,
     refPanelClose: any,
     panelSequence = 0;
-  const visibleSide = () => width() >= 610;
+  const narrowDocument = () => w.pane() === "docs" && width() <= 680;
+  const railWidth = () => (narrowDocument() ? 44 : 50);
+  const visibleSide = () => width() >= 610 || w.pane() === "docs";
   const narrowChrome = () => width() < (610 * textScale()) / 100;
   const sideLimit = () =>
     Math.min(370, Math.max(124, Math.floor(width() * 0.42)));
@@ -214,9 +220,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           ? 155
           : width() <= 900
             ? 210
-            : activeWire()
-              ? 286
-              : 263),
+            : w.pane() === "docs" && width() >= 1240
+              ? 305
+              : activeWire() || w.pane() === "docs"
+                ? 286
+                : 263),
     );
   const storeSide = (n: number) => {
     side.set(boundedSide(n));
@@ -227,9 +235,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.project()
       ? [
           "",
-          ...Array.from(activeFolderPaths(w.project()) as Set<string>).filter(
-            (f) => !closed().some((c) => c && f.startsWith(c + "/")),
-          ),
+          ...Array.from(
+            activeFolderPaths({
+              ...w.project(),
+              documents: w.visibleDocuments(),
+            }) as Set<string>,
+          ).filter((f) => !closed().some((c) => c && f.startsWith(c + "/"))),
         ]
       : [];
   const matches = (r: RecordData) =>
@@ -358,13 +369,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.select(id);
   }
   const requestRail = (page: Pane) =>
-    (w.pane() === "directory"
+    (["docs", "directory"].includes(w.pane())
       ? "apis"
       : w.pane() === "shares"
         ? "docs"
         : w.pane()) === page;
   const activeHttp = (id: string) =>
-    w.selected() === id && !activeWire() && w.pane() !== "directory";
+    w.selected() === id && !activeWire() && w.pane() === "apis";
   function toggleFolder(path: string) {
     closed.set(
       closed().includes(path)
@@ -424,7 +435,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     const viewport = windowSize(),
       panelWidth = popupWidth(),
       panelHeight = createHeight();
-    const sidebarRight = 50 + sideWidth();
+    const sidebarRight = railWidth() + sideWidth();
     void trigger.measure().then((bounds: any) => {
       if (!bounds || seq !== panelSequence || popup() !== "create") return;
       const center = bounds.pagePosition.x + bounds.bounds.size.width / 2;
@@ -473,7 +484,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       return;
     }
     if (name === "Markdown") {
-      enterPage("docs");
+      protocol.set("");
+      expanded.set(false);
       w.newDocument(folderTarget());
       return;
     }
@@ -566,18 +578,24 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     tabs: Wire[],
     force = false,
     folders: string[] = [],
+    docs: string[] = [],
   ) {
+    const owner = w.project()?.id;
+    if (docs.length && w.saving()) throw Error("请等待当前保存完成");
     if (tabs.some((t) => t.pending())) throw Error("请等待协议操作完成");
     await Promise.all(tabs.map((t) => (t.stream || t.socket)?.initialize(w)));
     const changes = tabs.filter((t) => t.dirty()),
       sessions = tabs.filter(
         (t) => t.session() || (t.stream || t.socket)?.needsClosure(),
       );
-    if (changes.length || sessions.length) {
+    const discardDocuments =
+      !force && docs.some((id) => w.unlistedDocuments().includes(id));
+    if (changes.length || sessions.length || discardDocuments) {
       const choice = await AlertDialog.show({
         title: "关闭标签",
         description: [
           changes.length ? "选中的标签有未保存的协议修改。" : "",
+          discardDocuments ? "关闭并丢弃选中的 Markdown 文档草稿？" : "",
           sessions.length ? "关闭标签将断开正在使用的连接。" : "",
         ].join(""),
         actions: [
@@ -587,16 +605,27 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             : []),
           {
             id: "close",
-            label: changes.length ? "放弃并关闭" : "关闭连接",
+            label:
+              changes.length || discardDocuments ? "放弃并关闭" : "关闭连接",
             role: "destructive",
           },
         ],
       });
-      if (!choice.action || choice.action === "cancel") return;
+      if (
+        !choice.action ||
+        choice.action === "cancel" ||
+        w.project()?.id !== owner
+      )
+        return;
       if (choice.action === "save")
         for (const t of changes) await saveWire(w, t);
     }
     await disconnect(sessions);
+    if (owner !== w.project()?.id) return;
+    for (const id of docs) {
+      tabNodes.delete("doc/" + id);
+      w.closeDocument(id, docs.length > 1 || force);
+    }
     for (const id of ids) {
       tabNodes.delete("http/" + id);
       w.closeTab(id);
@@ -628,13 +657,15 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   }
   const tabNodes = new Map<string, any>();
   const selectedTabKey = () =>
-    w.pane() === "directory"
-      ? "folder/" + w.activeFolder()
-      : w.pane() === "apis"
-        ? activeWire()
-          ? "wire/" + activeWire()!.id
-          : "http/" + w.selected()
-        : "";
+    w.pane() === "docs"
+      ? "doc/" + w.documentId()
+      : w.pane() === "directory"
+        ? "folder/" + w.activeFolder()
+        : w.pane() === "apis"
+          ? activeWire()
+            ? "wire/" + activeWire()!.id
+            : "http/" + w.selected()
+          : "";
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
   function revealTab() {
     if (revealTimer) clearTimeout(revealTimer);
@@ -849,6 +880,132 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       .requests()
       .filter((r) => (r.folder || "") === folder && matches(r));
   }
+  function chooseDocument(id: string) {
+    protocol.set("");
+    expanded.set(false);
+    w.act(() => w.openDocument(id));
+  }
+  const documentRows = (folder: string) =>
+    w.visibleDocuments().filter(
+      (d) =>
+        (filter() === "全部" || filter() === "文档") &&
+        (d.folder || "") === folder &&
+        String(d.title || "")
+          .toLowerCase()
+          .includes(search().toLowerCase()),
+    );
+  const activeDocument = (id: string) =>
+    w.pane() === "docs" && w.documentId() === id;
+  const docTitle = (id: string) => w.documentById(id)?.title || "未命名文档";
+  function tabTools() {
+    return (
+      <View
+        style={{
+          ...row,
+          height: 27,
+          backgroundColor: colors().bg,
+          borderWidth: 1,
+          borderColor: colors().line,
+          borderRadius: 5,
+        }}
+      >
+        <Button
+          id="tab-list"
+          title={caption("已打开的标签")}
+          icon="chevron-down"
+          size={11}
+          style={{ width: 23, height: 24, paddingHorizontal: 0 }}
+          bind={(v) => {
+            refList = v;
+          }}
+          onPress={() => show("tabs", refList)}
+        />
+        <Button
+          title={caption("新建接口标签页")}
+          icon="add"
+          size={13}
+          style={{ width: 24, height: 24, paddingHorizontal: 0 }}
+          bind={(v) => {
+            refTabAdd = v;
+          }}
+          onPress={() => openCreate("", refTabAdd)}
+        />
+        <Button
+          title={caption("标签操作")}
+          icon="more"
+          size={13}
+          style={{ width: 24, height: 24, paddingHorizontal: 0 }}
+          bind={(v) => {
+            refTabActions = v;
+          }}
+          onPress={() => show("tab-actions", refTabActions)}
+        />
+        <If when={width() >= 960}>
+          {() => (
+            <View style={row}>
+              <Button
+                title={caption("向左滚动标签")}
+                label="‹"
+                disabled={tabScroll().x <= 1}
+                style={{
+                  width: 23,
+                  height: 24,
+                  paddingHorizontal: 0,
+                }}
+                onPress={() => scrollTabs(-1)}
+              />
+              <Button
+                title={caption("向右滚动标签")}
+                label="›"
+                disabled={
+                  tabScroll().x + tabScroll().width >= tabScroll().total - 1
+                }
+                style={{
+                  width: 23,
+                  height: 24,
+                  paddingHorizontal: 0,
+                }}
+                onPress={() => scrollTabs(1)}
+              />
+              <Button
+                title={caption("精简模式")}
+                icon="▤"
+                size={12}
+                style={{
+                  width: 24,
+                  height: 24,
+                  paddingHorizontal: 0,
+                }}
+                onPress={changeCompact}
+              />
+            </View>
+          )}
+        </If>
+        <If when={w.project()?.environments?.length}>
+          {() => (
+            <Choice
+              id="environment"
+              label="环境"
+              value={w.environment()}
+              options={w.project()!.environments.map((e: any) => ({
+                label: e.name,
+                value: e.id,
+              }))}
+              change={w.chooseEnvironment}
+              style={{ width: 121, height: 24 }}
+            />
+          )}
+        </If>
+        <Button
+          icon="env-settings"
+          title={caption("环境管理")}
+          size={14}
+          style={{ width: 24, height: 24, paddingHorizontal: 0 }}
+          onPress={() => enterPage("settings", "env")}
+        />
+      </View>
+    );
+  }
   const popupTitle = () =>
     (
       ({
@@ -1028,7 +1185,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       <View style={{ ...row, alignItems: "stretch", flex: 1, minHeight: 0 }}>
         <View
           style={{
-            width: 50,
+            width: railWidth(),
             alignItems: "center",
             paddingVertical: 8,
             borderRightWidth: 1,
@@ -1061,7 +1218,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   title={caption(page()[1])}
                   selected={requestRail(page()[0])}
                   style={{
-                    width: 46,
+                    width: railWidth() - 4,
                     height: windowSize().height >= 580 ? 48 : 43,
                     flexDirection: "column",
                     paddingHorizontal: 0,
@@ -1179,6 +1336,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           "PUT",
                           "PATCH",
                           "DELETE",
+                          "文档",
                         ].map((x) => ({ value: x, label: x }))}
                         change={filter.set}
                         style={{ width: 58 }}
@@ -1288,7 +1446,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                   </Label>
                                 </Button>
                                 <Label color={colors().muted} size={11}>
-                                  {"(" + folderRows(folder()).length + ")"}
+                                  {"(" +
+                                    (folderRows(folder()).length +
+                                      documentRows(folder()).length) +
+                                    ")"}
                                 </Label>
                                 <View style={{ flex: 1 }} />
                                 <Button
@@ -1316,6 +1477,49 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           </If>
                           <If when={!closed().includes(folder())}>
                             {() => (
+                              <Each
+                                of={documentRows(folder())}
+                                key={(d) => d.id}
+                              >
+                                {(d) => (
+                                  <Button
+                                    id={"sidebar-document-" + d().id}
+                                    title={d().title || "未命名文档"}
+                                    selected={activeDocument(d().id)}
+                                    style={{
+                                      justifyContent: "flex-start",
+                                      height: 30,
+                                      paddingHorizontal: 8,
+                                      gap: 8,
+                                    }}
+                                    onPress={() => chooseDocument(d().id)}
+                                  >
+                                    <View
+                                      style={{
+                                        width: 38,
+                                        alignItems: "center",
+                                        borderRadius: 4,
+                                        backgroundColor: colors().soft,
+                                      }}
+                                    >
+                                      <Label
+                                        size={11}
+                                        color={colors().blue}
+                                        bold
+                                      >
+                                        MD
+                                      </Label>
+                                    </View>
+                                    <Label size={13} style={{ flexShrink: 1 }}>
+                                      {d().title || "未命名文档"}
+                                    </Label>
+                                  </Button>
+                                )}
+                              </Each>
+                            )}
+                          </If>
+                          <If when={!closed().includes(folder())}>
+                            {() => (
                               <Each of={folderRows(folder())} key={(r) => r.id}>
                                 {(item) => (
                                   <View
@@ -1323,11 +1527,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                       ...row,
                                       height: 30,
                                       borderRadius: 5,
-                                      backgroundColor:
-                                        w.selected() === item().id &&
-                                        !activeWire()
-                                          ? colors().soft
-                                          : "transparent",
+                                      backgroundColor: activeHttp(item().id)
+                                        ? colors().soft
+                                        : "transparent",
                                     }}
                                     onMouseEnter={() => hover.set(item().id)}
                                     onMouseLeave={() => hover.set("")}
@@ -1408,6 +1610,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       ).filter(
                         (d) =>
                           !d.deletedAt &&
+                          filter() === "全部" &&
                           String(d.name)
                             .toLowerCase()
                             .includes(search().toLowerCase()),
@@ -1511,8 +1714,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   ].includes(w.pane())
                     ? "none"
                     : "flex",
-                  height: activeWire() ? 43 : 38,
-                  paddingRight: 16,
+                  height: activeWire() || w.pane() === "docs" ? 43 : 38,
+                  paddingRight: narrowDocument() ? 8 : 16,
                   backgroundColor: colors().panel,
                   borderBottomWidth: 1,
                   borderColor: colors().line,
@@ -1538,7 +1741,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <View
                     style={{
                       ...row,
-                      height: activeWire() ? 42 : 37,
+                      height: activeWire() || w.pane() === "docs" ? 42 : 37,
                       alignItems: "flex-end",
                       gap: 2,
                     }}
@@ -1594,6 +1797,66 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                               paddingHorizontal: 0,
                             }}
                             onPress={() => w.closeTab(id())}
+                          />
+                        </View>
+                      )}
+                    </Each>
+                    <Each of={w.documentTabs()} key={(id) => id}>
+                      {(id) => (
+                        <View
+                          ref={(v) => bindTab("doc/" + id(), v)}
+                          style={{
+                            ...row,
+                            height: 32,
+                            minWidth: 0,
+                            maxWidth: 234,
+                            borderWidth: 1,
+                            borderTopWidth: 2,
+                            borderBottomWidth: 0,
+                            borderColor: colors().line,
+                            borderTopColor: activeDocument(id())
+                              ? colors().blue
+                              : colors().line,
+                            borderTopLeftRadius: 6,
+                            borderTopRightRadius: 6,
+                            backgroundColor: activeDocument(id())
+                              ? colors().bg
+                              : colors().panel,
+                          }}
+                        >
+                          <Button
+                            id={"document-tab-" + id()}
+                            title={docTitle(id())}
+                            role="tab"
+                            selected={activeDocument(id())}
+                            style={{
+                              height: 29,
+                              minWidth: 0,
+                              flexShrink: 1,
+                              paddingHorizontal: 9,
+                              backgroundColor: "transparent",
+                            }}
+                            onPress={() => chooseDocument(id())}
+                          >
+                            <Label size={10} bold color={colors().green}>
+                              MD
+                            </Label>
+                            <Label size={13} style={{ flexShrink: 1 }}>
+                              {docTitle(id())}
+                            </Label>
+                          </Button>
+                          <Button
+                            title={"关闭 " + docTitle(id())}
+                            icon="close"
+                            size={11}
+                            style={{
+                              width: 23,
+                              height: 28,
+                              paddingHorizontal: 0,
+                            }}
+                            onPress={() =>
+                              w.act(() => closeTabs([], [], false, [], [id()]))
+                            }
                           />
                         </View>
                       )}
@@ -1727,112 +1990,23 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     </Each>
                   </View>
                 </Scroll>
-                <View
-                  style={{
-                    ...row,
-                    height: 27,
-                    backgroundColor: colors().bg,
-                    borderWidth: 1,
-                    borderColor: colors().line,
-                    borderRadius: 5,
-                  }}
-                >
-                  <Button
-                    id="tab-list"
-                    title={caption("已打开的标签")}
-                    icon="chevron-down"
-                    size={11}
-                    style={{ width: 23, height: 24, paddingHorizontal: 0 }}
-                    bind={(v) => {
-                      refList = v;
-                    }}
-                    onPress={() => show("tabs", refList)}
-                  />
-                  <Button
-                    title={caption("新建接口标签页")}
-                    icon="add"
-                    size={13}
-                    style={{ width: 24, height: 24, paddingHorizontal: 0 }}
-                    bind={(v) => {
-                      refTabAdd = v;
-                    }}
-                    onPress={() => openCreate("", refTabAdd)}
-                  />
-                  <Button
-                    title={caption("标签操作")}
-                    icon="more"
-                    size={13}
-                    style={{ width: 24, height: 24, paddingHorizontal: 0 }}
-                    bind={(v) => {
-                      refTabActions = v;
-                    }}
-                    onPress={() => show("tab-actions", refTabActions)}
-                  />
-                  <If when={width() >= 960}>
-                    {() => (
-                      <View style={row}>
-                        <Button
-                          title={caption("向左滚动标签")}
-                          label="‹"
-                          disabled={tabScroll().x <= 1}
-                          style={{
-                            width: 23,
-                            height: 24,
-                            paddingHorizontal: 0,
-                          }}
-                          onPress={() => scrollTabs(-1)}
-                        />
-                        <Button
-                          title={caption("向右滚动标签")}
-                          label="›"
-                          disabled={
-                            tabScroll().x + tabScroll().width >=
-                            tabScroll().total - 1
-                          }
-                          style={{
-                            width: 23,
-                            height: 24,
-                            paddingHorizontal: 0,
-                          }}
-                          onPress={() => scrollTabs(1)}
-                        />
-                        <Button
-                          title={caption("精简模式")}
-                          icon="▤"
-                          size={12}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            paddingHorizontal: 0,
-                          }}
-                          onPress={changeCompact}
-                        />
-                      </View>
-                    )}
-                  </If>
-                  <If when={w.project()?.environments?.length}>
-                    {() => (
-                      <Choice
-                        id="environment"
-                        label="环境"
-                        value={w.environment()}
-                        options={w.project()!.environments.map((e: any) => ({
-                          label: e.name,
-                          value: e.id,
-                        }))}
-                        change={w.chooseEnvironment}
-                        style={{ width: 121, height: 24 }}
-                      />
-                    )}
-                  </If>
-                  <Button
-                    icon="env-settings"
-                    title={caption("环境管理")}
-                    size={14}
-                    style={{ width: 24, height: 24, paddingHorizontal: 0 }}
-                    onPress={() => enterPage("settings", "env")}
-                  />
-                </View>
+                <If when={narrowDocument()} else={tabTools()}>
+                  {() => (
+                    <Scroll
+                      horizontal
+                      scrollbar={false}
+                      accessibilityLabel="标签工具"
+                      style={{
+                        width: "35%",
+                        height: 27,
+                        flexGrow: 0,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {tabTools()}
+                    </Scroll>
+                  )}
+                </If>
               </View>
               <If
                 when={w.pane() === "apis"}
@@ -2423,6 +2597,19 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                   />
                                 )}
                               </Each>
+                              <Each of={w.documentTabs()} key={(id) => id}>
+                                {(id) => (
+                                  <Button
+                                    icon="protocol-markdown"
+                                    label={docTitle(id())}
+                                    selected={activeDocument(id())}
+                                    onPress={() => {
+                                      chooseDocument(id());
+                                      dismiss();
+                                    }}
+                                  />
+                                )}
+                              </Each>
                               <Each of={w.tabs()} key={(id) => id}>
                                 {(id) => (
                                   <Button
@@ -2483,7 +2670,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                             (id) =>
                                               !others ||
                                               activeWire() ||
-                                              w.pane() === "directory" ||
+                                              w.pane() !== "apis" ||
                                               id !== w.selected(),
                                           ),
                                         projectWires().filter(
@@ -2497,6 +2684,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                               !others ||
                                               w.pane() !== "directory" ||
                                               f !== w.activeFolder(),
+                                          ),
+                                        w
+                                          .documentTabs()
+                                          .filter(
+                                            (id) =>
+                                              !others || !activeDocument(id),
                                           ),
                                       );
                                     })

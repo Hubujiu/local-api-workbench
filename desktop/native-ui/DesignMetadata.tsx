@@ -9,7 +9,8 @@ import {
   type WheelEvent,
 } from "nsh";
 import { Input, TextView } from "nsh/base";
-import { markdownTools, markdownEdit } from "../../public/design-markdown.js";
+import { documentTextEditor } from "./document-edit";
+import { markdownTools } from "../../public/design-markdown.js";
 import {
   Button,
   Choice,
@@ -60,6 +61,19 @@ export function DesignMetadata(p: {
     input: any,
     selection = { start: 0, end: 0 },
     focusTimer: ReturnType<typeof setTimeout> | undefined;
+  const markdown = documentTextEditor(
+    () => r()?.description || "",
+    (value) => w.edit({ description: value }),
+    () =>
+      opened() &&
+      w.current()?.id === id &&
+      w.pane() === "apis" &&
+      w.mode() === "设计",
+    selection,
+    (range) => {
+      selection = range;
+    },
+  );
   type Pane = "source" | "preview";
   const panes: Record<
     Pane,
@@ -81,6 +95,7 @@ export function DesignMetadata(p: {
     opened.set(prior?.open ?? !!r().description);
     linked.set(prior?.linked ?? true);
     selection = { start: 0, end: 0 };
+    markdown.reset(selection);
     inputHeight.set(100);
     for (const key of ["source", "preview"] as const) {
       const pane = panes[key];
@@ -154,17 +169,6 @@ export function DesignMetadata(p: {
         input?.setSelection(start, end);
       }
     }, 45);
-  }
-  function format(action: string) {
-    const text = r().description || "",
-      next = markdownEdit(action, text, selection.start, selection.end);
-    if (!next) return;
-    if (!input) return;
-    input.focus();
-    input.setSelection(next.start, next.end);
-    input.insertText(next.replacement);
-    selection = { start: next.anchor, end: next.anchor + next.length };
-    focusRange(selection.start, selection.end);
   }
   function toggle() {
     opened.set(!opened());
@@ -269,7 +273,7 @@ export function DesignMetadata(p: {
                               height: 28,
                               paddingHorizontal: 0,
                             }}
-                            onPress={() => format(tool()[0])}
+                            onPress={() => markdown.format(tool()[0])}
                           />
                         )}
                       </Each>
@@ -298,16 +302,19 @@ export function DesignMetadata(p: {
                   >
                     <Input
                       multiline
-                      ref={(v) => (input = v)}
+                      ref={(v) => {
+                        input = v;
+                        markdown.bind(v);
+                      }}
                       accessibilityLabel="接口详细说明"
                       testID="design-description"
                       autoCapitalize="none"
                       autoCorrect={false}
                       value={r().description || ""}
-                      onChange={(e) => w.edit({ description: e.value })}
-                      onSelectionChange={(e) =>
-                        (selection = { start: e.start, end: e.end })
-                      }
+                      onChange={(e) => markdown.change(e.value)}
+                      onFocus={() => markdown.focused.set(true)}
+                      onBlur={() => markdown.focused.set(false)}
+                      onSelectionChange={(e) => markdown.select(e.start, e.end)}
                       onWheel={sourceWheel}
                       onContentSizeChange={(e) => {
                         const h = Math.max(100, Math.ceil(e.size.height) + 16);

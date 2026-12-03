@@ -1,3 +1,4 @@
+import { workspaceDocumentById } from "../../public/workspace-document-model.js";
 import {
   createHTTPPreWaitDrafts,
   waitDraftError,
@@ -79,7 +80,27 @@ export function createWorkspace(session: string, desktop?: any) {
       [p.id]: [...list, entry],
     });
   }
-  const documentId = signal("");
+  const documentId = signal(""),
+    documentTabs = signal<string[]>([]),
+    unlistedDocuments = signal<string[]>([]);
+  const documentViews = new Map<
+    string,
+    {
+      editing?: boolean;
+      focusSource?: boolean;
+      linked?: boolean;
+      sourceTop?: number;
+      previewTop?: number;
+      start?: number;
+      end?: number;
+    }
+  >();
+  const documentById = (id: string): RecordData | null =>
+    workspaceDocumentById(project(), id);
+  const visibleDocuments = (): RecordData[] =>
+    (project()?.documents || []).filter(
+      (d: RecordData) => !d.deletedAt && !unlistedDocuments().includes(d.id),
+    );
   const pane = signal<Pane>("apis");
   const parameter = signal("body"),
     responseTab = signal("实时响应"),
@@ -419,7 +440,7 @@ export function createWorkspace(session: string, desktop?: any) {
       index = list.indexOf(id);
     const next = list.filter((key) => key !== id);
     tabs.set(next);
-    if (selected() === id && pane() !== "directory") {
+    if (selected() === id && pane() === "apis") {
       const adjacent = next[Math.min(index, next.length - 1)];
       if (adjacent) select(adjacent);
       else selected.set("");
@@ -597,6 +618,9 @@ export function createWorkspace(session: string, desktop?: any) {
     localGraphQLSchemas.clear();
     selected.set("");
     documentId.set("");
+    documentTabs.set([]);
+    unlistedDocuments.set([]);
+    documentViews.clear();
     running.set("");
     problem.set("");
     graphqlDrafts.set({});
@@ -707,17 +731,57 @@ export function createWorkspace(session: string, desktop?: any) {
     environment.set(id);
     void Storage.setItem("native.env." + project()!.id, id).catch(() => {});
   }
-  function newDocument(folder = "") {
-    if (!project()) return;
-    const doc = {
-      id: crypto.randomUUID(),
-      title: "未命名文档",
-      content: "",
-      folder,
-    };
-    updateProject({ documents: [...(project()!.documents || []), doc] });
-    documentId.set(doc.id);
+  function openDocument(id: string) {
+    const doc = documentById(id);
+    if (!doc || doc.deletedAt)
+      throw Error("文档标识不存在或重复，请从文档总览查看");
+    if (!documentTabs().includes(id)) documentTabs.set([...documentTabs(), id]);
+    documentId.set(id);
     pane.set("docs");
+  }
+  function newDocument(
+    folder = "",
+    title = "未命名Markdown文档",
+    content = "",
+  ) {
+    if (!project()) return;
+    const doc = { id: crypto.randomUUID(), title, content, folder };
+    unlistedDocuments.set([...unlistedDocuments(), doc.id]);
+    documentViews.set(doc.id, { editing: true, focusSource: true });
+    updateProject({ documents: [...(project()!.documents || []), doc] });
+    openDocument(doc.id);
+  }
+  function editDocument(before: RecordData, patch: RecordData) {
+    if (
+      pane() !== "docs" ||
+      before.id !== documentId() ||
+      documentById(before.id) !== before
+    )
+      throw Error("项目或文档草稿已变化，请重新打开文档");
+    const next = { ...before, ...patch };
+    updateProject({
+      documents: project()!.documents.map((doc: RecordData) =>
+        doc === before ? next : doc,
+      ),
+    });
+  }
+  function closeDocument(id: string, resetView = false) {
+    if (!documentTabs().includes(id)) return;
+    const rest = documentTabs().filter((value) => value !== id);
+    if (unlistedDocuments().includes(id)) {
+      unlistedDocuments.set(
+        unlistedDocuments().filter((value) => value !== id),
+      );
+      updateProject({
+        documents: project()!.documents.filter((d: RecordData) => d.id !== id),
+      });
+      resetView = true;
+    }
+    if (resetView) documentViews.delete(id);
+    documentTabs.set(rest);
+    if (documentId() !== id) return;
+    documentId.set(rest.at(-1) || "");
+    if (!rest.length && pane() === "docs") pane.set("apis");
   }
   async function save(duringLifecycle = false) {
     if (lifecycle() && !duringLifecycle) throw Error("请等待当前项目操作完成");
@@ -751,6 +815,9 @@ export function createWorkspace(session: string, desktop?: any) {
               ),
             },
       payload = { ...patchRules(p), history: [], runs: [] };
+    const savedDrafts = new Set(
+      unlistedDocuments().filter((id) => workspaceDocumentById(payload, id)),
+    );
     const examples = exampleDrafts.pinSave(p, payload);
     saving.set(true);
     try {
@@ -767,6 +834,12 @@ export function createWorkspace(session: string, desktop?: any) {
       }
       examples.confirm(data);
       if (epoch !== generation || disposed) return;
+      if (savedDrafts.size)
+        unlistedDocuments.set(
+          unlistedDocuments().filter(
+            (id) => !savedDrafts.has(id) || !workspaceDocumentById(data, id),
+          ),
+        );
       if (revision === change) {
         project.set(data);
         projectEdited.set(false);
@@ -1886,6 +1959,14 @@ export function createWorkspace(session: string, desktop?: any) {
     dictionaryCaptures,
     rememberParameter,
     documentId,
+    documentById,
+    documentTabs,
+    documentViews,
+    unlistedDocuments,
+    visibleDocuments,
+    openDocument,
+    closeDocument,
+    editDocument,
     newDocument,
     chooseEnvironment,
     origin: () => origin,
