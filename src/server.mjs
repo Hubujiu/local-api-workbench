@@ -199,8 +199,11 @@ export async function createApp({
   port = Number(process.env.PORT) || 4318,
   rememberPort = false,
   resolveSystemProxy,
+  legacyEnvironmentProxy = false,
 } = {}) {
-  const networkSettings = new WorkbenchNetworkSettings(path.resolve(root));
+  const networkSettings = new WorkbenchNetworkSettings(path.resolve(root), {
+    legacyEnvironmentProxy,
+  });
   const manualHttpRequest = (request, signal, options) => executeRequest(request, signal, {
     ...options, captureTextPreviewBytes,
     async configureTransport(normalized, target) {

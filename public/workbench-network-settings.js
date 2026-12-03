@@ -17,6 +17,7 @@ export function networkSettingsMarkup(panel, row) {
       "代理",
       uiHTML`<fieldset class="workbench-network-options"><legend>代理模式</legend><p class="muted">各项目手动发送 HTTP 接口时生效。接口自身的代理优先。</p><div>
       <label><input type="radio" name="global-proxy-mode" value="system">使用系统代理</label>
+      <label><input type="radio" name="global-proxy-mode" value="environment">使用环境变量代理</label>
       <label><input type="radio" name="global-proxy-mode" value="off" checked>不使用代理</label>
       <label><input type="radio" name="global-proxy-mode" value="custom">自定义</label>
     </div></fieldset><div data-custom-proxy hidden>

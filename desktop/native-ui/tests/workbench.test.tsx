@@ -1093,6 +1093,48 @@ test("native proxy changes are scoped to the confirmed settings revision and nev
   expect(app.requests().filter((r) => r.method === "PUT")).toHaveLength(0);
 });
 
+test("Windows has separate system and environment proxy settings", async () => {
+  const path = origin + "/api/workbench/network";
+  const settings = {
+    revision: 0,
+    proxy: { mode: "off", host: "", port: "", http: true, https: false },
+    ca: { enabled: false, name: "" },
+    clients: [],
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "windows",
+    network: {
+      ...server(),
+      ["GET " + path]: { body: settings },
+      ["POST " + path]: (request: any) => {
+        const input = JSON.parse(request.body);
+        settings.revision++;
+        settings.proxy.mode = input.mode;
+        return { body: settings };
+      },
+    },
+  });
+  await app.waitFor("id:appearance-settings");
+  await app.press("id:appearance-settings");
+  await app.press("id:settings-tab-proxy");
+  await app.waitFor("label:代理模式");
+  for (const label of ["使用系统代理", "使用环境变量代理"]) {
+    await app.press("label:代理模式");
+    await app.press("text:" + label);
+    await app.waitFor("text:已保存");
+  }
+  const writes = app
+    .requests()
+    .filter((request) => request.method === "POST" && request.url === path)
+    .map((request) => JSON.parse(request.body!));
+  expect(writes).toEqual([
+    { action: "proxy", mode: "system", revision: 0 },
+    { action: "proxy", mode: "environment", revision: 1 },
+  ]);
+});
+
 test("the wide body editor expands from its corner, closes on Escape and retains send and save shortcuts", async () => {
   const app = await launch();
   await app.waitFor("id:expand-body");

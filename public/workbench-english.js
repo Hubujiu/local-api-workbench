@@ -132,6 +132,7 @@ export const english = {
   代理模式: "Proxy mode",
   使用系统代理: "Use system proxy",
   使用环境变量代理: "Use proxy environment variables",
+  "无法解析 Windows 系统代理": "Could not resolve the Windows system proxy",
   不使用代理: "No proxy",
   自定义: "Custom",
   接口类型: "API type",

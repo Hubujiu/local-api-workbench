@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "start:nsh": "node native-start.mjs",
-    "test": "node --test native-host.test.mjs native-integrity.test.mjs native-live.test.mjs && node native-cli.mjs test",
+    "test": "node --test native-host.test.mjs native-integrity.test.mjs native-live.test.mjs windows-system-proxy.test.mjs && node native-cli.mjs test",
     "check": "node native-cli.mjs check"
   },
   "workspaces": [

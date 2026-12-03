@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNativeWindow } from "./native-build.mjs";
 
-import { stageSystemPicker } from "./native-picker-build.mjs";
+import { stageNativeHelpers } from "./native-helper-build.mjs";
 const desktop = fileURLToPath(new URL(".", import.meta.url));
 
 export async function stageNativeDesktop(layout, scratch, version) {
@@ -48,13 +48,14 @@ export async function stageNativeDesktop(layout, scratch, version) {
   );
   await copyFile(process.execPath, node);
   if (layout.platform !== "win32") await chmod(node, 0o755);
-  await stageSystemPicker(path.join(hostDir, "pickers"));
+  await stageNativeHelpers(path.join(hostDir, "pickers"));
   for (const name of [
     "native-launch.mjs",
     "system-pickers.mjs",
     "native-host.mjs",
     "native-import-directory.mjs",
     "terminal.mjs",
+    "windows-system-proxy.mjs",
     "workbench-preferences.mjs",
   ])
     await copyFile(path.join(desktop, name), path.join(hostDir, name));

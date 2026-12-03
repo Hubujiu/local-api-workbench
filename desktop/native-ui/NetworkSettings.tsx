@@ -1,4 +1,12 @@
-import { Picker, View, cleanup, effect, signal, untracked } from "nsh";
+import {
+  Picker,
+  View,
+  cleanup,
+  effect,
+  platform,
+  signal,
+  untracked,
+} from "nsh";
 import { AlertDialog } from "nsh/base";
 import { Button, Choice, Field, Label, caption, colors } from "./controls";
 import { SettingRow, Toggle } from "./SettingRow";
@@ -197,7 +205,11 @@ export function NetworkSettings(p: { w: Workspace; page: string }) {
                       label={caption("代理模式")}
                       value={proxy().mode}
                       options={[
-                        ["system", "使用环境变量代理"],
+                        ...(platform.os === "windows" ||
+                        proxy().mode === "system"
+                          ? [["system", "使用系统代理"]]
+                          : []),
+                        ["environment", "使用环境变量代理"],
                         ["off", "不使用代理"],
                         ["custom", "自定义"],
                       ].map(([value, label]) => ({

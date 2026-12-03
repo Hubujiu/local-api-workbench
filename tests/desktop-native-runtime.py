@@ -129,8 +129,13 @@ def run(package, evidence, requested_crash):
     evidence.mkdir(parents=True, exist_ok=True)
     marker = str(uuid4())
     received = []
+    proxy_connections = []
 
     class Peer(BaseHTTPRequestHandler):
+        def do_CONNECT(self):
+            proxy_connections.append(True)
+            self.send_error(502)
+
         def do_POST(self):
             size = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(size)
@@ -157,12 +162,20 @@ def run(package, evidence, requested_crash):
         profile = Path(scratch)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         data = profile / "data"
-        env = dict(
-            os.environ,
+        env = {
+            name: value
+            for name, value in os.environ.items()
+            if name.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
+        }
+        env.update(
             LOCAL_API_DESKTOP_DATA=str(data),
             XDG_CONFIG_HOME=str(profile / "config"),
             XDG_DATA_HOME=str(profile / "xdg"),
             GSK_RENDERER="cairo",
+            # The desktop window must keep its own API connection on loopback.
+            HTTP_PROXY=f"http://127.0.0.1:{server.server_port}",
+            NO_PROXY="",
+            NODE_USE_ENV_PROXY="0",
         )
         fixture = Path(__file__).parent / "helpers/native-window-project.mjs"
         identifiers = json.loads(
@@ -341,6 +354,7 @@ def run(package, evidence, requested_crash):
                 )
                 assert saved != crash, "Incorrect native shutdown receipt"
             assert len(received) == receipt_count() == 2
+            assert not proxy_connections, "The window routed its loopback service through a proxy"
             (evidence / "runtime.json").write_text(
                 json.dumps(
                     {

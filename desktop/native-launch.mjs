@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createApp } from "../src/server.mjs";
 import { createHostShutdown } from "../src/host-shutdown.mjs";
 import { openNativeHost } from "./native-host.mjs";
 import { openWorkbenchPreferences } from "./workbench-preferences.mjs";
+import { windowsSystemProxy } from "./windows-system-proxy.mjs";
 
 const configHome = () => {
   if (process.platform === "darwin")
@@ -14,7 +16,10 @@ const configHome = () => {
   return process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config");
 };
 
-export async function launchWorkbench(executable, pickerDirectory) {
+export async function launchWorkbench(
+  executable,
+  helperDirectory = fileURLToPath(new URL("./pickers/", import.meta.url)),
+) {
   const data =
     process.env.LOCAL_API_DESKTOP_DATA ||
     path.join(configHome(), "local-api-desktop-nsh");
@@ -34,6 +39,11 @@ export async function launchWorkbench(executable, pickerDirectory) {
       root: path.join(data, "projects"),
       port: 0,
       rememberPort: true,
+      legacyEnvironmentProxy: true,
+      resolveSystemProxy:
+        process.platform === "win32"
+          ? windowsSystemProxy(helperDirectory)
+          : undefined,
     });
     const preferences = await openWorkbenchPreferences(
       path.join(data, "workbench-ui.json"),
@@ -41,11 +51,17 @@ export async function launchWorkbench(executable, pickerDirectory) {
     host = await openNativeHost({
       store: service.store,
       preferences,
-      pickerDirectory,
+      pickerDirectory: helperDirectory,
     });
     if (stopping) return;
+    // The renderer's network access is limited to the local service.
+    const rendererEnvironment = Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([name]) => !/^(?:https?|all|no)_proxy$/i.test(name),
+      ),
+    );
     const env = {
-      ...process.env,
+      ...rendererEnvironment,
       LOCAL_API_NATIVE_SESSION: service.launchUrl,
       LOCAL_API_NATIVE_HOST: host.session,
     };

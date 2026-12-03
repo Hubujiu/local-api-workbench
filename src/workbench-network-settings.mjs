@@ -21,6 +21,7 @@ const defaults = () => ({
   ca: { enabled: false, pem: "", name: "" },
   clients: [],
 });
+const proxyModeVersion = 2;
 
 function hostname(value) {
   if (
@@ -78,7 +79,7 @@ function change(state, input) {
   }
   if (input.action === "proxy") {
     const mode = input.mode;
-    if (!["custom", "off", "system"].includes(mode))
+    if (!["custom", "off", "system", "environment"].includes(mode))
       throw Error("代理模式无效");
     if (mode !== "custom") {
       state.proxy.mode = mode;
@@ -168,13 +169,21 @@ function change(state, input) {
 }
 
 export class WorkbenchNetworkSettings {
-  constructor(root) {
+  constructor(root, { legacyEnvironmentProxy = false } = {}) {
     this.directory = path.join(root, ".workbench-network");
     this.file = path.join(this.directory, "settings.json");
+    this.legacyEnvironmentProxy = legacyEnvironmentProxy;
   }
   async read() {
     try {
-      return JSON.parse(await readFile(this.file, "utf8"));
+      const state = JSON.parse(await readFile(this.file, "utf8"));
+      if (
+        this.legacyEnvironmentProxy &&
+        state.proxyModeVersion === undefined &&
+        state.proxy.mode === "system"
+      )
+        state.proxy.mode = "environment";
+      return state;
     } catch (error) {
       if (error.code === "ENOENT") return defaults();
       throw Error("无法读取本机网络设置");
@@ -197,6 +206,7 @@ export class WorkbenchNetworkSettings {
       const state = await this.read();
       change(state, input);
       state.revision++;
+      state.proxyModeVersion = proxyModeVersion;
       await writeFile(temporary, JSON.stringify(state), {
         mode: 0o600,
         flag: "wx",
@@ -263,6 +273,8 @@ export async function applyWorkbenchNetwork(
   let address = request.proxy;
   if (!address && proxy.mode === "system")
     address = await systemProxy(target, resolveProxy);
+  if (!address && proxy.mode === "environment")
+    address = environmentProxy(target);
   if (
     !address &&
     proxy.mode === "custom" &&

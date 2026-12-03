@@ -4,7 +4,30 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const sources = fileURLToPath(new URL("./pickers/", import.meta.url));
-export async function stageSystemPicker(output) {
+
+export function compileWindowsHelper(output, sourceFiles, options = []) {
+  const compiler = path.join(
+    process.env.SystemRoot || "C:\\Windows",
+    "Microsoft.NET",
+    "Framework",
+    "v4.0.30319",
+    "csc.exe",
+  );
+  execFileSync(
+    compiler,
+    [
+      "/nologo",
+      "/platform:anycpu",
+      "/optimize+",
+      "/out:" + output,
+      ...options,
+      ...sourceFiles,
+    ],
+    { stdio: "inherit" },
+  );
+}
+
+export async function stageNativeHelpers(output) {
   await mkdir(output, { recursive: true });
   if (process.platform === "darwin") {
     await copyFile(
@@ -14,26 +37,14 @@ export async function stageSystemPicker(output) {
     return;
   }
   if (process.platform === "win32") {
-    const compiler = path.join(
-      process.env.SystemRoot || "C:\\Windows",
-      "Microsoft.NET",
-      "Framework",
-      "v4.0.30319",
-      "csc.exe",
+    compileWindowsHelper(
+      path.join(output, "windows-picker.exe"),
+      [path.join(sources, "windows.cs")],
+      ["/target:winexe", "/reference:System.Windows.Forms.dll"],
     );
-    execFileSync(
-      compiler,
-      [
-        "/nologo",
-        "/target:winexe",
-        "/platform:anycpu",
-        "/optimize+",
-        "/reference:System.Windows.Forms.dll",
-        "/out:" + path.join(output, "windows-picker.exe"),
-        path.join(sources, "windows.cs"),
-      ],
-      { stdio: "inherit" },
-    );
+    compileWindowsHelper(path.join(output, "windows-system-proxy.exe"), [
+      fileURLToPath(new URL("./windows-system-proxy.cs", import.meta.url)),
+    ]);
     return;
   }
   // pkg-config backslash-escapes spaces in include and library paths.
