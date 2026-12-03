@@ -1,6 +1,7 @@
 import {
   cleanup,
   keymap,
+  effect,
   Scroll,
   View,
   reduceMotion,
@@ -25,7 +26,7 @@ export function mountProjectDialog(blur = true) {
 
 export function ProjectDialog(p: {
   title: string;
-  save: () => Promise<void>;
+  save: () => Promise<void | boolean>;
   close: () => void;
   focus?: () => void;
   children: JSX.Element;
@@ -33,6 +34,8 @@ export function ProjectDialog(p: {
   width?: number;
   submitLabel?: string;
   canSave?: boolean;
+  errorKey?: unknown;
+  cancelDuringSubmit?: boolean;
   cancelFocus?: boolean;
   padding?: number;
   footerHeight?: number;
@@ -40,17 +43,22 @@ export function ProjectDialog(p: {
   fileReview?: boolean;
   bindSubmit?: (fn: () => void) => void;
   bindPending?: (pending: () => boolean) => void;
+  bindScrollTop?: (fn: () => void) => void;
 }) {
   const pending = signal(false),
     error = signal("");
-  let cancel: any;
+  let cancel: any, scroller: any;
+  const canClose = () => !pending() || p.cancelDuringSubmit === true;
+  effect(() => {
+    void p.errorKey;
+    error.set("");
+  });
   async function submit() {
     if (pending() || p.canSave === false) return;
     pending.set(true);
     error.set("");
     try {
-      await p.save();
-      p.close();
+      if ((await p.save()) !== false) p.close();
     } catch (e) {
       error.set((e as Error).message);
     } finally {
@@ -63,7 +71,7 @@ export function ProjectDialog(p: {
       {
         "mod+s": () => void submit(),
         escape: () => {
-          if (!pending()) p.close();
+          if (canClose()) p.close();
         },
       },
       { scope: "app", when: "always", overFocused: true },
@@ -71,6 +79,7 @@ export function ProjectDialog(p: {
   );
   p.bindSubmit?.(() => void submit());
   p.bindPending?.(pending);
+  p.bindScrollTop?.(() => scroller?.scrollTo({ y: 0, animated: false }));
   const inset = () => (windowSize().width <= 570 ? 12 : 24);
   const width = () => Math.min(p.width || 520, windowSize().width - 24);
   const height = () =>
@@ -83,14 +92,14 @@ export function ProjectDialog(p: {
       testID="project-form"
       accessibilityLabel={caption(p.title)}
       animation={reduceMotion() ? "none" : "fade"}
-      closeOnEscape={!pending()}
-      closeOnBackdropPress={!pending()}
+      closeOnEscape={canClose()}
+      closeOnBackdropPress={canClose()}
       onOpen={() => {
         if (p.cancelFocus) cancel?.focus();
         else p.focus?.();
       }}
       onOpenChange={(e) => {
-        if (!e.open && !pending()) p.close();
+        if (!e.open && canClose()) p.close();
       }}
       backdropStyle={{
         backgroundColor:
@@ -135,11 +144,12 @@ export function ProjectDialog(p: {
           <Button
             title={caption("关闭")}
             icon="close"
-            disabled={pending()}
+            disabled={!canClose()}
             onPress={p.close}
           />
         </View>
         <Scroll
+          ref={(v) => (scroller = v)}
           style={{
             flex: 1,
             minHeight: 0,
@@ -182,7 +192,7 @@ export function ProjectDialog(p: {
                 ? { height: 35, paddingHorizontal: 13 }
                 : undefined
             }
-            disabled={pending()}
+            disabled={!canClose()}
             onPress={p.close}
           />
           <Button

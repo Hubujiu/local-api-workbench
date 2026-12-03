@@ -4733,3 +4733,167 @@ test("an uncertain native folder paste cannot post again before reloading its or
   await app.waitFor("text:/请重新加载原项目核对/");
   expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
 });
+
+test("native scoped export previews every dependency before handing only selected bytes to the system picker", async () => {
+  const fixture = workspaceTreeFixture(origin);
+  const selected = [{ kind: "api", id: "verification" }],
+    mandatory = [{ kind: "globals", id: "configuration" }];
+  const document = { apis: [{ name: "Verification", path: "/verification" }] };
+  const preview = {
+    projectId: "demo",
+    format: "apipost",
+    configRevision: 5,
+    documentBytes: new TextEncoder().encode(JSON.stringify(document)).length,
+    warnings: ["所选定义可能包含认证和变量"],
+    options: { modelNameMode: "namespaced", databaseMode: null },
+    scope: {
+      requested: selected,
+      dependencies: mandatory,
+      included: [...selected, ...mandatory],
+      omitted: ["history", "runs"],
+      digest: "a".repeat(64),
+    },
+  };
+  const app = await open("./binary-response-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server({ ...fixture, configRevision: 5 }),
+      ["POST " + origin + "/api/projects/demo/export-preview"]: {
+        body: preview,
+      },
+      ["POST " + origin + "/api/projects/demo/export-selection"]: {
+        body: { ...preview, document },
+      },
+    },
+  });
+  const writes = () => app.requests().filter((r) => r.method !== "GET");
+  await app.waitFor("id:sidebar-export");
+  await app.press("id:sidebar-export");
+  await app.press("id:scoped-export-open");
+  await app.waitFor("id:scoped-export-selection");
+  expect(app.layout("id:project-form-frame")?.width).toBe(970);
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/至少一个资源/");
+  expect(writes().length).toBe(0);
+  await app.press("id:scoped-export-resource-api/verification");
+  await app.press("id:scoped-export-tab-environment");
+  await app.press("id:scoped-export-resource-environment/dev");
+  await app.press("id:scoped-export-format-apipost");
+  await app.keyboard.press("End");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:Postman 集合仅支持选择接口或目录");
+  expect(writes().length).toBe(0);
+  await app.press("id:scoped-export-resource-environment/dev");
+  await app.press("id:scoped-export-format-apipost");
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:scoped-export-confirmation");
+  expect(writes().length).toBe(1);
+  expect(JSON.parse(writes()[0].body!)).toEqual({
+    format: "apipost",
+    selection: { mode: "explicit", resources: selected },
+  });
+  expect(app.shows("text:/必须一起接受的依赖/")).toBe(true);
+  expect(app.shows("text:所选定义可能包含认证和变量")).toBe(true);
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:请先明确接受范围、依赖及敏感信息警告");
+  expect(writes().length).toBe(1);
+  expect(app.storage()["picked-response"]).toBe(undefined);
+  await app.press("id:scoped-export-accept");
+  await app.press("id:project-form-submit");
+  await app.waitUntil(() => !!app.storage()["picked-response"]);
+  expect(writes().length).toBe(2);
+  expect(JSON.parse(writes()[1].body!)).toEqual({
+    format: "apipost",
+    selection: { mode: "explicit", resources: selected },
+    scopeDigest: "a".repeat(64),
+    configRevision: 5,
+    acceptedDependencies: mandatory,
+  });
+  const saved = JSON.parse(app.storage()["picked-response"]!);
+  expect(saved.name).toBe("默认项目.selected.apipost.json");
+  expect(
+    JSON.parse(new TextDecoder().decode(Uint8Array.from(saved.bytes))),
+  ).toEqual(document);
+});
+
+test("native scoped export refuses older or dirty data without requesting the save picker", async () => {
+  const fixture = workspaceTreeFixture(origin);
+  const app = await open("./binary-response-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server({ ...fixture, configRevision: 7 }),
+      ["POST " + origin + "/api/projects/demo/export-preview"]: {
+        body: { projectId: "demo", configRevision: 6 },
+      },
+    },
+  });
+  await app.waitFor("id:sidebar-export");
+  const submitPreview = async () => {
+    await app.press("id:sidebar-export");
+    await app.press("id:scoped-export-open");
+    await app.press("id:scoped-export-resource-api/verification");
+    await app.press("id:project-form-submit");
+  };
+  await submitPreview();
+  await app.waitFor("text:/预览回执不完整或项目版本不匹配/");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:scoped-export-selection", { state: "gone" });
+  await app.type("id:request-name", "未保存位置");
+  await submitPreview();
+  await app.waitFor("text:/项目已变化或有未保存修改/");
+  expect(app.requests().filter((r) => r.method === "POST").length).toBe(1);
+  expect(app.storage()["picked-response"]).toBe(undefined);
+});
+
+test("native scoped export cancels a pending preview and drops its late receipt", async () => {
+  const fixture = workspaceTreeFixture(origin),
+    selected = [{ kind: "api", id: "verification" }];
+  const app = await open("./binary-response-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server({ ...fixture, configRevision: 9 }),
+      ["POST " + origin + "/api/projects/demo/export-preview"]: {
+        delay: 1050,
+        body: {
+          projectId: "demo",
+          configRevision: 9,
+          format: "apipost",
+          documentBytes: 40,
+          warnings: ["测试确认"],
+          options: { modelNameMode: "namespaced", databaseMode: null },
+          scope: {
+            requested: selected,
+            included: selected,
+            dependencies: [],
+            omitted: ["history"],
+            digest: "a".repeat(64),
+          },
+        },
+      },
+    },
+  });
+  await app.waitFor("id:sidebar-export");
+  await app.press("id:sidebar-export");
+  await app.press("id:scoped-export-open");
+  await app.press("id:scoped-export-resource-api/verification");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:保存中…");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:scoped-export-selection", { state: "gone" });
+  await app.keyboard.press("Enter");
+  await app.waitFor("id:scoped-export-open");
+  await app.press("id:scoped-export-open");
+  await app.waitFor("id:scoped-export-selection");
+  await app.wait(1200);
+  expect(app.shows("id:scoped-export-confirmation")).toBe(false);
+  expect(app.requests().filter((entry) => entry.method === "POST").length).toBe(
+    1,
+  );
+  expect(app.storage()["picked-response"]).toBe(undefined);
+});

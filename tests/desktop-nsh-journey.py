@@ -20,6 +20,7 @@ from native_manual_import_input import exercise_manual_import, exercise_settings
 from native_window_input import window_controls
 from native_document_input import exercise_documents
 from native_folder_actions_input import exercise_folder_actions
+from native_scoped_export_input import exercise_scoped_export
 from native_workspace_tabs_input import exercise_workspace_tabs
 from native_workspace_tree_input import exercise_workspace_tree, seed_workspace_tree
 from native_http_debug_input import exercise_debug
@@ -36,7 +37,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False, folder_actions=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False, folder_actions=False, scoped_export=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -50,10 +51,10 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
 
-    if manual_import or settings_import or project_creation:
+    if manual_import or settings_import or project_creation or scoped_export:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
-    if workspace_tree or folder_actions:
+    if workspace_tree or folder_actions or scoped_export:
         seed_workspace_tree(package, projects, command, folder_actions)
 
     if reduced_motion:
@@ -460,6 +461,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if scoped_export:
+            exercise_scoped_export(win, keys, paste_text, capture, plan_records, command, until, profile / "选中定义.json")
+            return
         if folder_actions:
             exercise_folder_actions(win, keys, paste_text, capture, plan_records, until)
             return
@@ -585,6 +589,7 @@ if __name__ == "__main__":
     parser.add_argument("--project-creation", action="store_true")
     parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
+    parser.add_argument("--scoped-export", action="store_true")
     parser.add_argument("--folder-actions", action="store_true")
     parser.add_argument("--workspace-tree", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
@@ -597,7 +602,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree, args.folder_actions)
-    journeys = ("folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree, args.folder_actions, args.scoped_export)
+    journeys = ("scoped_export", "folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

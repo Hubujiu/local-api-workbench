@@ -1,4 +1,5 @@
 import { WorkspaceTree } from "./WorkspaceTree";
+import { ScopedExport } from "./ScopedExport";
 import { workspaceTreeTypes } from "../../public/workspace-tree-items.js";
 import {
   FolderActionDialog,
@@ -192,7 +193,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   } | null>(null);
   const creation = projectCreationState();
   const createDialog = signal<{ owner?: string; opener?: any } | null>(null);
-  let importButton: any;
+  let importButton: any, exportButton: any, exportOpener: any;
+  const scopedExport = signal<{
+    owner: RecordData;
+    pane: Pane;
+    opener: any;
+  } | null>(null);
   const topMenuOpen = signal(false);
   const popup = signal(""),
     search = signal(""),
@@ -423,6 +429,22 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "trash") refTrash?.focus();
     if (name === "appearance") refAppearance?.focus();
   };
+  function openExport(opener?: any) {
+    exportOpener = opener;
+    show("export");
+  }
+  function openScopedExport() {
+    const owner = w.project();
+    if (!owner) return;
+    popup.set("");
+    scopedExport.set({ owner, pane: w.pane(), opener: exportOpener });
+  }
+  function closeScopedExport() {
+    const current = scopedExport();
+    scopedExport.set(null);
+    if (current?.owner.id === w.project()?.id && current?.pane === w.pane())
+      requestAnimationFrame(() => current?.opener?.focus());
+  }
   const settingsPage = w.settingsSection;
   function enterPage(page: Pane, section = "basic") {
     if (page === "git") {
@@ -1758,11 +1780,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       onPress={() => show("file")}
                     />
                     <Button
+                      id="sidebar-export"
+                      bind={(v) => (exportButton = v)}
                       icon="arrow-down"
                       title={caption("导出项目")}
                       size={13}
                       style={{ width: 24, paddingHorizontal: 0 }}
-                      onPress={() => show("export")}
+                      onPress={() => openExport(exportButton)}
                     />
                   </View>
                   <Scroll
@@ -2008,7 +2032,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             w={w}
                             section={settingsPage}
                             archive={archive}
-                            exportProject={() => show("export")}
+                            exportProject={openExport}
                             prepareImport={prepareImport}
                           />
                         )}
@@ -2478,47 +2502,57 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         </If>
                         <If when={popup() === "export"}>
                           {() => (
-                            <Each
-                              of={[
-                                ["backup", "项目备份"],
-                                ["openapi", "OpenAPI"],
-                                ["apipost", "Apipost"],
-                              ]}
-                            >
-                              {(fmt) => (
-                                <Button
-                                  label={fmt()[1]}
-                                  outline
-                                  onPress={() =>
-                                    w.act(async () => {
-                                      if (w.dirty()) await w.save();
-                                      const id = w.project()?.id;
-                                      const out = await w.api(
-                                        w.projectPath() +
-                                          "/export?format=" +
-                                          fmt()[0],
-                                      );
-                                      if (
-                                        id === w.project()?.id &&
-                                        (await w.desktop?.saveFile(
-                                          w.project()?.name +
-                                            "-" +
-                                            fmt()[0] +
-                                            ".json",
-                                          new Blob(
-                                            [JSON.stringify(out, null, 2)],
-                                            { type: "application/json" },
-                                          ),
-                                        ))
-                                      ) {
-                                        dismiss();
-                                        w.say("项目已导出");
-                                      }
-                                    })
-                                  }
-                                />
-                              )}
-                            </Each>
+                            <View style={{ gap: 6 }}>
+                              <Button
+                                id="scoped-export-open"
+                                label={caption(
+                                  "选择资源导出定义（预览范围和依赖）",
+                                )}
+                                outline
+                                onPress={openScopedExport}
+                              />
+                              <Each
+                                of={[
+                                  ["backup", "项目备份"],
+                                  ["openapi", "OpenAPI"],
+                                  ["apipost", "Apipost"],
+                                ]}
+                              >
+                                {(fmt) => (
+                                  <Button
+                                    label={fmt()[1]}
+                                    outline
+                                    onPress={() =>
+                                      w.act(async () => {
+                                        if (w.dirty()) await w.save();
+                                        const id = w.project()?.id;
+                                        const out = await w.api(
+                                          w.projectPath() +
+                                            "/export?format=" +
+                                            fmt()[0],
+                                        );
+                                        if (
+                                          id === w.project()?.id &&
+                                          (await w.desktop?.saveFile(
+                                            w.project()?.name +
+                                              "-" +
+                                              fmt()[0] +
+                                              ".json",
+                                            new Blob(
+                                              [JSON.stringify(out, null, 2)],
+                                              { type: "application/json" },
+                                            ),
+                                          ))
+                                        ) {
+                                          dismiss();
+                                          w.say("项目已导出");
+                                        }
+                                      })
+                                    }
+                                  />
+                                )}
+                              </Each>
+                            </View>
                           )}
                         </If>
                         <If when={popup() === "curl" || popup() === "paste"}>
@@ -2757,6 +2791,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               保存当前接口快照，后续接口变更不会影响计划。
             </Label>
           </ProjectDialog>
+        )}
+      </If>
+      <If when={scopedExport() && scopedExport()?.owner.id === w.project()?.id}>
+        {() => (
+          <ScopedExport
+            w={w}
+            owner={scopedExport()!.owner}
+            ready={() =>
+              scopedExport()?.pane === w.pane() &&
+              !unsaved() &&
+              !w.lifecycle() &&
+              !w.saving()
+            }
+            close={closeScopedExport}
+          />
         )}
       </If>
       <If when={folderAction() && folderAction()?.owner.id === w.project()?.id}>

@@ -82,7 +82,7 @@ const links = groups.flatMap((g) =>
 export function ProjectSettings(p: {
   w: Workspace;
   archive: () => Promise<void>;
-  exportProject: () => void;
+  exportProject: (anchor?: any) => void;
   section: Signal<string>;
   prepareImport: () => Promise<boolean>;
 }) {
@@ -107,9 +107,10 @@ export function ProjectSettings(p: {
     height: 32,
     borderRadius: 6,
   });
+  let exportTrigger: any;
   function go(id: string) {
     if (id === "export") {
-      p.exportProject();
+      p.exportProject(exportTrigger);
       return;
     }
     section.set(id);
@@ -165,6 +166,9 @@ export function ProjectSettings(p: {
                     <View>
                       <Button
                         id={"settings-nav-" + g().id}
+                        bind={(v) => {
+                          if (g().id === "export") exportTrigger = v;
+                        }}
                         title={caption(g().name)}
                         selected={!g().links.length && section() === g().id}
                         icon={g().icon}

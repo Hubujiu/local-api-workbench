@@ -13,6 +13,7 @@ mount(() => (
             bytes: Array.from(new Uint8Array(await blob.arrayBuffer())),
           }),
         );
+        return true;
       },
     }}
   />
