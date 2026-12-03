@@ -561,6 +561,85 @@ test("native WebSocket keeps separate messages and sends only the chosen binary 
   expect(app.shows("id:ws-message-format >> text:Hex")).toBe(true);
 });
 
+test("native TCP keeps its client and method linked through one scoped save", async () => {
+  const app = await launch(1363, 1023);
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:TCP客户端");
+  await app.clear("label:定义名称");
+  await app.type("label:定义名称", "本地 TCP 客户端");
+  await app.type("id:protocol-url", "127.0.0.1");
+  await app.type("label:端口", "9001");
+  await app.press("id:tcp-folder");
+  await app.press("id:tcp-folder-示例接口");
+  await app.clear("id:tcp-timeout");
+  await app.type("id:tcp-timeout", "8.5");
+  await app.press("id:tcp-completion");
+  await app.press("id:tcp-completion-delimiter");
+  await app.type("id:tcp-delimiter", "0D0A");
+  await app.type("id:tcp-description", "# 本地 TCP 接入说明");
+  await app.press("id:wire-new-method");
+  await app.waitFor("id:tcp-parent");
+  expect(app.value("id:protocol-url")).toBe("127.0.0.1");
+  expect(app.value("label:端口")).toBe("9001");
+  expect(app.value("id:tcp-timeout")).toBe("8.5");
+  expect(app.value("id:tcp-delimiter")).toBe("0D0A");
+  expect(app.shows("id:tcp-description")).toBe(false);
+  await app.clear("label:定义名称");
+  await app.type("label:定义名称", "消息查询");
+  await app.clear("id:tcp-timeout");
+  await app.type("id:tcp-timeout", "2");
+  expect(app.requests().every((entry) => entry.method === "GET")).toBe(true);
+  await app.press("id:protocol-save");
+  await app.waitFor("text:项目设置已保存");
+  const calls = app.requests().filter((entry) => entry.method !== "GET");
+  expect(calls.length).toBe(1);
+  const saved = JSON.parse(calls[0].body!);
+  const [parent, method] = saved.protocols;
+  expect([parent.name, method.name, parent.duration, method.duration]).toEqual([
+    "本地 TCP 客户端", "消息查询", 8500, 2000,
+  ]);
+  expect([parent.folder, method.folder, parent.delimiterHex, method.delimiterHex]).toEqual([
+    "示例接口", "示例接口", "0d0a", "0d0a",
+  ]);
+  expect(saved.settings.tcpWorkspaces).toEqual({
+    [parent.id]: { description: "# 本地 TCP 接入说明" },
+    [method.id]: { parentId: parent.id },
+  });
+  await app.press("id:tcp-parent");
+  expect(app.value("id:tcp-description")).toBe("# 本地 TCP 接入说明");
+  await app.press("id:tcp-method-" + method.id);
+  expect(app.value("id:tcp-timeout")).toBe("2");
+  await app.setViewport(430, 760);
+  const save = app.layout("id:protocol-save")!;
+  expect(save.x + save.width < 430 && !save.clipped).toBe(true);
+});
+
+test("native TCP preserves a standalone legacy method without inventing a client", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: server({ protocols: [{
+      id: "legacy-tcp", type: "tcp", name: "旧方法", url: "127.0.0.1", port: 9001,
+      completion: "end", duration: 1750, message: "preserved legacy message",
+    }] }),
+  });
+  await app.waitFor("id:tree-tcp-legacy-tcp");
+  await app.press("id:tree-tcp-legacy-tcp");
+  await app.waitFor("id:protocol-save");
+  expect(app.shows("id:wire-new-method")).toBe(false);
+  expect(app.value("id:tcp-timeout")).toBe("1.75");
+  await app.press("id:protocol-save");
+  await app.waitFor("text:项目设置已保存");
+  const writes = app.requests().filter((entry) => entry.method === "PUT");
+  expect(writes.length).toBe(1);
+  const saved = JSON.parse(writes[0].body!);
+  expect(saved.protocols.length).toBe(1);
+  expect(saved.protocols[0].message).toBe("preserved legacy message");
+  expect(saved.settings.tcpWorkspaces["legacy-tcp"]).toBe(undefined);
+});
+
 test("gRPC calls the selected unary method without saving a draft or sending HTTP", async () => {
   const app = await launch();
   await app.waitFor("id:add-request");

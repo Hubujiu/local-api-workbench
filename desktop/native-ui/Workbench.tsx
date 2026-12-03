@@ -554,7 +554,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     });
   });
   function openProtocol(name: string, saved?: RecordData) {
-    const owner = w.project()?.id;
+    const project = w.project();
+    const owner = project?.id;
     if (!owner) return;
     const tab =
       wires().find(
@@ -568,11 +569,55 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         name,
         saved,
         folderTarget(),
-        saved && w.project()?.settings?.wireTabEditors?.[saved.id],
+        saved && project.settings?.wireTabEditors?.[saved.id],
+        saved?.type === "tcp" ? project.settings?.tcpWorkspaces?.[saved.id] : undefined,
       );
     if (!wires().includes(tab)) wires.set([...wires(), tab]);
     protocol.set(tab.tabId);
     w.pane.set("apis");
+  }
+  function openTCP(id: string) {
+    const existing = projectWires().find((tab) => tab.type === "tcp" && tab.id === id);
+    if (existing) {
+      protocol.set(existing.tabId);
+      w.pane.set("apis");
+    } else {
+      const saved = w.project()?.protocols?.find((entry: RecordData) => entry.type === "tcp" && entry.id === id && !entry.deletedAt);
+      if (saved) openProtocol(protocolNames.tcp, saved);
+    }
+  }
+  function newTCPMethod(parent: Wire) {
+    const editor = parent.tcp;
+    if (!editor || editor.method || w.project()?.id !== parent.project || parent.pending() || w.lifecycle()) return;
+    const child = createWireTab(parent.project, protocolNames.tcp, undefined, parent.def().folder || "", undefined, undefined, {
+      id: parent.id,
+      definition: parent.def,
+      details: editor.details,
+      timeout: editor.timeout,
+      persisted: editor.persisted,
+      busy: parent.pending,
+      accept: (before, saved) => {
+        if (parent.def() === before && !parent.pending()) {
+          parent.def.set(saved);
+          editor.persisted.set(true);
+          parent.dirty.set(false);
+        }
+      },
+    });
+    wires.set([...wires(), child]);
+    protocol.set(child.tabId);
+    w.pane.set("apis");
+  }
+  function tcpMethods(parent: Wire) {
+    if (!parent.tcp || parent.tcp.method) return [];
+    const project = w.project();
+    const list = new Map<string, RecordData>();
+    for (const entry of project?.protocols || [])
+      if (entry.type === "tcp" && !entry.deletedAt && project?.settings?.tcpWorkspaces?.[entry.id]?.parentId === parent.id)
+        list.set(entry.id, entry);
+    for (const tab of projectWires())
+      if (tab.tcp?.parentId === parent.id) list.set(tab.id, tab.def());
+    return [...list.values()];
   }
   function make(name: string) {
     dismiss();
@@ -2204,6 +2249,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           <ProtocolEditor
                             w={w}
                             tab={tab()}
+                            tcpMethods={tcpMethods(tab())}
+                            newTCPMethod={() => newTCPMethod(tab())}
+                            openTCP={openTCP}
                             register={(a) => {
                               wireActions = a;
                             }}

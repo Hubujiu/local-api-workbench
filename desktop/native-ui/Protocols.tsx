@@ -22,6 +22,7 @@ import { SocketIOEditor } from "./SocketIOEditor";
 import { SSERequestEditor } from "./SSERequestEditor";
 import { SSEResponse } from "./SSEResponse";
 import { WebSocketWorkspace } from "./WebSocketWorkspace";
+import { TCPSettings } from "./TCPSettings";
 import {
   createSSERequest,
   sseDefinition,
@@ -33,6 +34,12 @@ import {
   websocketDefinition,
   websocketSessionInput,
 } from "./websocket-request";
+import {
+  createTCPWorkspace,
+  tcpDefinition,
+  type TCPMetadata,
+  type TCPParentDraft,
+} from "./tcp-workspace";
 
 import { wireMessage, wireTabTitles } from "../../public/protocol-tab-model.js";
 import { sameProjectData } from "../../public/project-data-copy.js";
@@ -56,16 +63,19 @@ export function createWireTab(
   saved?: RecordData,
   folder = "",
   editor?: RecordData,
+  tcpMetadata?: TCPMetadata,
+  tcpParent?: TCPParentDraft,
 ) {
   const type = typeOf(kind),
     id = saved?.id || crypto.randomUUID();
   const original = saved ? { ...saved } : null;
   if (original && (type === "grpc" || type === "socketio"))
     delete original.type;
+  const initialTCP = tcpParent?.definition();
   const def = signal<RecordData>(
     original || {
       id,
-      name: (wireTabTitles as Record<string, string>)[type] || kind,
+      name: (wireTabTitles as Record<string, string>)[tcpParent ? "tcp-method" : type] || kind,
       folder,
       ...(type === "grpc"
         ? { target: "", proto: "", service: "", method: "", timeoutMs: 5000 }
@@ -79,8 +89,14 @@ export function createWireTab(
             }
           : {
               type,
-              url: "",
-              ...(type === "tcp" ? { port: 0 } : {}),
+              url: initialTCP?.url || "",
+              ...(type === "tcp" ? {
+                port: initialTCP?.port || 0,
+                completion: initialTCP?.completion || "first-data",
+                duration: initialTCP ? Number(tcpParent!.timeout()) * 1000 : 10000,
+                ...(initialTCP?.delimiterHex === undefined ? {} : { delimiterHex: initialTCP.delimiterHex }),
+                ...(initialTCP?.receiveEncoding === undefined ? {} : { receiveEncoding: initialTCP.receiveEncoding }),
+              } : {}),
               ...(type === "sse" ? { method: "POST" } : {}),
             }),
     },
@@ -94,6 +110,7 @@ export function createWireTab(
     def,
     sse: type === "sse" ? createSSERequest(def(), editor) : undefined,
     websocket: type === "websocket" ? createWebSocketRequest(def(), editor) : undefined,
+    tcp: type === "tcp" ? createTCPWorkspace(def(), !!saved, tcpMetadata, tcpParent) : undefined,
     stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
     socket:
       type === "socketio"
@@ -195,6 +212,66 @@ async function saveWebSocket(w: Workspace, tab: Wire, fields: RecordData) {
   tab.dirty.set(false);
 }
 
+async function saveTCP(w: Workspace, tab: Wire, fields: RecordData) {
+  const editor = tab.tcp!;
+  const current = tab.def();
+  const parent = editor.parent;
+  const parentDraft = parent?.definition();
+  const definition = tcpDefinition(fields, editor.timeout(), editor.method);
+  const match = (item: RecordData, id: string) =>
+    item.type === "tcp" && !item.deletedAt && item.id === id;
+  const ownFields = ["name", "url", "port", "folder", "duration", "completion", "delimiterHex", "receiveEncoding", "message"];
+  let newParent: RecordData | undefined;
+  await w.commitProjectField(
+    "tcpWorkspaces",
+    "settings",
+    (previous: RecordData | undefined, snapshot) => {
+      const references = { ...previous };
+      if (editor.parentId) {
+        const stored = snapshot.protocols?.find((item: RecordData) => match(item, editor.parentId));
+        if (references[editor.parentId]?.parentId)
+          throw Error("上级 TCP 客户端已变化，请重新打开方法");
+        if (!stored) {
+          if (!parent || !parentDraft || parent.persisted() || parent.busy() || parent.definition() !== parentDraft)
+            throw Error("上级 TCP 客户端已变化，请重新打开方法");
+          newParent = tcpDefinition(parentDraft, parent.timeout(), false);
+          references[parent.id] = parent.details();
+        }
+        definition.folder = (stored || newParent).folder;
+      }
+      if (!editor.method || editor.parentId) references[tab.id] = editor.details();
+      else delete references[tab.id];
+      return references;
+    },
+    (project, saved) => {
+      const update = (before: RecordData[], candidate: RecordData) => {
+        const matches = (item: RecordData) => match(item, candidate.id);
+        const incoming = saved ? saved.protocols?.find(matches) : candidate;
+        if (!incoming || ownFields.some((key) => !sameProjectData(incoming[key], candidate[key])))
+          throw Error("TCP 保存回执不匹配");
+        return before.some(matches)
+          ? before.map((item) => matches(item) ? incoming : item)
+          : [...before, incoming];
+      };
+      const before = project.protocols || [];
+      return {
+        ...project,
+        protocols: update(newParent ? update(before, newParent) : before, definition),
+      };
+    },
+  );
+  const saved = w.project()?.protocols?.find((item: RecordData) => match(item, tab.id));
+  if (!saved || w.project()?.id !== tab.project || tab.def() !== current)
+    throw Error("协议草稿已经变化，请核对保存结果");
+  if (newParent && parent && parentDraft) {
+    const persistedParent = w.project()?.protocols?.find((item: RecordData) => match(item, parent.id));
+    if (persistedParent) parent.accept(parentDraft, persistedParent);
+  }
+  tab.def.set(saved);
+  editor.persisted.set(true);
+  tab.dirty.set(false);
+}
+
 export async function saveWire(w: Workspace, t: Wire) {
   if (t.pending()) throw Error("请等待协议操作完成");
   const draft = t.def(),
@@ -212,6 +289,7 @@ export async function saveWire(w: Workspace, t: Wire) {
   try {
     if (t.sse) return await saveSSE(w, t, fields);
     if (t.websocket) return await saveWebSocket(w, t, fields);
+    if (t.tcp) return await saveTCP(w, t, fields);
     if (t.socket) {
       const editor = t.socket.editorData();
       await w.commitProjectField(
@@ -287,6 +365,9 @@ export function ProtocolEditor(p: {
   w: Workspace;
   tab: Wire;
   register: (actions: { connect: () => void; save: () => void }) => void;
+  tcpMethods: RecordData[];
+  newTCPMethod: () => void;
+  openTCP: (id: string) => void;
 }) {
   const w = p.w,
     t = p.tab,
@@ -657,6 +738,11 @@ export function ProtocolEditor(p: {
           </View>
         )}
       </If>
+      <If when={t.tcp}>
+        {() => (
+          <TCPSettings w={w} tab={t} methods={p.tcpMethods} edit={edit} open={p.openTCP} />
+        )}
+      </If>
       <If when={t.type === "grpc"}>
         {() => (
           <View style={{ gap: 5 }}>
@@ -725,17 +811,23 @@ export function ProtocolEditor(p: {
     <View
       style={{ flex: 1, gap: 10, padding: 16, backgroundColor: colors().bg }}
     >
-      <View style={{ ...row, gap: 8 }}>
+      <View style={{ ...row, gap: 8, flexWrap: t.tcp && windowSize().width <= 650 ? "wrap" : "nowrap" }}>
         <Label bold size={16}>
-          {protocolNames[t.type]}
+          {t.tcp?.method ? caption("TCP方法") : protocolNames[t.type]}
         </Label>
         <Field
           label="定义名称"
           disabled={t.pending()}
           value={def().name || ""}
           change={(name) => edit({ name })}
-          style={{ flex: 1 }}
+          maxLength={200}
+          style={{ flex: 1, minWidth: t.tcp ? 112 : undefined }}
         />
+        <If when={t.tcp && !t.tcp.method}>
+          {() => (
+            <Button id="wire-new-method" label={caption("新建TCP方法")} outline disabled={t.pending()} onPress={p.newTCPMethod} />
+          )}
+        </If>
         <If
           when={(t.type === "grpc"
             ? w.project()?.settings?.grpcDefinitions
@@ -752,12 +844,12 @@ export function ProtocolEditor(p: {
             />
           )}
         </If>
-        <Button label={caption("保存")} disabled={t.pending()} onPress={save} />
+        <Button id="protocol-save" label={caption("保存")} disabled={t.pending()} onPress={save} />
       </View>
       <View style={{ ...row, gap: 7 }}>
         <Field
           id="protocol-url"
-          disabled={t.pending()}
+          disabled={t.pending() || !!t.session()}
           label={caption("连接地址")}
           placeholder={t.type === "grpc" ? "grpc://主机:端口" : "连接地址"}
           value={String(t.type === "grpc" ? def().target : def().url)}
@@ -770,6 +862,7 @@ export function ProtocolEditor(p: {
               label={caption("端口")}
               value={String(def().port || "")}
               change={(v) => edit({ port: Number(v) })}
+              disabled={t.pending() || !!t.session()}
               style={{ width: 80 }}
             />
           )}
@@ -820,7 +913,7 @@ export function ProtocolEditor(p: {
         when={t.streamMode()}
         else={
           <If
-            when={windowSize().height < (t.type === "grpc" ? 735 : 535)}
+            when={t.tcp || windowSize().height < (t.type === "grpc" ? 735 : 535)}
             else={form(false)}
           >
             {() => (
