@@ -3351,6 +3351,68 @@ test("native response body keeps original bytes, offers inert formatted previews
   expect(stored[0].status).toBe(202);
 });
 
+test("native HTML response previews show merged table cells and scroll wide tables", async () => {
+  const html =
+    "<p>报表说明</p><table><caption>季度报表</caption><thead>" +
+    '<tr><th rowspan="2">地区</th><th colspan="3">指标</th></tr>' +
+    "<tr><th>销量</th><th>收入</th><th>占比</th></tr></thead><tbody>" +
+    '<tr><td rowspan="0">东区</td><td>18</td><td colspan="2">已核对</td></tr>' +
+    "<tr><td>12<script>unshown-script</script></td><td>72</td>" +
+    '<td>80%<img src="http://127.0.0.1:4318/unused-image"></td></tr></tbody>' +
+    '<tfoot><tr><td colspan="4">合计</td></tr></tfoot></table><p>报表结束</p>';
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "windows",
+    network: {
+      ...server(),
+      ["POST " + origin + "/api/projects/demo/execute"]: {
+        body: {
+          status: 200,
+          body: html,
+          visualization: html,
+          headers: { "content-type": "text/html" },
+        },
+      },
+    },
+  });
+  await app.waitFor("id:send");
+  await app.press("id:send");
+  await app.waitFor("id:response-code");
+  await app.press("id:response-view-preview");
+  await app.waitFor("text:季度报表");
+  await app.waitFor("id:response-table-cell-4-0");
+  const cell = (row: number, column: number) =>
+    app.layout(`id:response-table-cell-${row}-${column}`)!;
+  const heading = cell(0, 1);
+  const secondRow = cell(1, 1);
+  const vertical = cell(0, 0);
+  const footer = cell(4, 0);
+  expect(Math.abs(heading.x - secondRow.x) < 2).toBe(true);
+  expect(heading.width > secondRow.width * 2.8).toBe(true);
+  expect(
+    Math.abs(vertical.y + vertical.height - secondRow.y - secondRow.height) < 2,
+  ).toBe(true);
+  expect(Math.abs(cell(2, 0).y + cell(2, 0).height - footer.y) < 2).toBe(true);
+  expect(Math.abs(cell(3, 1).x - secondRow.x) < 2).toBe(true);
+  expect(app.texts()).toContain("报表说明");
+  expect(app.texts()).toContain("报表结束");
+  expect(app.texts()).not.toContain("unshown-script");
+  expect(
+    app.requests().some((request) => request.url.includes("unused-image")),
+  ).toBe(false);
+
+  await app.setViewport(430, 740);
+  await app.waitUntil(
+    () =>
+      app.layout("id:response-table-grid")!.width >
+      app.layout("id:response-table-scroll")!.width,
+  );
+  await app.press("id:response-可视化");
+  await app.waitFor("id:response-table-cell-4-0");
+  expect(cell(0, 1).width > cell(1, 1).width * 2.8).toBe(true);
+});
+
 test("native response layout follows window width and restores the saved split preference", async () => {
   const app = await launch();
   await app.waitFor("id:response-layout");
