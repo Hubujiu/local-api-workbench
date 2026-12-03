@@ -1,4 +1,8 @@
 import {
+  createHTTPPreWaitDrafts,
+  waitDraftError,
+} from "../../public/http-pre-wait-model.js";
+import {
   provisionalQueryDefaults,
   changedProvisionalQuery,
 } from "../../public/design-query-model.js";
@@ -159,11 +163,22 @@ export function createWorkspace(session: string, desktop?: any) {
   const exampleSelections = new Map<string, string>();
   const exampleDrafts = createDebugExampleDrafts();
   const exampleRevision = signal(0);
+  const waitDrafts = createHTTPPreWaitDrafts(),
+    waitRevision = signal(0);
+  const scriptViews = new Map<
+    string,
+    { scriptOpen?: boolean; advanced?: boolean; folded?: boolean }
+  >();
+  function waitInputChanged() {
+    change++;
+    waitRevision.set(waitRevision() + 1);
+  }
   const dirty = computed(
     () =>
       projectEdited() ||
       (exampleRevision() > 0 &&
-        exampleDrafts.pending(project()?.requests || [])),
+        exampleDrafts.pending(project()?.requests || [])) ||
+      (waitRevision() > 0 && waitDrafts.pending(project()?.requests || [])),
   );
   function exampleInputChanged() {
     change++;
@@ -338,6 +353,14 @@ export function createWorkspace(session: string, desktop?: any) {
     results.set(next);
   }
   function checkDraft(id?: string) {
+    if (
+      waitDrafts.pending(
+        (project()?.requests || []).filter(
+          (v: RecordData) => !id || v.id === id,
+        ),
+      )
+    )
+      throw Error(waitDraftError);
     if (
       exampleDrafts.pending(
         (project()?.requests || []).filter(
@@ -584,6 +607,7 @@ export function createWorkspace(session: string, desktop?: any) {
     designParameter.set("headers");
     inactiveAuth.clear();
     exampleSelections.clear();
+    scriptViews.clear();
     unsentSections.clear();
     responseEncodings.clear();
     designResponseViews.clear();
@@ -866,6 +890,7 @@ export function createWorkspace(session: string, desktop?: any) {
         draft &&
         resultVersions.get(id) === resultVersion &&
         !exampleDrafts.pending([draft]) &&
+        !waitDrafts.pending([draft]) &&
         JSON.stringify(draft.examples || []) === previousExamples
       ) {
         const next = { ...draft, examples: JSON.parse(previousExamples) };
@@ -1843,6 +1868,10 @@ export function createWorkspace(session: string, desktop?: any) {
     responseEncodings,
     exampleSelections,
     exampleDrafts,
+    waitDrafts,
+    waitRevision,
+    waitInputChanged,
+    scriptViews,
     editExampleBody,
     retractExampleBody,
     inactiveAuth,

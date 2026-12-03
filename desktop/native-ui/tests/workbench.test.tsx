@@ -726,14 +726,17 @@ test("before and after actions keep their own scripts, preserve waits and send o
   await app.press("id:param-before");
   await app.press("text:＋ 添加操作项");
   await app.press("text:等待");
-  await app.waitFor("text:等待 · 1000 ms");
+  await app.waitFor("id:wait-ms-0");
+  expect(app.value("id:wait-ms-0")).toBe("1000");
   await app.press("text:＋ 添加操作项");
   await app.press("text:自定义脚本");
   await app.type("label:前置脚本", "// 本地预处理");
   await app.press("id:param-after");
   await app.press("text:＋ 添加操作项");
   await app.press("text:自定义脚本");
-  await app.type("label:后置脚本", "// 响应备注");
+  await app.type("id:expanded-script-code", "// 响应备注");
+  await app.press("label:应用到接口");
+  await app.waitFor("id:share-window", { state: "gone" });
   await app.press("id:param-before");
   expect(app.value("label:前置脚本")).toBe("// 本地预处理");
   expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
@@ -3156,5 +3159,185 @@ test("native body family keyboard controls keep the raw subtype and follow the r
     app
       .requests()
       .some((x) => x.method === "PUT" || x.url.endsWith("/execute")),
+  ).toBe(false);
+});
+
+test("native wait validation follows its row across reorder, tabs and removal and blocks premature save or send", async () => {
+  const app = await launch();
+  await app.waitFor("id:param-before");
+  await app.press("id:param-before");
+  for (let i = 0; i < 2; i++) {
+    await app.press("id:add-request-operation");
+    await app.press("label:等待");
+  }
+  await app.clear("id:wait-ms-0");
+  await app.type("id:wait-ms-0", "invalid");
+  await app.press("label:下移操作 1");
+  expect(app.value("id:wait-ms-1")).toBe("invalid");
+  await app.press("id:param-after");
+  await app.keyboard.press("mod+s");
+  await app.press("id:send");
+  expect(
+    app
+      .requests()
+      .some((x) => x.method === "PUT" || x.url.endsWith("/execute")),
+  ).toBe(false);
+  await app.press("id:param-before");
+  expect(app.value("id:wait-ms-1")).toBe("invalid");
+  app.onDialog(() => "取消");
+  await app.press("label:删除等待 >> nth=1");
+  expect(app.value("id:wait-ms-1")).toBe("invalid");
+  await app.clear("id:wait-ms-1");
+  await app.type("id:wait-ms-1", "9500");
+  await app.waitFor("text:启用的前置等待累计不能超过 10000 毫秒");
+  await app.press("label:启用等待 >> nth=0");
+  await app.clear("id:wait-ms-1");
+  await app.type("id:wait-ms-1", "9500");
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((x) => x.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.before.map((v: any) => [v.enabled, v.milliseconds])).toEqual([
+    [false, 1000],
+    [true, 9500],
+  ]);
+});
+
+test("native script snippets insert after the selected line with Unicode and CRLF, and expanded editors apply only to the open stage", async () => {
+  const source = "// 🌱已有行\r\n// 保留第二行";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({ requests: [{ ...request, beforeScript: source }] }),
+  });
+  await app.waitFor("id:param-before");
+  await app.press("id:param-before");
+  await app.press("id:script-code");
+  await app.keyboard.press("mod+home");
+  await app.press("id:script-snippet-local-set");
+  const inserted = 'pm.variables.set("exampleKey", "exampleValue");';
+  expect(app.value("id:script-code")).toBe(
+    "// 🌱已有行\r\n" + inserted + "\r\n// 保留第二行",
+  );
+  await app.keyboard.press("mod+z");
+  expect(app.value("id:script-code")).toBe(source);
+  await app.keyboard.press("mod+shift+z");
+  expect(app.value("id:script-code")).toBe(
+    "// 🌱已有行\r\n" + inserted + "\r\n// 保留第二行",
+  );
+  await app.keyboard.press("mod+z");
+  expect(app.value("id:script-code")).toBe(source);
+  await app.press("id:script-snippet-local-set");
+  expect(app.value("id:script-code")).toBe(
+    "// 🌱已有行\r\n" + inserted + "\r\n// 保留第二行",
+  );
+  await app.press("id:script-snippets");
+  expect(app.shows("id:script-snippet-local-get")).toBe(false);
+  await app.press("label:展开脚本编辑器");
+  await app.type("id:expanded-script-code", " discard");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:share-window", { state: "gone" });
+  expect(app.value("id:script-code")).toBe(
+    "// 🌱已有行\r\n" + inserted + "\r\n// 保留第二行",
+  );
+  await app.press("id:param-after");
+  await app.press("id:add-request-operation");
+  await app.press("label:自定义脚本");
+  await app.type("id:expanded-script-code", "// result");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:share-window", { state: "gone" });
+  expect(
+    app
+      .requests()
+      .some((x) => x.method === "PUT" || x.url.endsWith("/execute")),
+  ).toBe(false);
+  await app.press("label:脚本与高级设置");
+  await app.waitFor("id:script-snippet-status-ok");
+  expect(app.value("id:script-code")).toBe("// result");
+  await app.press("id:param-before");
+  expect(app.shows("id:script-snippet-local-get")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((x) => x.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.afterScript).toBe("// result");
+  expect(saved.beforeScript.includes(inserted)).toBe(true);
+});
+
+test("native database operation forms require explicit rebind and keep data editing independent from query execution", async () => {
+  const original = {
+    type: "database",
+    connectionId: "expired",
+    sql: "SELECT ?",
+    parameters: ["old"],
+    name: "value",
+    path: "$.rows[0].value",
+    enabled: false,
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server({ requests: [{ ...request, before: [original] }] }),
+      ["GET " + origin + "/api/projects/demo/database-connections"]: {
+        body: [{ id: "current", name: "会话只读", type: "sqlite" }],
+      },
+    },
+  });
+  await app.waitFor("id:param-before");
+  await app.press("id:param-before");
+  await app.press("label:编辑 / 重新绑定");
+  await app.waitFor("id:operation-db-connection");
+  await app.press("label:保存查询");
+  await app.waitFor("text:请明确选择一个已授权的会话连接");
+  await app.press("id:operation-db-connection");
+  await app.press("text:会话只读 · sqlite");
+  await app.clear("id:operation-db-parameters");
+  await app.type("id:operation-db-parameters", "[9e99]");
+  await app.press("label:保存查询");
+  await app.waitFor(
+    "text:数据库参数数字须有限且整数须安全；精确数字请使用字符串",
+  );
+  await app.clear("id:operation-db-parameters");
+  await app.type("id:operation-db-parameters", '["001",true]');
+  await app.press("label:保存查询");
+  await app.waitFor("id:share-window", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((x) => x.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.before).toEqual([
+    { ...original, connectionId: "current", parameters: ["001", true] },
+  ]);
+  expect(app.requests().filter((x) => x.method === "POST")).toEqual([]);
+});
+test("a native session-connection list resolving after a tab change cannot open a stale HTTP operation editor", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    clock: {},
+    network: {
+      ...server(),
+      ["GET " + origin + "/api/projects/demo/database-connections"]: {
+        delay: 1100,
+        body: [{ id: "current", name: "只读", type: "sqlite" }],
+      },
+    },
+  });
+  await app.waitFor("id:param-before");
+  await app.press("id:param-before");
+  await app.press("id:add-request-operation");
+  await app.press("label:数据库");
+  await app.press("id:param-after");
+  await app.wait(1500);
+  expect(app.shows("id:operation-db-connection")).toBe(false);
+  expect(
+    app.requests().some((x) => x.method === "PUT" || x.method === "POST"),
   ).toBe(false);
 });

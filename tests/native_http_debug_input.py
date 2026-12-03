@@ -6,10 +6,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+from native_http_action_input import exercise_actions
 from native_http_form_input import exercise_forms
 
 
-def exercise_debug(win, keys, paste, capture, project, session_api, until, forms=False):
+def exercise_debug(win, keys, paste, capture, project, session_api, until, forms=False, actions=False):
     received, credentials, grants = [], [], []
 
     preview_hits, submissions = [], []
@@ -135,6 +136,9 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until, forms
     thread.start()
     url = "http://127.0.0.1:" + str(server.server_port)
     try:
+        if actions:
+            exercise_actions(win, keys, paste, click, fill, key, shot, locate, until, definition, project, url, received, Atspi.Role, inputs)
+            return
         if forms:
             exercise_forms(win, keys, paste, click, fill, key, shot, locate, until, definition, url, submissions, Atspi.Role, inputs)
             return

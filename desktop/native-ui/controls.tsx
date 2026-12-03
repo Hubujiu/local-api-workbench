@@ -259,6 +259,8 @@ export function Field(p: {
   disabled?: boolean;
   secret?: boolean;
   revealStart?: boolean;
+  selection?: (start: number, end: number) => void;
+  focus?: () => void;
   blur?: () => void;
   submit?: () => void;
   cancel?: () => void;
@@ -310,7 +312,10 @@ export function Field(p: {
             }
           : undefined
       }
-      onFocus={() => focused.set(true)}
+      onFocus={() => {
+        focused.set(true);
+        p.focus?.();
+      }}
       onCompositionChange={(e) => composing.set(e.composing)}
       onBlur={() => {
         focused.set(false);
@@ -320,6 +325,9 @@ export function Field(p: {
       }}
       testID={p.id}
       onSubmit={p.submit}
+      onSelectionChange={
+        p.selection ? (e) => p.selection!(e.start, e.end) : undefined
+      }
       accessibilityLabel={p.label}
       value={p.value}
       placeholder={p.placeholder}

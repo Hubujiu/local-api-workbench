@@ -13,6 +13,8 @@ type Props = {
   value: string;
   language: EditorProps["language"];
   font: number;
+  lineNumbers?: boolean;
+  wrap?: boolean;
   line: number;
   decorations: NonNullable<EditorProps["decorations"]>;
   style: EditorProps["style"];
@@ -81,7 +83,8 @@ export function BodyEditor(p: Props) {
       accessibilityLabel={caption(p.label || "请求正文")}
       defaultValue={p.value}
       language={p.language}
-      lineNumbers
+      lineNumbers={p.lineNumbers ?? true}
+      softWrap={p.wrap}
       tabSize={2}
       fontFamily="monospace"
       fontSize={points(p.font)}

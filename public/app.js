@@ -1,3 +1,4 @@
+import { scriptSandboxHelp } from "./script-dialect-model.js";
 import {
   encodeSocketIOEvidence,
   markSocketIOEvidenceUnavailable,
@@ -356,6 +357,7 @@ let projectOpenRequestSequence = 0;
 let projectOpenSequence = 0;
 let bodyGenerationSequence = 0;
 import { mysqlPortInput, mongoPortInput } from "./mysql-port-input.js";
+import { readDatabaseOperation, checkEnabledDatabaseOperation } from "./database-operation-model.js";
 import { parseDatabaseParameterJSON } from "./database-parameter-json.js";
 import {
   parseApipostFunctionTemplate,
@@ -5401,7 +5403,7 @@ function paramPanel(r, param, design = false) {
             httpSnippetEditors.get(r)?.[param] === true,
           )
         : inlineScript;
-    const scriptHelp = uiHTML`<p class="muted">${scriptDialectNotice}</p><label class="notice"><input id="inherit-shared-scripts" type="checkbox" ${r.inheritSharedScripts !== false ? "checked" : ""}>调试继承项目/当前目录脚本；执行计划不自动继承。</label><details class="notice script-policy"><summary>JavaScript 沙箱 · 无文件访问 · 250ms计算 / 2s总截止</summary><p>JavaScript 在独立 QuickJS 沙箱中执行，无文件/Node或任意模块访问。支持Promise/await、有界定时器及pm.sendRequest(config[, callback]) HTTP子请求（最多10次/并发4次、总计仍限2秒），以及 apt.setVar/getVar、set/removeRequestQuery/Header/Body、pm.environment/pm.globals（持久化）、pm.variables（仅当前请求）、pm.response、pm.test/Chai断言、CryptoJS（含受限安全随机数）、lodash（_）、moment、uuid、JSON5（输入/输出各64KiB）、有界 csv2array(text) / xml2Json(text) 和 console.log；累计250ms脚本运行预算（墙钟时间，不含HTTP等待）、2秒worker总截止、16MiB VM 内存限制。前置 getFinalRequestRawBody() 支持至多64KiB的 raw/JSON正文及已有变量替换，写回后避免发送时重复替换；暂不支持表单和声明式动态正文。后置脚本可用 apt.visualizer.set(template, data) 生成隔离的静态表格/列表；数据库操作须单独授权会话连接。</p><p>表单支持 pm.request.body.update 和 urlencoded/formdata 集合；one/all/each 的文本项可赋值或 update。最多1000项，单值64KiB、文本合计256KiB；文件仅提供已选择的元数据，不接受路径或新增文件。后置 setBody/setCode 仅生成独立脚本视图，不改写网络证据。</p></details>`;
+    const scriptHelp = uiHTML`<p class="muted">${scriptDialectNotice}</p><label class="notice"><input id="inherit-shared-scripts" type="checkbox" ${r.inheritSharedScripts !== false ? "checked" : ""}>调试继承项目/当前目录脚本；执行计划不自动继承。</label><details class="notice script-policy"><summary>JavaScript 沙箱 · 无文件访问 · 250ms计算 / 2s总截止</summary><p>${esc(scriptSandboxHelp[0])}</p><p>${esc(scriptSandboxHelp[1])}</p></details>`;
     const operations = r[param] || [];
     const hasWaits =
       preWorkspace && supportsHTTPPreWait(r) && operations.some(isHTTPPreWait);
@@ -10606,41 +10608,18 @@ function bind() {
           const operations = request()[phase] || [];
           if (original && JSON.stringify(operations[index]) !== fingerprint)
             throw Error("操作已改变，请重新打开编辑器");
-          const connectionId = $("#operation-db-connection").value;
-          if (!connections.some((item) => item.id === connectionId))
-            throw Error("请明确选择一个已授权的会话连接");
-          const parameters = parseDatabaseParameterJSON(
-              $("#operation-db-parameters").value,
-            ),
-            name = $("#operation-db-name").value.trim();
-          if (!Array.isArray(parameters) || parameters.length > 1000)
-            throw Error("绑定参数须为最多1000项的数组");
-          if (
-            !name ||
-            name.length > 100 ||
-            ["__proto__", "constructor", "prototype"].includes(name)
-          )
-            throw Error("变量名无效");
-          const enabled = original?.enabled !== false;
-          if (
-            enabled &&
-            operations.filter(
-              (item, at) =>
-                at !== index &&
-                item.type === "database" &&
-                item.enabled !== false,
-            ).length >= 5
-          )
-            throw Error("每阶段最多5项数据库操作");
-          const operation = {
-            type: "database",
-            connectionId,
-            sql: $("#operation-db-sql").value,
-            parameters,
-            name,
-            path: $("#operation-db-path").value,
-            enabled,
-          };
+          const operation = readDatabaseOperation(
+            {
+              connectionId: $("#operation-db-connection").value,
+              parameters: $("#operation-db-parameters").value,
+              name: $("#operation-db-name").value,
+              sql: $("#operation-db-sql").value,
+              path: $("#operation-db-path").value,
+            },
+            operations,
+            index,
+            connections,
+          );
           request()[phase] = original
             ? operations.map((item, at) => (at === index ? operation : item))
             : [...operations, operation];
@@ -10722,13 +10701,7 @@ function bind() {
     const operations = request()[param],
       operation = operations?.[Number(element.dataset.toggleDbOperation)];
     if (operation?.type !== "database") return;
-    if (
-      operation.enabled === false &&
-      operations.filter(
-        (item) => item.type === "database" && item.enabled !== false,
-      ).length >= 5
-    )
-      throw Error("每阶段最多5项数据库操作");
+    if (operation.enabled === false) checkEnabledDatabaseOperation(operations, index);
     operation.enabled = operation.enabled === false;
     mark();
     render();
