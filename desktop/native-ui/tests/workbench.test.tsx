@@ -578,6 +578,28 @@ test("the native protocol tools menu remains reachable on the compact workspace 
   expect(app.requests().every(({ method }) => method === "GET")).toBe(true);
 });
 
+test("the compact HTTP address and action rows retain full controls across resize", async () => {
+  const app = await launch(1188, 848);
+  await app.waitFor("id:url");
+  const savedURL = app.value("id:url");
+  const address = () => app.layout("id:url")!;
+  const method = () => app.layout("id:method")!;
+  const send = () => app.layout("id:send")!;
+  const save = () => app.layout("id:save")!;
+  await app.setViewport(430, 740);
+  await app.waitUntil(() => address()?.height >= 32 && !!send() && send().y > address().y + address().height);
+  expect(method().height >= 32 && !method().clipped).toBe(true);
+  expect(!address().clipped && address().x + address().width < 430).toBe(true);
+  expect(!send().clipped && !save().clipped && save().x + save().width < 430).toBe(true);
+  await app.press("id:method");
+  await app.keyboard.press("escape");
+  expect(app.value("id:url")).toBe(savedURL);
+  await app.setViewport(1188, 848);
+  await app.waitUntil(() => Math.abs(send().y - address().y) <= 4);
+  expect(address().height).toBe(36);
+  expect(app.requests().every(({ method }) => method === "GET")).toBe(true);
+});
+
 test("native TCP keeps its client and method linked through one scoped save", async () => {
   const app = await launch(1363, 1023);
   await app.waitFor("id:add-request");

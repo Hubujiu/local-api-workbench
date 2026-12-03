@@ -184,6 +184,16 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until, forms
         click("切换主题", roles.PUSH_BUTTON)
         keys("windowsize", "--sync", win, "430", "740")
         time.sleep(.55)
+        method = until(lambda: locate("HTTP 方法", roles.COMBO_BOX), "the compact HTTP method")
+        address = until(lambda: locate("请求 URL", inputs), "the compact request address")
+        send = until(lambda: locate("发 送", roles.PUSH_BUTTON), "the compact send action")
+        assert 210 < method[0] < address[0] < 414 and abs(method[1] - address[1]) <= 4
+        assert send[1] - address[1] >= 42, (method, address, send)
+        click("HTTP 方法", roles.COMBO_BOX)
+        until(lambda: locate("GET", roles.OPTION_PANE), "the compact HTTP method picker")
+        key("Escape")
+        assert received == [("/echo?flag", "review=from-library")]
+        keys("mousemove", "--window", win, "9", "19")
         shot("debug-dark-430")
         click("更多请求参数标签")
         shot("debug-overflow")

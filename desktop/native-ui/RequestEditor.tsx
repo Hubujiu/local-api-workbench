@@ -829,8 +829,9 @@ export function RequestEditor(p: {
                       borderRadius: 6,
                       backgroundColor: colors().subtle,
                       height: 40,
-                      flex: stackedURL() ? 0 : 1,
-                      alignSelf: stackedURL() ? "stretch" : "auto",
+                      ...(stackedURL()
+                        ? { minHeight: 40, flexShrink: 0, alignSelf: "stretch" as const }
+                        : { flex: 1 }),
                       minWidth: 100,
                     }}
                   >
