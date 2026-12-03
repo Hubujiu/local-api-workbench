@@ -13,10 +13,12 @@ const app = await createApp({ root, port: 0 });
 let browser;
 try {
   const captures = process.env.WORKSPACE_DOCUMENT_SCROLL_SCREENSHOTS;
-  const source = await readFile(
-    new URL("./fixtures/document-scroll.md", import.meta.url),
-    "utf8",
-  );
+  const source = (
+    await readFile(
+      new URL("./fixtures/document-scroll.md", import.meta.url),
+      "utf8",
+    )
+  ).replace(/\r\n/g, "\n");
   const project = await app.store.create("默认项目");
   project.requests = [
     normalizeRequest({

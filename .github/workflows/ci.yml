@@ -291,7 +291,7 @@ jobs:
       - run: npm run audit:ci -- --prefix desktop
       - name: Install GTK and the native window test tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
       - run: npm run check --prefix desktop
       - run: npm test --prefix desktop
       - name: Install production dependencies
@@ -546,7 +546,7 @@ jobs:
         run: python -m pip install -r tests/helpers/native-window-requirements.txt
       - name: Install Linux window tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-1 xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-1 xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
       - name: Launch downloaded portable and verify clean restart
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence

@@ -11219,8 +11219,9 @@ function bind() {
   on("[data-toggle-db-operation]", "click", (_, element) => {
     if (stalePre()) return;
     collect();
-    const operations = request()[param],
-      operation = operations?.[Number(element.dataset.toggleDbOperation)];
+    const index = Number(element.dataset.toggleDbOperation),
+      operations = request()[param],
+      operation = operations?.[index];
     if (operation?.type !== "database") return;
     if (operation.enabled === false)
       checkEnabledDatabaseOperation(operations, index);

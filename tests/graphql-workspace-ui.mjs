@@ -139,9 +139,12 @@ try {
     "after",
   ]);
   assert.equal(
-    await pane.getByRole("button", { name: /获取\s*schema|刷新/i }).count(),
-    0,
+    await pane
+      .getByRole("button", { name: "获取 Schema", exact: true })
+      .isVisible(),
+    true,
   );
+  assert.equal(await pane.getByRole("button", { name: /刷新/ }).count(), 0);
   const namedQueries = pane.getByRole("navigation", {
     name: "GraphQL 查询列表",
     exact: true,

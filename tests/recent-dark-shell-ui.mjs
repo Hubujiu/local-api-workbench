@@ -184,9 +184,32 @@ try {
         png,
       );
     }
-    const { selectedTab, idleTab, ...shell } = medians;
+    const { selectedTab, idleTab, rail, activeRail, ...shell } = medians;
+    const {
+      rail: expectedRail,
+      activeRail: expectedActiveRail,
+      ...palette
+    } = expected[themeName];
     assert.notEqual(selectedTab, idleTab);
-    assert.deepEqual(shell, expected[themeName]);
+    assert.deepEqual(shell, palette);
+    // Chromium rasterization can round the blended rail backgrounds by one channel value.
+    const channels = (hex) =>
+      hex
+        .slice(1)
+        .match(/../g)
+        .map((part) => parseInt(part, 16));
+    for (const [actual, reference] of [
+      [rail, expectedRail],
+      [activeRail, expectedActiveRail],
+    ]) {
+      const target = channels(reference);
+      assert.ok(
+        channels(actual).every(
+          (value, index) => Math.abs(value - target[index]) <= 1,
+        ),
+        `Rail color ${actual} differs from ${reference}`,
+      );
+    }
   };
   const contrast = (foreground, backdrop) => {
     const luminance = (color) =>

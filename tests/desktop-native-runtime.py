@@ -76,6 +76,21 @@ def verify_runtime(renderer, members):
         r"(?:[/\\])(?:libwebkit[^/\\\s]*|libchromium[^/\\\s]*|libjavascriptcoregtk[^/\\\s]*|WebKit(?:Legacy)?\.framework|JavaScriptCore\.framework|Electron Framework\.framework|Chromium Framework\.framework|libcef\.(?:dll|so|dylib)|chrome_elf\.dll|WebView2Loader\.dll|EmbeddedBrowserWebView\.dll)(?:[/\\\s.]|$)",
         re.I,
     )
+    if sys.platform == "darwin":
+        links = subprocess.check_output(
+            ["/usr/bin/otool", "-L", renderer.exe()], text=True, timeout=12
+        )
+        linked = forbidden.search(links)
+        assert not linked, f"Browser dependency linked by {renderer.name()}: {linked.group()}"
+        # The AppKit process maps Apple frameworks from the system shared cache.
+        # Check the binary's dependencies above and keep rejecting bundled mappings.
+        images = re.sub(
+            r"(?:(?:/System/Volumes/Preboot)?/Cryptexes/OS)?/System/Library/Frameworks/"
+            r"(?:WebKit(?:Legacy)?|JavaScriptCore)\.framework/[^\s]+",
+            "",
+            images,
+            flags=re.I,
+        )
     found = forbidden.search(images)
     assert not found, f"Browser library loaded by {renderer.name()}: {found.group()}"
     browser_process = re.compile(
