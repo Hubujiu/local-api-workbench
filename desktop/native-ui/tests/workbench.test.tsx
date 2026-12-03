@@ -2737,3 +2737,258 @@ test("native response examples keep invalid JSON, restore an unsaved preset and 
   await app.keyboard.press("escape");
   expect(app.shows("id:example-choice-2")).toBe(false);
 });
+
+test("native response evidence distinguishes an unsent request, network evidence and a post-script view", async () => {
+  const absentExample = {
+    ...request,
+    headers: [{ key: "Draft-Only", value: "hidden", enabled: true }],
+  };
+  const sent = {
+    status: 201,
+    body: "wire",
+    request: { method: "POST", url: "http://127.0.0.1/received" },
+    headers: { "set-cookie": ["a=1", "b=2"], "x-joined": "x,y" },
+    logs: ["one log"],
+    subrequests: [{ method: "GET", status: 204 }],
+    scriptResponse: { status: 207, body: "projected" },
+    assertions: [{ passed: true, skipped: true }],
+    extracted: { id: "7" },
+    size: 4,
+    duration: 2,
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server({ requests: [absentExample] }),
+      ["POST " + origin + "/api/projects/demo/execute"]: { body: sent },
+    },
+  });
+  await app.waitFor("id:response-实际请求");
+  await app.press("id:response-实际请求");
+  await app.waitFor("text:未定义请求头");
+  expect(app.shows("text:Draft-Only")).toBe(false);
+  await app.press("id:unsent-header");
+  await app.keyboard.press("End");
+  await app.waitFor("text:未定义请求体");
+  await app.press("id:response-Cookie");
+  await app.waitFor("text:HttpOnly");
+  await app.press("id:response-实际请求");
+  await app.waitFor("text:未定义请求体");
+  await app.press("id:send");
+  await app.waitFor("text:201");
+  await app.press("id:response-实际请求");
+  await app.waitFor("text:" + JSON.stringify(sent.request, null, 2));
+  await app.press("id:response-响应头");
+  await app.waitFor("text:x,y");
+  expect(app.texts()).toContain("b=2");
+  await app.press("id:response-脚本视图");
+  await app.waitFor("text:projected");
+  expect(app.texts().join(" ")).toContain("207");
+  await app.press("id:response-脚本子请求");
+  await app.waitFor("text:" + JSON.stringify(sent.subrequests, null, 2));
+  await app.press("id:response-控制台");
+  await app.waitFor("text:" + JSON.stringify(sent.logs, null, 2));
+  await app.press("id:response-断言结果");
+  await app.waitFor("text:" + JSON.stringify(sent.assertions, null, 2));
+});
+
+test("native response body keeps original bytes, offers inert formatted previews and captures only after confirmation", async () => {
+  const wire = '{"big":9007199254740993,"big":17,"label":"甲"}';
+  const viz =
+    '<table><thead><tr><th>核对字段</th></tr></thead><tbody><tr><td>窗口记录</td></tr></tbody></table><script>unshown-code</script><img src="http://127.0.0.1:4318/unused-image"><a href="http://127.0.0.1:4318/unused-link">unshown-link</a>';
+  const sent = {
+    status: 202,
+    body: wire,
+    headers: { "content-type": "application/json" },
+    duration: 4,
+    size: new TextEncoder().encode(wire).length,
+    textPreviewBytes: true,
+    visualization: viz,
+    assertions: [{ passed: true, name: "返回成功" }],
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + origin + "/api/projects/demo/execute"]: { body: sent },
+      ["POST " + origin + "/api/http-response/decode"]: {
+        body: { text: "decoded at display time" },
+      },
+    },
+  });
+  await app.waitFor("id:send");
+  await app.press("id:send");
+  await app.waitFor("id:response-code");
+  await app.press("id:response-view-raw");
+  await app.press("label:复制响应正文");
+  expect(app.clipboard()).toBe(wire);
+  await app.press("id:response-view-pretty");
+  await app.press("label:复制响应正文");
+  expect(app.clipboard()!.includes("9007199254740993")).toBe(true);
+  await app.press("id:response-inspection");
+  await app.waitFor("text:返回成功");
+  await app.press("label:响应字符编码");
+  await app.press("text:GBK");
+  await app.waitUntil(() =>
+    app.requests().some((v) => v.url.endsWith("/http-response/decode")),
+  );
+  await app.press("label:复制响应正文");
+  expect(app.clipboard()).toBe(wire);
+  await app.press("id:response-view-visualize");
+  await app.waitFor("text:窗口记录");
+  expect(app.texts()).toContain("核对字段");
+  expect(app.texts().join(" ").includes("unshown-code")).toBe(false);
+  expect(app.texts().join(" ").includes("unshown-link")).toBe(false);
+  expect(app.openedUrls()).toEqual([]);
+  expect(app.requests().some((v) => v.url.includes("unused-"))).toBe(false);
+  await app.press("id:response-可视化");
+  await app.waitFor("text:窗口记录");
+  await app.press("id:response-实时响应");
+  await app.press("id:response-capture");
+  await app.press("id:capture-choice-new");
+  await app.waitFor("id:capture-section-body");
+  await app.press("id:capture-body-example");
+  expect(app.value("label:响应内容")).toBe(wire);
+  await app.press("id:capture-section-settings");
+  await app.clear("label:示例名称");
+  await app.type("label:示例名称", "采集");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("label:采集");
+  expect(app.requests().some((v) => v.method === "PUT")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((v) => v.method === "PUT"));
+  const stored = JSON.parse(
+    app.requests().find((v) => v.method === "PUT")!.body!,
+  ).requests[0].examples;
+  expect(stored[0].body).toBe(wire);
+  expect(stored[0].name).toBe("采集");
+  expect(stored[0].status).toBe(202);
+});
+
+test("native response layout follows window width and restores the saved split preference", async () => {
+  const app = await launch();
+  await app.waitFor("id:response-layout");
+  await app.press("id:response-layout");
+  await app.press("label:左右分屏");
+  await app.waitUntil(
+    () =>
+      JSON.parse(app.storage()["native.preferences"] || "{}")[
+        "response-layout"
+      ] === "split",
+  );
+  const upper = () => app.layout("id:param-body")!,
+    lower = () => app.layout("id:response-实时响应")!;
+  await app.waitUntil(
+    () => Math.abs(upper().y - lower().y) < 15 && lower().x > upper().x,
+  );
+  await app.setViewport(430, 740);
+  await app.waitUntil(() => lower().y > upper().y + 60);
+  await app.press("id:response-layout");
+  await app.keyboard.press("Escape");
+  expect(
+    JSON.parse(app.storage()["native.preferences"]!)["response-layout"],
+  ).toBe("split");
+  await app.setViewport(1188, 848);
+  await app.waitUntil(() => Math.abs(upper().y - lower().y) < 15);
+});
+test("an older native response decoding receipt cannot replace a later encoding choice", async () => {
+  const result = {
+    status: 200,
+    headers: { "content-type": "text/plain" },
+    body: "original",
+    size: 8,
+    duration: 2,
+    textPreviewBytes: true,
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    clock: {},
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + origin + "/api/projects/demo/execute"]: { body: result },
+      ["POST " + origin + "/api/http-response/decode"]: {
+        delay: 1100,
+        body: { text: "obsolete" },
+      },
+    },
+  });
+  await app.waitFor("id:send");
+  await app.press("id:send");
+  await app.waitFor("label:响应字符编码");
+  await app.press("label:响应字符编码");
+  await app.press("text:GBK");
+  await app.press("label:响应字符编码");
+  await app.press("text:UTF-8");
+  await app.wait(1300);
+  await app.press("label:复制响应正文");
+  expect(app.clipboard()).toBe("original");
+  expect(app.shows("label:响应字符编码 >> text:UTF-8")).toBe(true);
+});
+test("a captured GraphQL response updates its named query with the original body and validated schema", async () => {
+  const app = await launch();
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:GraphQL");
+  await app.type("id:url", origin + "/graphql");
+  await app.type("label:GraphQL query", "{ hello }");
+  await app.press("id:send");
+  await app.waitFor("id:response-capture");
+  await app.press("id:response-capture");
+  await app.press("id:capture-choice-default");
+  await app.waitFor("label:JSON 数据结构");
+  await app.clear("label:JSON 数据结构");
+  await app.type("label:JSON 数据结构", '{"type":"object"}');
+  await app.press("id:capture-body-example");
+  expect(app.value("label:响应内容")).toBe('{"ok":true}');
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:share-window", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((x) => x.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((x) => x.method === "PUT")!.body!,
+  ).requests.find((x: any) => x.graphqlEditorVersion === 1);
+  expect(saved.graphqlNamedQueries.items[0].response).toEqual({
+    format: "JSON",
+    body: '{"ok":true}',
+    schema: { type: "object" },
+  });
+  expect(saved.examples).toEqual([]);
+});
+
+test("native response binary download hands the original octets to the desktop save picker", async () => {
+  const app = await open("./binary-response-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + origin + "/api/projects/demo/execute"]: {
+        body: {
+          status: 206,
+          headers: { "content-type": "application/octet-stream" },
+          body: "display only",
+          rawBodyBase64: "AP+A",
+          codecError: "fixture codec",
+          size: 3,
+          duration: 2,
+        },
+      },
+    },
+  });
+  await app.waitFor("id:send");
+  await app.press("id:send");
+  await app.waitFor("label:下载原始二进制响应");
+  expect(app.storage()["picked-response"]).toBe(undefined);
+  await app.press("label:下载原始二进制响应");
+  await app.waitUntil(() => !!app.storage()["picked-response"]);
+  expect(JSON.parse(app.storage()["picked-response"]!)).toEqual({
+    name: "response.bin",
+    bytes: [0, 255, 128],
+  });
+});

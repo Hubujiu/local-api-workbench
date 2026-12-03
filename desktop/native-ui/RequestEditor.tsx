@@ -1,23 +1,21 @@
 import { requestParameterItems } from "../../public/http-request-tab-model.js";
 import { DebugPairs } from "./DebugPairs";
-import { RequestExampleList, DebugExamples } from "./RequestExamples";
+import {
+  RequestExampleList,
+  DebugExamples,
+  GraphQLExamples,
+} from "./RequestExamples";
 import { RequestAuth } from "./RequestAuth";
+import { ResponseBody } from "./ResponseBody";
+import { ResponseEvidence, PendingResponse } from "./ResponseEvidence";
+import { isPopulatedHTTPResponse } from "../../public/http-response-presentation.js";
+import { httpResponseHeaderRows } from "../../public/http-response-headers.js";
 import { RequestChecks } from "./RequestChecks";
 import { DesignPairs } from "./DesignPairs";
 import { Menu, MenuItem } from "nsh/base";
 import { usesDesignPathDraft } from "../../public/design-path-model.js";
 import { DictionaryParameter } from "./DictionaryParameter";
-import { prettyResponseJSON } from "../../public/response-json.js";
-import {
-  cleanup,
-  effect,
-  Clipboard,
-  Scroll,
-  Text,
-  View,
-  signal,
-  windowSize,
-} from "nsh";
+import { cleanup, effect, Scroll, Text, View, signal, windowSize } from "nsh";
 import {
   BinaryBody,
   changeBodyFamily,
@@ -41,7 +39,7 @@ import {
   row,
 } from "./controls";
 import type { RecordData, Workspace } from "./workspace";
-import { jsonTokens } from "../../public/code-format.js";
+import { codeMarks } from "./code-colors";
 
 const responses = [
   "实时响应",
@@ -76,7 +74,7 @@ const familyWidths: Record<string, number> = {
   raw: 64,
 };
 export function Strip(p: {
-  items: { key: string; label: string }[];
+  items: { key: string; label: string; count?: number }[];
   current: string;
   choose: (id: string) => void;
   prefix: string;
@@ -86,6 +84,8 @@ export function Strip(p: {
   const viewport = signal(0),
     scroll = signal(0),
     widths = signal<Record<string, number>>({});
+  const title = (item: (typeof p.items)[number]) =>
+    caption(item.label) + (item.count == null ? "" : " (" + item.count + ")");
   const refs = new Map<string, any>();
   let scroller: import("nsh").ScrollRef | undefined;
   const total = () =>
@@ -101,13 +101,11 @@ export function Strip(p: {
       if (content <= available + 1) {
         scroller?.scrollTo({ x: 0, animated: false });
       } else {
-        refs
-          .get(key)
-          ?.reveal({
-            horizontal: "nearest",
-            vertical: "nearest",
-            animated: false,
-          });
+        refs.get(key)?.reveal({
+          horizontal: "nearest",
+          vertical: "nearest",
+          animated: false,
+        });
       }
     }, 16);
     cleanup(() => clearTimeout(timer));
@@ -181,7 +179,7 @@ export function Strip(p: {
               >
                 <Button
                   id={p.prefix + item().key}
-                  title={caption(item().label)}
+                  title={title(item())}
                   role="tab"
                   tabStop={p.current === item().key}
                   selected={p.current === item().key}
@@ -203,6 +201,18 @@ export function Strip(p: {
                     }
                   >
                     {caption(item().label)}
+                    <If when={item().count != null}>
+                      {() => (
+                        <Text
+                          style={{
+                            color: colors().green,
+                            fontSize: points(12),
+                          }}
+                        >
+                          {" (" + item().count + ")"}
+                        </Text>
+                      )}
+                    </If>
                   </Label>
                 </Button>
               </View>
@@ -248,7 +258,7 @@ export function Strip(p: {
                   testID={p.prefix + "more-" + item().key}
                   role="menuitemradio"
                   checked={p.current === item().key}
-                  accessibilityLabel={caption(item().label)}
+                  accessibilityLabel={title(item())}
                   onSelect={() => {
                     const target = item().key;
                     setTimeout(() => select(target, true), 0);
@@ -272,36 +282,6 @@ export function Strip(p: {
   );
 }
 
-function codeMarks(value: string, debug: boolean) {
-  const marks = [];
-  const hues = {
-    key: ["#9f2d52", "#f472b6"],
-    string: [debug ? "#1d4ed8" : "#0f766e", "#6ee7b7"],
-    number: [debug ? "#0e9f76" : "#6d28d9", "#c4b5fd"],
-    literal: [debug ? "#1d4ed8" : "#0369a1", "#7dd3fc"],
-  };
-  let offset = 0,
-    line = 0,
-    column = 0;
-  function point(pos: number) {
-    const parts = value.slice(offset, pos).split("\n");
-    offset = pos;
-    line += parts.length - 1;
-    column =
-      parts.length === 1
-        ? column + parts[0].length
-        : parts[parts.length - 1].length;
-    return { line, column };
-  }
-  for (const t of jsonTokens(value)) {
-    const [light, dark] = hues[t.type as keyof typeof hues];
-    marks.push({
-      range: { start: point(t.start), end: point(t.end) },
-      class: "text-[" + light + "] dark:text-[" + dark + "]",
-    });
-  }
-  return marks;
-}
 function Pairs(p: {
   w: Workspace;
   group: string;
@@ -440,33 +420,43 @@ function Response(p: {
 }) {
   const selected = () => p.w.responseTab(),
     result = () => p.w.activeResult();
-  const layoutMenu = signal(false);
-  const headers = () =>
-    Object.entries(result()?.headers || {}).flatMap(([name, value]) =>
-      (Array.isArray(value) ? value : [value]).map((v) => [name, String(v)]),
-    );
-  const raw = () => String(result()?.body ?? "");
-  function content() {
-    const r = result() || {};
-    const selectedValue: Record<string, unknown> = {
-      响应头: r.headers,
-      Cookie:
-        r.cookies ??
-        headers()
-          .filter(([name]) => name.toLowerCase() === "set-cookie")
-          .map((pair) => pair[1]),
-      响应示例: p.w.current()?.examples,
-      实际请求: r.request || p.w.current(),
-      控制台: r.logs,
-      脚本视图: r.scripts,
-      断言结果: r.assertions,
-      提取变量: r.extracted || r.variableWrites,
-    };
-    if (selected() in selectedValue)
-      return JSON.stringify(selectedValue[selected()] || [], null, 2);
-    if (r.error) return r.error;
-    if (p.w.responseFormats()[p.w.selected()] === "raw") return raw();
-    return prettyResponseJSON(raw()) ?? raw();
+  const parked = () =>
+    !result() &&
+    !p.w.running() &&
+    selected() === "实时响应" &&
+    windowSize().width >= 1000 &&
+    windowSize().height >= 830;
+  const tabs = () =>
+    [
+      ...responses,
+      ...(result()?.subrequests?.length ? ["脚本子请求"] : []),
+    ].map((k) => ({
+      key: k,
+      label: k,
+      count:
+        k === "响应头" ? httpResponseHeaderRows(result())?.length : undefined,
+    }));
+  effect(() => {
+    if (selected() === "脚本子请求" && !result()?.subrequests?.length)
+      p.w.responseTab.set("实时响应");
+  });
+  const active = () =>
+    tabs().some((t) => t.key === selected()) ? selected() : "实时响应";
+  const width = signal(850);
+  function panel() {
+    const section = active(),
+      res = result();
+    if (section === "响应示例")
+      return p.w.current()?.graphqlEditorVersion === 1 ||
+        p.w.current()?.graphqlVariableTemplate !== undefined ? (
+        <GraphQLExamples w={p.w} />
+      ) : (
+        <DebugExamples w={p.w} />
+      );
+    if (!res) return <PendingResponse w={p.w} section={section} />;
+    if (section === "实时响应" && isPopulatedHTTPResponse(res))
+      return <ResponseBody w={p.w} result={res} />;
+    return <ResponseEvidence w={p.w} result={res} section={section} />;
   }
   return (
     <View
@@ -479,254 +469,163 @@ function Response(p: {
         backgroundColor: colors().bg,
       }}
     >
-      <Strip
-        items={responses.map((key) => ({ key, label: key }))}
-        current={selected()}
-        choose={p.w.responseTab.set}
-        prefix="response-"
-        gap={9}
-      />
-      <If
-        when={selected() === "响应示例"}
-        else={
-          <If
-            when={!!result() || ["实际请求", "响应示例"].includes(selected())}
-            else={
-              <View
+      <View
+        onLayout={(e) => width.set(e.bounds.size.width)}
+        style={{
+          ...row,
+          borderBottomWidth: result() ? 1 : 0,
+          borderColor: colors().line,
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Strip
+            items={tabs()}
+            current={active()}
+            choose={p.w.responseTab.set}
+            prefix="response-"
+            gap={9}
+            height={result() ? 44 : 43}
+          />
+        </View>
+        <If when={!!result()}>
+          {() => (
+            <View
+              accessibilityLabel="响应指标"
+              style={{ ...row, gap: width() < 300 ? 4 : 8, paddingLeft: 4 }}
+            >
+              <Label
+                bold
+                size={12}
+                color={result()!.error ? colors().red : colors().green}
                 style={{
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 13,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderWidth: 1,
+                  borderRadius: 3,
+                  borderColor:
+                    (result()!.error ? colors().red : colors().green) + "55",
+                  backgroundColor:
+                    (result()!.error ? colors().red : colors().green) + "16",
                 }}
               >
-                <View
-                  style={{
-                    width: 88,
-                    height: 88,
-                    borderRadius: 44,
-                    backgroundImage:
-                      "radial-gradient(circle, " +
-                      colors().blue +
-                      "20 0%, " +
-                      colors().blue +
-                      "0b 52%, transparent 74%)",
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <Glyph name="rocket" size={52} color={colors().blue} />
-                </View>
-                <Label color={colors().secondary}>
-                  {caption("输入 URL 后点击发送获取响应结果")}
-                </Label>
-                <Label color={colors().muted} size={11}>
-                  {globalThis.process?.platform === "darwin"
-                    ? "⌘ + Enter 发送请求 · ⌘ + S 保存接口"
-                    : "Ctrl + Enter 发送请求 · Ctrl + S 保存接口"}
-                </Label>
-              </View>
-            }
-          >
-            {() => (
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={{ ...row, gap: 12, height: 36 }}>
-                  <Label
-                    bold
-                    color={result()?.error ? colors().red : colors().green}
-                  >
-                    {String(
-                      result()?.status || (result()?.error ? "请求失败" : ""),
-                    )}
-                  </Label>
-                  <If when={!!result() && !result()?.error}>
-                    {() => (
-                      <View style={{ ...row, gap: 8 }}>
-                        <Label color={colors().muted}>
-                          {String(result()?.duration ?? 0)} ms
-                        </Label>
-                        <Label color={colors().muted}>
-                          {String(result()?.size ?? 0)} B
-                        </Label>
-                      </View>
-                    )}
-                  </If>
-                  <View style={{ flex: 1 }} />
-                  <If
-                    when={
-                      !!result() &&
-                      !result()?.error &&
-                      selected() === "实时响应"
-                    }
-                  >
-                    {() => (
-                      <Choice
-                        label={caption("响应格式")}
-                        value={
-                          p.w.responseFormats()[p.w.selected()] || "pretty"
-                        }
-                        options={[
-                          { value: "pretty", label: caption("美化") },
-                          { value: "raw", label: caption("原始") },
-                        ]}
-                        change={(value) =>
-                          p.w.responseFormats.set({
-                            ...p.w.responseFormats(),
-                            [p.w.selected()]: value,
-                          })
-                        }
-                      />
-                    )}
-                  </If>
-                  <Button
-                    title={caption("复制响应正文")}
-                    icon="copy-request"
-                    onPress={() =>
-                      p.w.act(() =>
-                        Clipboard.write({ text: raw() || content() }),
-                      )
-                    }
-                  />
-                </View>
-                <Scroll style={{ flex: 1 }}>
-                  <If
-                    when={selected() === "响应头"}
-                    else={
-                      <Text
-                        style={{
-                          fontFamily: "monospace",
-                          fontSize: points(12),
-                          color: colors().text,
-                          userSelect: "text",
-                        }}
-                      >
-                        {content()}
-                      </Text>
-                    }
-                  >
-                    {() => (
-                      <View>
-                        <View
-                          style={{
-                            ...row,
-                            padding: 6,
-                            backgroundColor: colors().panel,
-                          }}
-                        >
-                          <Label bold style={{ width: "33%" }}>
-                            {caption("参数名")}
-                          </Label>
-                          <Label bold>{caption("参数值")}</Label>
-                        </View>
-                        <Each of={headers()}>
-                          {(value) => (
-                            <View
-                              style={{
-                                ...row,
-                                padding: 6,
-                                borderBottomWidth: 1,
-                                borderColor: colors().line,
-                              }}
-                            >
-                              <Label
-                                wrap
-                                style={{ width: "33%", userSelect: "text" }}
-                              >
-                                {value()[0]}
-                              </Label>
-                              <Label
-                                wrap
-                                style={{ flex: 1, userSelect: "text" }}
-                              >
-                                {value()[1]}
-                              </Label>
-                            </View>
-                          )}
-                        </Each>
-                      </View>
-                    )}
-                  </If>
-                </Scroll>
-                <If
-                  when={
-                    selected() === "实时响应" &&
-                    p.w.preferences()["after-send-show-assertions"] === "on" &&
-                    result()?.assertions?.length
-                  }
-                >
-                  {() => (
-                    <Button
-                      label={
-                        caption("断言结果") +
-                        " · " +
-                        result()!.assertions.length
-                      }
-                      outline
-                      style={{ alignSelf: "flex-start" }}
-                      onPress={() => p.w.responseTab.set("断言结果")}
-                    />
-                  )}
-                </If>
-              </View>
-            )}
-          </If>
+                {[
+                  String(
+                    result()!.status || (result()!.error ? "请求失败" : ""),
+                  ),
+                  p.w
+                    .project()
+                    ?.statusCodes?.find(
+                      (item: RecordData) =>
+                        item.httpHint === true &&
+                        String(item.code) === String(result()!.status),
+                    )?.label,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </Label>
+              <Label size={11} color={colors().muted}>
+                {String(result()!.duration ?? 0)} ms
+              </Label>
+              <Label size={11} color={colors().muted}>
+                {String(result()!.size ?? 0)} B
+              </Label>
+            </View>
+          )}
+        </If>
+      </View>
+      <Each
+        of={[
+          JSON.stringify([
+            p.w.project()?.id,
+            p.w.selected(),
+            active(),
+            !result() && !!p.w.running(),
+          ]),
+        ]}
+        key={(key) => key}
+      >
+        {() => <Each of={[result() || null]}>{() => panel()}</Each>}
+      </Each>
+      <View
+        style={
+          parked()
+            ? { position: "absolute", right: p.split ? 10 : 26, bottom: 41 }
+            : {
+                ...row,
+                justifyContent: "flex-end",
+                height: 40,
+                paddingRight: 10,
+              }
         }
       >
-        {() => (
-          <Each
-            of={[JSON.stringify([p.w.project()?.id, p.w.selected()])]}
-            key={(key) => key}
-          >
-            {() => <DebugExamples w={p.w} />}
-          </Each>
-        )}
-      </If>
-      <Button
-        title="响应区布局"
-        icon={p.split ? "workspace-split" : "workspace-stack"}
-        size={17}
-        outline
-        style={{
-          position: "absolute",
-          right: 26,
-          bottom: 41,
-          width: 34,
-          height: 32,
-          backgroundColor: colors().subtle,
-          paddingHorizontal: 0,
-        }}
-        onPress={() => layoutMenu.set(!layoutMenu())}
-      />
-      <If when={layoutMenu()}>
-        {() => (
-          <View
-            style={{
-              position: "absolute",
-              right: 26,
-              bottom: 78,
-              padding: 4,
-              backgroundColor: colors().surface,
-              borderRadius: 5,
-              borderWidth: 1,
-              borderColor: colors().edge,
-              boxShadow: colors().shadow,
-            }}
-          >
-            <Each of={["上下分屏", "左右分屏"]}>
-              {(name) => (
-                <Button
-                  label={name()}
-                  selected={p.split === (name() === "左右分屏")}
-                  onPress={() => {
-                    p.changeSplit(name() === "左右分屏");
-                    layoutMenu.set(false);
-                  }}
+        <Menu
+          placement="left"
+          align="center"
+          offset={12}
+          trigger={
+            <View
+              accessibilityLabel="响应区布局"
+              testID="response-layout"
+              style={{
+                width: 34,
+                height: 32,
+                borderWidth: 1,
+                borderColor: colors().line,
+                borderRadius: 4,
+                backgroundColor: colors().panel,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+              hoverStyle={{ backgroundColor: colors().hover }}
+            >
+              <Glyph
+                name={p.split ? "workspace-split" : "workspace-stack"}
+                size={16}
+              />
+            </View>
+          }
+          popupStyle={{
+            width: 128,
+            padding: 4,
+            borderWidth: 1,
+            borderColor: colors().line,
+            borderRadius: 4,
+            backgroundColor: colors().bg,
+            boxShadow: colors().shadow,
+          }}
+        >
+          <Each of={["上下分屏", "左右分屏"]}>
+            {(name, i) => (
+              <MenuItem
+                accessibilityLabel={caption(name())}
+                role="menuitemradio"
+                checked={p.split === Boolean(i())}
+                disabled={i() === 1 && windowSize().width < 760}
+                onSelect={() => p.changeSplit(Boolean(i()))}
+                style={{
+                  ...row,
+                  gap: 5,
+                  minHeight: 39,
+                  paddingHorizontal: 5,
+                  borderRadius: 3,
+                }}
+              >
+                <Glyph
+                  name={i() ? "workspace-split" : "workspace-stack"}
+                  size={16}
                 />
-              )}
-            </Each>
-          </View>
-        )}
-      </If>
+                <Label
+                  color={
+                    p.split === Boolean(i()) ? colors().blue : colors().text
+                  }
+                >
+                  {caption(name())}
+                </Label>
+              </MenuItem>
+            )}
+          </Each>
+        </Menu>
+      </View>
     </View>
   );
 }
@@ -739,6 +638,7 @@ export function RequestEditor(p: {
   split: boolean;
   changeSplit: (value: boolean) => void;
 }) {
+  const split = () => p.split && windowSize().width >= 760;
   const w = p.w,
     r = () => w.current() || {};
   const modes = ["设计", "调试", "接口用例", "一键压测", "Mock"],
@@ -1071,14 +971,14 @@ export function RequestEditor(p: {
             style={{
               flex: 1,
               minHeight: 0,
-              flexDirection: p.split && !p.expanded ? "row" : "column",
+              flexDirection: split() && !p.expanded ? "row" : "column",
             }}
           >
             <View
               style={{
                 paddingHorizontal: 16,
-                height: p.expanded || p.split ? undefined : paneH() + 43,
-                flex: p.expanded || p.split ? 1 : undefined,
+                height: p.expanded || split() ? undefined : paneH() + 43,
+                flex: p.expanded || split() ? 1 : undefined,
                 minWidth: 0,
               }}
             >
@@ -1354,7 +1254,10 @@ export function RequestEditor(p: {
                                 line={resize() ? 18 : 16}
                                 decorations={
                                   config()
-                                    ? codeMarks(r().body || "", !resize())
+                                    ? codeMarks(
+                                        r().body || "",
+                                        !resize() ? "debug" : "design",
+                                      )
                                     : []
                                 }
                                 onInput={setBody}
@@ -1441,7 +1344,7 @@ export function RequestEditor(p: {
             </View>
             <If when={!p.expanded}>
               {() => (
-                <Response w={w} split={p.split} changeSplit={p.changeSplit} />
+                <Response w={w} split={split()} changeSplit={p.changeSplit} />
               )}
             </If>
           </View>

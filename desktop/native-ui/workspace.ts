@@ -154,6 +154,8 @@ export function createWorkspace(session: string, desktop?: any) {
     Record<string, { field: string; text: string; error: string }>
   >({});
   const lifecycle = signal(false);
+  const unsentSections = new Map<string, string>();
+  const responseEncodings = new Map<string, string>();
   const exampleSelections = new Map<string, string>();
   const exampleDrafts = createDebugExampleDrafts();
   const exampleRevision = signal(0);
@@ -582,6 +584,8 @@ export function createWorkspace(session: string, desktop?: any) {
     designParameter.set("headers");
     inactiveAuth.clear();
     exampleSelections.clear();
+    unsentSections.clear();
+    responseEncodings.clear();
     designResponseViews.clear();
     parameter.set("body");
     environment.set(
@@ -1835,6 +1839,8 @@ export function createWorkspace(session: string, desktop?: any) {
     designParameter,
     queryOptions,
     provisionalQueryChanged,
+    unsentSections,
+    responseEncodings,
     exampleSelections,
     exampleDrafts,
     editExampleBody,

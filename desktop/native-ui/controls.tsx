@@ -301,6 +301,15 @@ export function Field(p: {
         p.bind?.(v);
         reveal();
       }}
+      role="textbox"
+      // GTK may focus a clipped native input behind the hit that NSH delivered.
+      onPress={
+        globalThis.process?.platform === "linux"
+          ? () => {
+              if (!p.disabled && !focused()) control?.focus();
+            }
+          : undefined
+      }
       onFocus={() => focused.set(true)}
       onCompositionChange={(e) => composing.set(e.composing)}
       onBlur={() => {

@@ -10,7 +10,12 @@ from urllib.parse import parse_qs
 def exercise_debug(win, keys, paste, capture, project, session_api, until):
     received, credentials, grants = [], [], []
 
+    preview_hits = []
     class Peer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            preview_hits.append(self.path)
+            self.send_error(404)
+
         def do_POST(self):
             data = self.rfile.read(int(self.headers.get("content-length", 0)))
             if self.path == "/grant":
@@ -20,9 +25,14 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
             else:
                 received.append((self.path, self.headers.get("Cookie")))
                 credentials.append(self.headers.get("Authorization"))
-                body = b'{"token":"window-proof"}'
+                if self.path == "/preview":
+                    image = "http://127.0.0.1:" + str(self.server.server_port) + "/unused-image"
+                    body = ('<table><tr><th>记录</th></tr><tr><td>原生预览</td></tr></table>'
+                            '<img src="' + image + '"><script>unshown-text</script>').encode()
+                else:
+                    body = b'{"token":"window-proof"}'
                 self.send_response(202)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/html; charset=utf-8" if self.path == "/preview" else "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -35,8 +45,10 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
     gi.require_version("Atspi", "2.0")
     from gi.repository import Atspi
 
+    inputs = (Atspi.Role.ENTRY, Atspi.Role.TEXT, Atspi.Role.PASSWORD_TEXT, Atspi.Role.GROUPING)
+
     def find(node, title, role):
-        if node.get_name() == title and (role is None or node.get_role() == role):
+        if node.get_name() == title and (role is None or node.get_role() in (role if isinstance(role, tuple) else (role,))):
             rect = node.get_extents(Atspi.CoordType.WINDOW)
             if rect.width > 0 and rect.height > 0:
                 return rect.x + rect.width // 2, rect.y + rect.height // 2
@@ -83,6 +95,24 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
             time.sleep(.1)
         raise RuntimeError("Unable to reveal the native auth field " + title)
 
+    def response_tab(title):
+        point = locate(title, Atspi.Role.PAGE_TAB)
+        more = locate("更多响应标签", None)
+        if more and (not point or point[0] < 329 or point[0] >= more[0] - 17):
+            click("更多响应标签")
+            click(title, Atspi.Role.RADIO_MENU_ITEM)
+        else:
+            click(title, Atspi.Role.PAGE_TAB)
+
+    def clipboard():
+        import tkinter
+        root = tkinter.Tk()
+        try:
+            root.withdraw()
+            return root.clipboard_get()
+        finally:
+            root.destroy()
+
     def shot(name):
         keys("mousemove", "--window", win, "10", "812")
         time.sleep(.25)
@@ -101,6 +131,12 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
     thread.start()
     url = "http://127.0.0.1:" + str(server.server_port)
     try:
+        response_tab("实际请求")
+        until(lambda: locate("未定义请求头", None), "the empty actual request")
+        shot("unsent-actual")
+        response_tab("响应头")
+        until(lambda: locate("暂无数据", None), "the empty response headers")
+        shot("unsent-headers")
         fill("请求 URL", url + "/echo?tag=A%2Bb&flag")
         click("断言 (1)", Atspi.Role.PAGE_TAB)
         fill("断言预期值", "202")
@@ -150,10 +186,22 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         reply = until(result, "the real response with assertion and variable receipts")
         assert received == [("/echo?flag", "review=from-library")]
         assert reply["assertions"][0]["passed"] is True and reply["extracted"]["token"] == "window-proof", reply
-        click("断言结果", Atspi.Role.PAGE_TAB)
+        response_tab("实时响应")
+        click("原生", Atspi.Role.PUSH_BUTTON)
+        click("复制响应正文", Atspi.Role.PUSH_BUTTON)
+        until(lambda: clipboard() == '{"token":"window-proof"}', "the raw body copied by the packaged window")
+        click("美化", Atspi.Role.PUSH_BUTTON)
+        click("复制响应正文", Atspi.Role.PUSH_BUTTON)
+        assert clipboard() == '{\n    "token": "window-proof"\n}'
+        click("断言与校验", Atspi.Role.PUSH_BUTTON)
+        shot("response-inspection")
+        click("断言与校验", Atspi.Role.PUSH_BUTTON)
+        click("自动换行", Atspi.Role.PUSH_BUTTON)
+        shot("response-pretty")
+        response_tab("断言结果")
         until(lambda: locate(json.dumps(reply["assertions"], indent=2, ensure_ascii=False), None), "the displayed rule result")
         shot("assertion-result")
-        click("实际请求", Atspi.Role.PAGE_TAB)
+        response_tab("实际请求")
         shot("debug-result")
         click("切换主题", Atspi.Role.PUSH_BUTTON)
         keys("windowsize", "--sync", win, "430", "740")
@@ -171,8 +219,8 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         click("认证", Atspi.Role.PAGE_TAB)
         shot("auth-type")
         auth_method("Basic auth")
-        fill("Username", "fixture-user", Atspi.Role.GROUPING)
-        fill("Password", "fixture-password", Atspi.Role.GROUPING)
+        fill("Username", "fixture-user", inputs)
+        fill("Password", "fixture-password", inputs)
         shot("auth-basic")
         assert len(received) == 1 and not grants
         assert definition().get("auth", {}).get("type") != "basic"
@@ -183,8 +231,8 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         auth_method("OAuth 2.0")
         for title, value in (("tokenEndpoint", url + "/grant"), ("clientId", "fixture-client"),
                              ("clientSecret", "fixture-secret")):
-            scroll_auth(title, Atspi.Role.GROUPING)
-            fill(title, value, Atspi.Role.GROUPING)
+            scroll_auth(title, inputs)
+            fill(title, value, inputs)
         scroll_auth("获取令牌", Atspi.Role.PUSH_BUTTON)
         assert not grants and len(received) == 2
         click("获取令牌", Atspi.Role.PUSH_BUTTON)
@@ -201,13 +249,13 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         until(lambda: len(credentials) == 3 and credentials[-1] == "Bearer fixture-access", "the OAuth-authenticated request")
         until(lambda: len(project()["history"]) >= 3, "the third response recorded")
         initial = definition()["examples"]
-        click("响应示例", Atspi.Role.PAGE_TAB)
+        response_tab("响应示例")
         shot("response-examples")
         click("失败", Atspi.Role.PAGE_TAB)
-        fill("响应示例正文", "Native example body", Atspi.Role.GROUPING)
+        fill("响应示例正文", "Native example body", inputs)
         click("编辑响应示例", Atspi.Role.PUSH_BUTTON)
-        fill("示例名称", "原生示例", Atspi.Role.GROUPING)
-        fill("示例状态码", "409", Atspi.Role.GROUPING)
+        fill("示例名称", "原生示例", inputs)
+        fill("示例状态码", "409", inputs)
         shot("edit-example")
         key("ctrl+s")
         until(lambda: locate("原生示例", Atspi.Role.PAGE_TAB), "the metadata applied to the unsaved example")
@@ -221,9 +269,40 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until):
         keys("windowsize", "--sync", win, "430", "740")
         time.sleep(.4)
         click("编辑响应示例", Atspi.Role.PUSH_BUTTON)
-        until(lambda: locate("示例名称", Atspi.Role.GROUPING), "the narrow example editor")
+        until(lambda: locate("示例名称", inputs), "the narrow example editor")
         shot("example-dark-430")
         key("Escape")
+        keys("windowsize", "--sync", win, "1188", "848")
+        time.sleep(.4)
+        fill("请求 URL", url + "/preview", inputs)
+        key("ctrl+s")
+        until(lambda: definition()["url"] == url + "/preview", "the URL edited above the scrolled OAuth form")
+        assert definition()["auth"]["clientSecret"] == "fixture-secret"
+        key("ctrl+Return")
+        until(lambda: len(received) == 4 and received[-1][0] == "/preview", "the explicitly requested HTML response")
+        until(lambda: len(project()["history"]) >= 4, "the HTML response recorded")
+        response_tab("实时响应")
+        # The earlier JSON extractor cannot consume this HTML. Its error and the network
+        # body stay available until the user removes that rule and sends again.
+        shot("response-extract-error")
+        click("提取变量 (1)", Atspi.Role.PAGE_TAB)
+        click("删除提取变量", Atspi.Role.PUSH_BUTTON)
+        key("ctrl+Return")
+        until(lambda: len(received) == 5 and len(project()["history"]) >= 5, "the HTML response without a JSON extraction rule")
+        response_tab("实时响应")
+        click("预览", Atspi.Role.PUSH_BUTTON)
+        until(lambda: locate("原生预览", None), "the HTML table drawn as native text")
+        shot("response-html-dark")
+        assert not preview_hits and not locate("unshown-text", None)
+        click("保存为响应示例")
+        click("新增响应示例")
+        click("示例", Atspi.Role.PAGE_TAB)
+        shot("capture-original")
+        key("Escape")
+        assert len(definition()["examples"]) == len(initial) + 1
+        keys("windowsize", "--sync", win, "430", "740")
+        time.sleep(.45)
+        shot("response-dark-430")
     except Exception:
         shot("debug-input-failure")
         raise

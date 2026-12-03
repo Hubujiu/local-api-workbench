@@ -296,6 +296,36 @@ function Metadata(p: {
   );
 }
 
+export function GraphQLExamples(p: { w: Workspace }) {
+  return (
+    <Scroll style={{ flex: 1 }}>
+      <View style={{ gap: 12, paddingVertical: 13 }}>
+        <If when={!(p.w.current()?.examples || []).length}>
+          {() => <Label color={colors().muted}>在 Mock 页添加响应示例</Label>}
+        </If>
+        <Each of={(p.w.current()?.examples || []) as RecordData[]}>
+          {(example) => (
+            <View style={{ gap: 8 }}>
+              <Label bold>
+                {example().name} · {example().status}
+              </Label>
+              <Text
+                style={{
+                  userSelect: "text",
+                  fontFamily: "monospace",
+                  fontSize: points(13),
+                  color: colors().text,
+                }}
+              >
+                {String(example().body ?? "")}
+              </Text>
+            </View>
+          )}
+        </Each>
+      </View>
+    </Scroll>
+  );
+}
 export function DebugExamples(p: { w: Workspace }) {
   const w = p.w,
     id = w.selected(),
