@@ -219,7 +219,9 @@ export async function exerciseProjectImportOwnership(page) {
       "After reconciliation",
     );
     assert.equal(posts, 2);
-    await page.screenshot({ path: uiEvidencePath("local-api-import-ownership.png") });
+    await page.screenshot({
+      path: uiEvidencePath("local-api-import-ownership.png"),
+    });
     console.log("GUI_IMPORT_RESPONSE_OWNERSHIP_PASS");
   } finally {
     release.resolve();

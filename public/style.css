@@ -2936,7 +2936,8 @@ dialog:has(#cookie-line) {
   text-align: start;
   font-size: calc(13 * var(--app-type-unit));
 }
-:is(#api-tree-row-menu, #api-folder-row-menu) > button:is(:hover, :focus-visible):not(:disabled) {
+:is(#api-tree-row-menu, #api-folder-row-menu)
+  > button:is(:hover, :focus-visible):not(:disabled) {
   background: var(--hover);
 }
 :is(#api-tree-row-menu, #api-folder-row-menu) > button > svg {
@@ -3642,12 +3643,16 @@ input[data-select-case] {
   width: 32px;
   height: 32px;
 }
-.project-basic-row, .project-basic-row button, .project-edit-name {
+.project-basic-row,
+.project-basic-row button,
+.project-edit-name {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.project-basic-actions summary svg, .project-edit-name svg, .project-basic-row button svg {
+.project-basic-actions summary svg,
+.project-edit-name svg,
+.project-basic-row button svg {
   width: 16px;
   height: 16px;
 }
@@ -3723,7 +3728,9 @@ input[data-select-case] {
   color: var(--muted);
 }
 @media (hover: hover) and (pointer: fine) {
-  .interface-status-table tr:not(:hover):not(:focus-within) .interface-status-set-default {
+  .interface-status-table
+    tr:not(:hover):not(:focus-within)
+    .interface-status-set-default {
     opacity: 0;
   }
 }
@@ -3776,7 +3783,8 @@ input[data-select-case] {
   cursor: pointer;
   color: var(--muted);
 }
-.project-basic-actions summary:hover, .project-basic-actions[open] summary {
+.project-basic-actions summary:hover,
+.project-basic-actions[open] summary {
   background: var(--hover);
   color: var(--text);
 }
@@ -5143,7 +5151,9 @@ body:not(.dark) .plans-heading {
   color: var(--accent-text, var(--accent));
 }
 @media (max-width: 650px) {
-  .design-parameter-panel .request-pairs-table:has(.pair-actions-heading) .pair-name-heading {
+  .design-parameter-panel
+    .request-pairs-table:has(.pair-actions-heading)
+    .pair-name-heading {
     width: 31%;
   }
   .design-parameter-panel .request-pairs-table .pair-description-heading {
@@ -6629,7 +6639,8 @@ body.dark .sse-workbench-tab strong {
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
-.trash-filters:not([hidden]), .trash-actions:not([hidden]) {
+.trash-filters:not([hidden]),
+.trash-actions:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6664,11 +6675,14 @@ body.dark .sse-workbench-tab strong {
   color: var(--muted);
   font-size: 12px;
 }
-.trash-pages button, .trash-pages select {
+.trash-pages button,
+.trash-pages select {
   min-height: 26px;
   padding: 2px 6px;
 }
-.trash-pages span { margin-inline-end: 4px; }
+.trash-pages span {
+  margin-inline-end: 4px;
+}
 .trash-confirm {
   position: absolute;
   inset: 50% auto auto 50%;
@@ -6678,7 +6692,9 @@ body.dark .sse-workbench-tab strong {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%), 0 0 0 100vmax rgb(0 0 0 / 25%);
+  box-shadow:
+    0 8px 24px rgb(0 0 0 / 18%),
+    0 0 0 100vmax rgb(0 0 0 / 25%);
   overflow-wrap: anywhere;
 }
 .trash-confirm h3 {
@@ -6703,14 +6719,21 @@ body.dark .sse-workbench-tab strong {
   padding: 10px;
   border-bottom: 1px solid var(--line);
 }
-.trash-row:hover, .trash-row:focus-within { background: var(--surface-subtle); }
-.trash-row strong, .trash-row small {
+.trash-row:hover,
+.trash-row:focus-within {
+  background: var(--surface-subtle);
+}
+.trash-row strong,
+.trash-row small {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.trash-row small { color: var(--muted); margin-top: 3px; }
+.trash-row small {
+  color: var(--muted);
+  margin-top: 3px;
+}
 .trash-symbol {
   display: grid;
   place-items: center;
@@ -6720,8 +6743,13 @@ body.dark .sse-workbench-tab strong {
   color: var(--accent);
   border-radius: 7px;
 }
-.trash-symbol svg { width: 19px; height: 19px; }
-.trash-feedback { margin: 8px 20px 14px; }
+.trash-symbol svg {
+  width: 19px;
+  height: 19px;
+}
+.trash-feedback {
+  margin: 8px 20px 14px;
+}
 
 #dialog:has(.request-trash-confirmation) {
   inset: min(100px, 14vh) 0 auto;
@@ -8497,9 +8525,16 @@ nav.rail button .icon .solar-icon {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.tabs .workspace-tab-tool:disabled { cursor: default; }
-.workspace-tab-tool svg { width: 15px; height: 15px; }
-.workspace-tab-prev svg { transform: rotate(180deg); }
+.tabs .workspace-tab-tool:disabled {
+  cursor: default;
+}
+.workspace-tab-tool svg {
+  width: 15px;
+  height: 15px;
+}
+.workspace-tab-prev svg {
+  transform: rotate(180deg);
+}
 .workspace-tab-popover {
   position: fixed;
   inset: var(--tab-menu-top, 82px) var(--tab-menu-right, 12px) auto auto;
@@ -8527,7 +8562,8 @@ nav.rail button .icon .solar-icon {
   background: transparent;
   color: var(--text-secondary);
 }
-.workspace-tab-popover button:hover:not(:disabled), .workspace-tab-popover button[aria-current="true"] {
+.workspace-tab-popover button:hover:not(:disabled),
+.workspace-tab-popover button[aria-current="true"] {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -8537,15 +8573,22 @@ nav.rail button .icon .solar-icon {
   gap: 7px;
   align-items: center;
 }
-.workspace-tab-list-label { overflow: hidden; text-overflow: ellipsis; }
+.workspace-tab-list-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .workspace-tab-list-unsaved {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--red);
 }
-.workspace-tab-popover button:disabled { cursor: default; }
-.workspace-tab-popover p { margin: 7px 9px; }
+.workspace-tab-popover button:disabled {
+  cursor: default;
+}
+.workspace-tab-popover p {
+  margin: 7px 9px;
+}
 .tab[data-draft-tab] .tab-close:not(:hover):not(:focus-visible)::after {
   content: "";
   width: 6px;
@@ -8557,10 +8600,14 @@ nav.rail button .icon .solar-icon {
   display: none;
 }
 @media (max-width: 800px) {
-  .tabs .workspace-tab-tool[data-workspace-tab-scroll] { display: none; }
+  .tabs .workspace-tab-tool[data-workspace-tab-scroll] {
+    display: none;
+  }
 }
 @media (max-width: 480px) {
-  .tabs .workspace-tab-tool { width: 21px; }
+  .tabs .workspace-tab-tool {
+    width: 21px;
+  }
 }
 .tools {
   border-radius: 6px;
@@ -8874,7 +8921,12 @@ footer.statusbar #appearance-settings svg {
 }
 .desktop-window-controls header.top {
   app-region: drag;
-  padding-inline-end: max(143px, calc(100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 7px));
+  padding-inline-end: max(
+    143px,
+    calc(
+      100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 7px
+    )
+  );
 }
 .desktop-window-controls header.top :is(button, select, input, [popover]) {
   app-region: no-drag;

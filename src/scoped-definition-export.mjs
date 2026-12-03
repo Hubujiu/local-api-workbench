@@ -245,8 +245,11 @@ function build(project, args) {
         }
       : {}),
     warnings: [
-      ...(args.format === "apipost" && document.apis?.some((node) => node.target_type === "socketio")
-        ? ["Apipost 单机版 2.0.1 手动导入文件时会跳过 Socket.IO。可在目录接口列表中逐条选择 Socket.IO，使用 Apipost 剪贴板迁移。"]
+      ...(args.format === "apipost" &&
+      document.apis?.some((node) => node.target_type === "socketio")
+        ? [
+            "Apipost 单机版 2.0.1 手动导入文件时会跳过 Socket.IO。可在目录接口列表中逐条选择 Socket.IO，使用 Apipost 剪贴板迁移。",
+          ]
         : []),
       ...(["openapi", "openapi31", "swagger2"].includes(args.format)
         ? [

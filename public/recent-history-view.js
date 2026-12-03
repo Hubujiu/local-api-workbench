@@ -1,4 +1,7 @@
-import { groupRecentHistory, matchesRecentHistoryName } from "./recent-history-model.js";
+import {
+  groupRecentHistory,
+  matchesRecentHistoryName,
+} from "./recent-history-model.js";
 export { groupRecentHistory, matchesRecentHistoryName };
 import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
@@ -222,15 +225,20 @@ export function bindRecentHistoryFilter(
         priorDisclosure.delete(group);
       }
     }
-    counter.textContent = uiText("匹配 {count} / {total} 条记录", { count, total });
+    counter.textContent = uiText("匹配 {count} / {total} 条记录", {
+      count,
+      total,
+    });
     const empty = panel.querySelector(".recent-history-empty");
     if (!selected && protocol) protocol.hidden = filtering;
     empty.hidden = count !== 0 || (!selected && protocol && !filtering);
-    empty.querySelector("p").textContent = uiText(filtering
-      ? selected
-        ? "暂无符合名称的已保存版本"
-        : "暂无符合名称的发送记录"
-      : "暂无数据");
+    empty.querySelector("p").textContent = uiText(
+      filtering
+        ? selected
+          ? "暂无符合名称的已保存版本"
+          : "暂无符合名称的发送记录"
+        : "暂无数据",
+    );
   };
   const refresh = async () => {
     const ticket = ++generation;

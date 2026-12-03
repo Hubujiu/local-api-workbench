@@ -157,7 +157,9 @@ try {
   assert.equal(metrics.empty[2], 394);
   assert(metrics.empty[3] >= 336);
   assert.equal(
-    await directory.getByRole("button", { name: "获取 Schema", exact: true }).isEnabled(),
+    await directory
+      .getByRole("button", { name: "获取 Schema", exact: true })
+      .isEnabled(),
     true,
   );
   await choose("unshown-private-basename.json", doc());

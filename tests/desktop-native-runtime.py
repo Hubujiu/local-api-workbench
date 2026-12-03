@@ -124,7 +124,7 @@ def connected_session(renderer, project_id):
             assert peer.recv(1) == b"", "Quit left a connection open"
 
 
-def run(package, evidence, requested_crash):
+def run(package, evidence, requested_crash, retained_data=None):
     executable, expected_renderer = (p.resolve(strict=True) for p in binaries(package))
     evidence.mkdir(parents=True, exist_ok=True)
     marker = str(uuid4())
@@ -161,7 +161,7 @@ def run(package, evidence, requested_crash):
     ):
         profile = Path(scratch)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        data = profile / "data"
+        data = retained_data or profile / "data"
         env = {
             name: value
             for name, value in os.environ.items()
@@ -379,8 +379,28 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--retain-profile-receipt", type=Path)
     args = parser.parse_args()
-    run(args.package_root, args.evidence, args.crash)
+    retained = (
+        Path(tempfile.mkdtemp(prefix="localapi-native-release-profile-")) / "data"
+        if args.retain_profile_receipt
+        else None
+    )
+    run(args.package_root, args.evidence, args.crash, retained)
+    if retained:
+        subprocess.run(
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                'import { recordReleaseProjects } from "./tests/helpers/release-profile-receipt.mjs"; '
+                "await recordReleaseProjects(...process.argv.slice(1));",
+                str(retained),
+                str(args.retain_profile_receipt.resolve()),
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            check=True,
+        )
     print(
         "NATIVE_SYSTEM_RUNTIME_PASS", sys.platform, "crash" if args.crash else "clean"
     )

@@ -33,9 +33,9 @@ export function confirmDirtyProjectSwitch(dialog, { run, restoreFocus }) {
     target = attempt;
     cancel.disabled = false;
     cancel.focus({ preventScroll: true });
-    progress.textContent = uiText(saved
-      ? "原项目已保存，正在打开目标项目…"
-      : "正在打开目标项目…");
+    progress.textContent = uiText(
+      saved ? "原项目已保存，正在打开目标项目…" : "正在打开目标项目…",
+    );
     const timeout = Error("读取目标项目超时，未切换项目。");
     const interrupted = new Promise((_, reject) => {
       attempt.signal.addEventListener(
@@ -74,8 +74,9 @@ export function confirmDirtyProjectSwitch(dialog, { run, restoreFocus }) {
       if (!decision || pending) return;
       pending = true;
       for (const action of actions) action.disabled = true;
-      progress.textContent =
-        uiText(decision === "save" ? "正在保存并核对原项目…" : "正在核对当前草稿…");
+      progress.textContent = uiText(
+        decision === "save" ? "正在保存并核对原项目…" : "正在核对当前草稿…",
+      );
       try {
         const switched = await run(decision, (read) =>
           readTarget(read, decision === "save"),

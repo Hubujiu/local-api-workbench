@@ -803,7 +803,15 @@ export function editNativeInheritance(project, operation, context = {}) {
   if (operation?.type === "edit-folder") {
     fields(
       operation,
-      ["type", "sourceId", "parentId", "name", "displayName", "description", "layer"],
+      [
+        "type",
+        "sourceId",
+        "parentId",
+        "name",
+        "displayName",
+        "description",
+        "layer",
+      ],
       "目录编辑",
     );
     const original = state.folders.get(operation.sourceId);

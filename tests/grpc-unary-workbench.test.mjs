@@ -113,16 +113,26 @@ test("both gRPC views translate retained notices on language changes and preserv
   const doc = { documentElement: {} };
   try {
     applyWorkbenchLanguage("en", doc);
-    for (const options of [{}, { tab: { param: "settings", response: "result" } }]) {
+    for (const options of [
+      {},
+      { tab: { param: "settings", response: "result" } },
+    ]) {
       const html = renderGrpcUnary(h.state, [definition], options);
       assert.match(html, /Call outcome unknown.*保存 &lt;peer&gt;/);
     }
-    h.state.notice = "已请求取消不证明远端未执行。执行记录已保存（请求/响应可能敏感）。";
-    assert.match(renderGrpcUnary(h.state), /Cancellation was requested.*Execution record saved/);
+    h.state.notice =
+      "已请求取消不证明远端未执行。执行记录已保存（请求/响应可能敏感）。";
+    assert.match(
+      renderGrpcUnary(h.state),
+      /Cancellation was requested.*Execution record saved/,
+    );
   } finally {
     applyWorkbenchLanguage("zh-CN", doc);
   }
-  assert.match(renderGrpcUnary(h.state), /已请求取消不证明远端未执行。执行记录已保存/);
+  assert.match(
+    renderGrpcUnary(h.state),
+    /已请求取消不证明远端未执行。执行记录已保存/,
+  );
 });
 
 test("schema inspect and explicit example use source only and apply matching receipt", async () => {

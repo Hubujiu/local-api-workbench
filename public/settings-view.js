@@ -7,7 +7,11 @@ import { attributePanel } from "./attribute-view.js";
 import { errorCodePanel } from "./error-code-view.js";
 import { mockFieldPanel } from "./mock-field-view.js";
 import { environmentExtras } from "./environment-view.js";
-import { interfaceStatusPanel, resourcePanels, resources } from "./resource-view.js";
+import {
+  interfaceStatusPanel,
+  resourcePanels,
+  resources,
+} from "./resource-view.js";
 import { icon } from "./icons.js";
 import { localProjectImportMarkup } from "./local-project-import.js";
 const esc = (value) =>
@@ -50,7 +54,9 @@ export function settingsPanel(
   } else if (active === "settings-environments") {
     title = "环境与服务";
     content =
-      uiHTML('<div class="page-head"><h2>环境管理</h2><button id="clear-session">清空调试临时变量</button><button id="add-env">＋ 新建环境</button></div>') +
+      uiHTML(
+        '<div class="page-head"><h2>环境管理</h2><button id="clear-session">清空调试临时变量</button><button id="add-env">＋ 新建环境</button></div>',
+      ) +
       project.environments
         .map(
           (e) =>
@@ -91,7 +97,9 @@ export function settingsPanel(
     content =
       '<section id="settings-mock" class="card"><label><input id="mock-enabled" type="checkbox" ' +
       (project.settings?.mockEnabled !== false ? "checked" : "") +
-      uiHTML('>启用本项目本地 Mock</label><p class="muted">在接口的 Mock 页维护响应示例与条件响应期望。规则从上到下匹配，一条规则内所有条件必须满足。</p></section>');
+      uiHTML(
+        '>启用本项目本地 Mock</label><p class="muted">在接口的 Mock 页维护响应示例与条件响应期望。规则从上到下匹配，一条规则内所有条件必须满足。</p></section>',
+      );
   } else if (active === "settings-mock-fields") {
     title = "智能 Mock 匹配";
     content = mockFieldPanel(project);
@@ -111,7 +119,9 @@ export function settingsPanel(
     "</span></div>" +
     (active === "settings-mcp"
       ? ""
-      : uiHTML('<div class="toolbar"><button id="archive-project" class="danger">归档项目</button><button id="save" class="primary">保存配置</button></div>')) +
+      : uiHTML(
+          '<div class="toolbar"><button id="archive-project" class="danger">归档项目</button><button id="save" class="primary">保存配置</button></div>',
+        )) +
     "</div>" +
     content +
     "</div>"

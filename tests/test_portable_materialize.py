@@ -49,7 +49,7 @@ class MaterializeTests(unittest.TestCase):
     def test_mac_layout(self):
         self.package('darwin')
         materializer.materialize_download(self.download, self.target, 'darwin', HEAD)
-        self.assertTrue((self.target / 'LocalAPI.app/Contents/MacOS/Electron').is_file())
+        self.assertTrue((self.target / 'LocalAPI.app/Contents/MacOS/LocalAPI').is_file())
 
     def test_windows_copy_has_no_source_mutation(self):
         files = self.package('win32')

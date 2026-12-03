@@ -1,21 +1,18 @@
 import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, _electron as electron } from "playwright";
-import { desktopLayout } from "../desktop/build-layout.mjs";
+import { chromium } from "playwright";
 import { exportApipost } from "../src/apipost-export.mjs";
 import { normalizeRequest } from "../src/core.mjs";
 import { Store } from "../src/runtime.mjs";
 import { createApp } from "../src/server.mjs";
 import { pickProjectUI } from "./helpers/pick-project-ui.mjs";
 
-const desktop = process.argv.includes("--desktop");
 const root = await mkdtemp(join(tmpdir(), "workbench-native-file-preview-"));
-const store = new Store(desktop ? join(root, "projects") : root);
-let browser, app, host, exited;
+const store = new Store(root);
+let browser, app;
 try {
   await store.init();
   const owner = await store.create("Apipost preview destination");
@@ -59,23 +56,15 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(source)),
   };
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    exited = once(host.process(), "exit");
-    page = await host.firstWindow();
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-    });
-    page = await browser.newPage({ viewport: { width: 1200, height: 850 } });
-    await page.goto(app.launchUrl);
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1200, height: 850 },
+  });
+  await page.goto(app.launchUrl);
   page.setDefaultTimeout(12000);
   await pickProjectUI(page, owner.id);
   await page.locator('.rail [data-page="settings"]').click();
@@ -154,17 +143,9 @@ try {
       .count(),
     0,
   );
-  console.log(
-    desktop
-      ? "APIPOST_FILE_PREVIEW_DESKTOP_PASS"
-      : "APIPOST_FILE_PREVIEW_UI_PASS",
-  );
+  console.log("APIPOST_FILE_PREVIEW_UI_PASS");
 } finally {
   await browser?.close();
   await app?.close();
-  if (host) {
-    await host.close();
-    await exited;
-  }
   await rm(root, { recursive: true, force: true });
 }

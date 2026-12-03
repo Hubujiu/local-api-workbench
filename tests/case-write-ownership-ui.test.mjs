@@ -58,7 +58,16 @@ function harness({ initial = fixture(), hooks = {} } = {}) {
  `,
   );
   return {
-    ...create(uiHTML, uiText, initial, hooks, api, guard, native, createDebugExampleDrafts()),
+    ...create(
+      uiHTML,
+      uiText,
+      initial,
+      hooks,
+      api,
+      guard,
+      native,
+      createDebugExampleDrafts(),
+    ),
     calls,
     guard,
     native,

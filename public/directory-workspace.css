@@ -628,7 +628,9 @@
   width: 42px;
   text-align: center;
 }
-.directory-parameter-table th:nth-child(3) { width: 7.5rem; }
+.directory-parameter-table th:nth-child(3) {
+  width: 7.5rem;
+}
 .directory-parameter-table select,
 .directory-parameter-table input:not([type="checkbox"]) {
   width: 100%;
@@ -687,6 +689,10 @@
 }
 
 @media (max-width: 760px) {
-  .directory-scope-form:has(.directory-parameter-table) { overflow-x: auto; }
-  .directory-parameter-table { min-width: 530px; }
+  .directory-scope-form:has(.directory-parameter-table) {
+    overflow-x: auto;
+  }
+  .directory-parameter-table {
+    min-width: 530px;
+  }
 }

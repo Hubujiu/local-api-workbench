@@ -1509,7 +1509,12 @@ export class Store {
 export async function executeRequest(
   input,
   signal,
-  { cookieSession, networkBudget, configureTransport, captureTextPreviewBytes } = {},
+  {
+    cookieSession,
+    networkBudget,
+    configureTransport,
+    captureTextPreviewBytes,
+  } = {},
 ) {
   if (input?.nativeInheritance !== undefined)
     throw Error("请求须先按当前项目解析原生继承图");

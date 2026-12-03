@@ -7,7 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node src/server.mjs",
+    "start": "node desktop/native-start.mjs",
+    "start:server": "node src/server.mjs",
     "test": "node --test --test-concurrency=2 tests/*.test.mjs",
     "check": "node --check src/server.mjs && node --check src/core.mjs && node --check public/app.js",
     "format": "prettier --write \"src/**/*.mjs\" \"scripts/**/*.mjs\" \"tests/**/*.mjs\" \"public/*\" \"desktop/*.{mjs,cjs,json}\" \"*.json\" \".github/workflows/*.yml\"",

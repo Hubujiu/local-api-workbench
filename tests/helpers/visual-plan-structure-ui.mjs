@@ -29,7 +29,9 @@ export async function exerciseVisualPlanStructure(page) {
     .getByText("✓ 已保存", { exact: true })
     .waitFor();
   await page.locator('[data-page="plans"]').click();
-  await preparePlanDraft(page, "Structure plan", { sourceName: "Structure snapshot source" });
+  await preparePlanDraft(page, "Structure plan", {
+    sourceName: "Structure snapshot source",
+  });
   await page.locator("#save-plan-details").click();
   await page.locator("#run-plan").waitFor();
   await page.locator("#edit-plan").click();

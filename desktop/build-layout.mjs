@@ -1,6 +1,9 @@
 import path from "node:path";
 
-function layout(platform, root, macExecutable) {
+export function desktopLayout(
+  platform = process.platform,
+  root = path.resolve("dist/LocalAPI"),
+) {
   if (!["win32", "darwin", "linux"].includes(platform))
     throw Error("不支持的桌面平台");
   return {
@@ -9,7 +12,7 @@ function layout(platform, root, macExecutable) {
     executable: path.join(
       root,
       platform === "darwin"
-        ? path.join("LocalAPI.app/Contents/MacOS", macExecutable)
+        ? "LocalAPI.app/Contents/MacOS/LocalAPI"
         : platform === "win32"
           ? "LocalAPI.exe"
           : "LocalAPI",
@@ -21,15 +24,4 @@ function layout(platform, root, macExecutable) {
         : "resources/app",
     ),
   };
-}
-
-export function desktopLayout(platform = process.platform) {
-  return layout(platform, path.resolve("dist/LocalAPI"), "Electron");
-}
-
-export function nativeDesktopLayout(
-  platform = process.platform,
-  root = path.resolve("dist/LocalAPI-NSH"),
-) {
-  return layout(platform, root, "LocalAPI");
 }

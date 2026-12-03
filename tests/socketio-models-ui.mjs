@@ -1,21 +1,18 @@
 import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, _electron as electron } from "playwright";
-import { desktopLayout } from "../desktop/build-layout.mjs";
+import { chromium } from "playwright";
 import { socketIOReferenceModelId } from "../public/socketio-example-schema.js";
 import { Store } from "../src/runtime.mjs";
 import { createApp } from "../src/server.mjs";
 import { extendedProtocolFixture } from "./fixtures/apipost-extended-protocols.mjs";
 import { pickProjectUI } from "./helpers/pick-project-ui.mjs";
 
-const desktop = process.argv.includes("--desktop");
 const root = await mkdtemp(join(tmpdir(), "workbench-socketio-models-"));
-const store = new Store(desktop ? join(root, "projects") : root);
-let app, browser, host, exited;
+const store = new Store(root);
+let app, browser;
 try {
   await store.init();
   const path = process.env.SOCKETIO_NATIVE_MODEL_CLIPBOARD;
@@ -136,35 +133,21 @@ try {
   ];
   owner.folders = [key];
   await store.save(owner);
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    exited = once(host.process(), "exit");
-    page = await host.firstWindow();
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-    });
-    page = await browser.newPage({
-      viewport: { width: 1250, height: 880 },
-      permissions: ["clipboard-read", "clipboard-write"],
-    });
-    await page.goto(app.launchUrl);
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1250, height: 880 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  await page.goto(app.launchUrl);
   page.setDefaultTimeout(12000);
   const setClipboard = (value) =>
-    desktop
-      ? host.evaluate(({ clipboard }, text) => clipboard.writeText(text), value)
-      : page.evaluate((text) => navigator.clipboard.writeText(text), value);
+    page.evaluate((text) => navigator.clipboard.writeText(text), value);
   const getClipboard = () =>
-    desktop
-      ? host.evaluate(({ clipboard }) => clipboard.readText())
-      : page.evaluate(() => navigator.clipboard.readText());
+    page.evaluate(() => navigator.clipboard.readText());
   const folder = page.locator(`[data-tree-folder="${key}"] > summary`);
   const entry = page
     .locator("#tree [data-socketio-definition]")
@@ -645,15 +628,9 @@ try {
     (await store.get(foreign.id)).dictionary,
     foreign.dictionary,
   );
-  console.log(
-    desktop ? "SOCKETIO_MODELS_DESKTOP_PASS" : "SOCKETIO_MODELS_UI_PASS",
-  );
+  console.log("SOCKETIO_MODELS_UI_PASS");
 } finally {
   await browser?.close();
   await app?.close();
-  if (host) {
-    await host.close();
-    await exited;
-  }
   await rm(root, { recursive: true, force: true });
 }

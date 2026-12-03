@@ -1,4 +1,7 @@
-import { workbenchLanguageKey, workbenchLanguages } from "./workbench-language.js";
+import {
+  workbenchLanguageKey,
+  workbenchLanguages,
+} from "./workbench-language.js";
 import { fontScaleKey, validatedFontScale } from "./appearance-font-scale.js";
 import {
   newHTTPTimeoutKey,

@@ -31,6 +31,8 @@ export function httpResponseHeadersHTML(rows, esc) {
               `<tr><th scope="row">${esc(name)}</th><td>${esc(value)}</td></tr>`,
           )
           .join("")
-      : uiHTML('<tr><td colspan="2" class="http-response-header-empty">暂无响应头</td></tr>')
+      : uiHTML(
+          '<tr><td colspan="2" class="http-response-header-empty">暂无响应头</td></tr>',
+        )
   }</tbody></table></div>`;
 }

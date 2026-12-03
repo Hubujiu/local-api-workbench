@@ -62,8 +62,9 @@ export function environmentDialogHTML(
   });
 }
 export function cookieManagerHTML(state, { workspace = false } = {}) {
-  const warning =
-    uiHTML('<p class="notice">Cookie明文仅存当前电脑，按项目与环境隔离，Cookie库不进入项目备份，但请求/响应历史可能含Cookie，分享前请检查。开启后自动保存/发送匹配Cookie，并覆盖请求里手工填写的Cookie。此处操作立即生效，关闭窗口不撤销。</p><p id="cookie-error" class="failed" role="alert"></p>');
+  const warning = uiHTML(
+    '<p class="notice">Cookie明文仅存当前电脑，按项目与环境隔离，Cookie库不进入项目备份，但请求/响应历史可能含Cookie，分享前请检查。开启后自动保存/发送匹配Cookie，并覆盖请求里手工填写的Cookie。此处操作立即生效，关闭窗口不撤销。</p><p id="cookie-error" class="failed" role="alert"></p>',
+  );
   const actions = uiHTML`<button id="cookie-toggle">${state.enabled ? "关闭自动Cookie" : "开启自动Cookie"}</button><button id="cookie-refresh">重新加载</button><button id="cookie-clear">清空当前环境Cookie</button>`;
   const status = uiHTML`<p>状态：${uiText(state.enabled ? "已开启" : "已关闭")} · ${state.cookies.length}/500</p>`;
   const table = uiHTML`<div class="cookie-table"><table><thead><tr><th>名称</th><th>值</th><th>域 / 路径</th><th>属性</th><th></th></tr></thead><tbody>${state.cookies.map((c, i) => uiHTML`<tr><td>${esc(c.key)}</td><td><input type="password" readonly value="${esc(c.value)}" aria-label="Cookie值"></td><td>${esc(c.domain)}<br>${esc(c.path)}</td><td>${c.secure ? "Secure " : ""}${c.httpOnly ? "HttpOnly " : ""}${c.hostOnly ? "HostOnly" : ""}</td><td><button data-cookie-edit="${i}">编辑</button><button data-cookie-remove="${i}">删除</button></td></tr>`).join("")}</tbody></table></div>`;
@@ -119,7 +120,9 @@ export function mountEnvironmentDialog(container, environment) {
             uiHTML`<tr data-environment-row="${index}"><td><input data-env-key aria-label="变量名" value="${esc(row.key)}" maxlength="200"></td><td><input data-env-value aria-label="变量值 JSON" value="${esc(row.value)}" spellcheck="false"></td><td><span>${esc(environment?.variableDefinitions?.[row.key]?.description || "")}</span><button type="button" data-env-remove aria-label="移除当前值 ${esc(row.key)}">移除</button></td></tr>`,
         )
         .join("") ||
-      uiHTML('<tr class="environment-empty-row"><td colspan="3">暂无环境变量</td></tr>');
+      uiHTML(
+        '<tr class="environment-empty-row"><td colspan="3">暂无环境变量</td></tr>',
+      );
     for (const element of body.querySelectorAll("[data-environment-row]")) {
       const index = Number(element.dataset.environmentRow);
       element.querySelector("[data-env-key]").oninput = (event) => {

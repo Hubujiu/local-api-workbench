@@ -121,7 +121,9 @@ export function planStepInspection(request) {
 function mountTabs(root, entries) {
   const key = root.id;
   root.innerHTML =
-    uiHTML('<div role="tablist" aria-label="查看内容" class="plan-inspection-tabs">') +
+    uiHTML(
+      '<div role="tablist" aria-label="查看内容" class="plan-inspection-tabs">',
+    ) +
     entries
       .map(
         ([label], index) =>

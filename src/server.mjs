@@ -1,7 +1,17 @@
-import { expandManualMockParameters, interpolateManualParameters } from "./manual-send-parameters.mjs";
-import { graphQLSchemaRequestBody, schemaCacheFromResponse } from "./graphql-schema-introspection.mjs";
+import {
+  expandManualMockParameters,
+  interpolateManualParameters,
+} from "./manual-send-parameters.mjs";
+import {
+  graphQLSchemaRequestBody,
+  schemaCacheFromResponse,
+} from "./graphql-schema-introspection.mjs";
 import { sampleSocketIOExample } from "./socketio-example-sample.mjs";
-import { captureTextPreviewBytes, manualTextPreviewBytes, decodeResponseText } from "./http-response-encoding.mjs";
+import {
+  captureTextPreviewBytes,
+  manualTextPreviewBytes,
+  decodeResponseText,
+} from "./http-response-encoding.mjs";
 import { checkedProductVersion } from "../public/product-version.js";
 import { readWorkbenchPort, saveWorkbenchPort } from "./data-root-files.mjs";
 import { listenForWorkbench } from "./workbench-listener.mjs";
@@ -169,7 +179,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
-import { WorkbenchNetworkSettings, applyWorkbenchNetwork } from "./workbench-network-settings.mjs";
+import {
+  WorkbenchNetworkSettings,
+  applyWorkbenchNetwork,
+} from "./workbench-network-settings.mjs";
 import { Store, executeRequest } from "./runtime.mjs";
 import {
   id,
@@ -204,12 +217,19 @@ export async function createApp({
   const networkSettings = new WorkbenchNetworkSettings(path.resolve(root), {
     legacyEnvironmentProxy,
   });
-  const manualHttpRequest = (request, signal, options) => executeRequest(request, signal, {
-    ...options, captureTextPreviewBytes,
-    async configureTransport(normalized, target) {
-      return applyWorkbenchNetwork(normalized, target, await networkSettings.read(), resolveSystemProxy);
-    },
-  });
+  const manualHttpRequest = (request, signal, options) =>
+    executeRequest(request, signal, {
+      ...options,
+      captureTextPreviewBytes,
+      async configureTransport(normalized, target) {
+        return applyWorkbenchNetwork(
+          normalized,
+          target,
+          await networkSettings.read(),
+          resolveSystemProxy,
+        );
+      },
+    });
   const requestedPort = port;
   const version = await runtimePackageVersion();
   const store = new Store(path.resolve(root));
@@ -343,9 +363,10 @@ export async function createApp({
     mcpToken = savedToken;
     if (port === 0) port = savedPort;
   }
-  const previousWorkbenchPort = rememberPort && requestedPort === 0
-    ? await readWorkbenchPort(path.resolve(root))
-    : 0;
+  const previousWorkbenchPort =
+    rememberPort && requestedPort === 0
+      ? await readWorkbenchPort(path.resolve(root))
+      : 0;
   if (!port) port = previousWorkbenchPort;
   let documentLinkWarning = "";
   const rememberedMCPSnapshot = () =>
@@ -1067,14 +1088,21 @@ export async function createApp({
         }
         if (u.pathname === "/api/http-response/decode") {
           res.setHeader("Cache-Control", "no-store");
-          if (req.method !== "POST") return json(res, 405, {error:"响应解码仅支持 POST"});
+          if (req.method !== "POST")
+            return json(res, 405, { error: "响应解码仅支持 POST" });
           return json(res, 200, decodeResponseText(await body(req)));
         }
         if (u.pathname === "/api/workbench/network") {
           res.setHeader("Cache-Control", "no-store");
-          if (req.method === "GET") return json(res, 200, await networkSettings.summary());
-          if (req.method === "POST") return json(res, 200, await networkSettings.update(await body(req, 1)));
-          return json(res, 405, {error: "此网络设置操作不受支持"});
+          if (req.method === "GET")
+            return json(res, 200, await networkSettings.summary());
+          if (req.method === "POST")
+            return json(
+              res,
+              200,
+              await networkSettings.update(await body(req, 1)),
+            );
+          return json(res, 405, { error: "此网络设置操作不受支持" });
         }
         if (u.pathname === "/api/mcp/config") {
           if (req.method === "POST") {
@@ -1248,7 +1276,8 @@ export async function createApp({
           const action = parts[3];
           if (
             (!action && req.method === "PUT") ||
-            (["directory-clipboard", "api-resource-purge"].includes(action) && req.method === "POST")
+            (["directory-clipboard", "api-resource-purge"].includes(action) &&
+              req.method === "POST")
           )
             ownerPutOutcome = createOwnerProjectPutOutcome(parts[2]);
           // Existing terminal evidence must remain readable while its project
@@ -1270,9 +1299,16 @@ export async function createApp({
           const p = evidenceOnly ? { id: parts[2] } : await store.get(parts[2]);
           ownerPutOutcome?.validatedRead();
           if (action === "directory-clipboard" && parts.length === 4) {
-            if (req.method === "GET" && u.searchParams.size === 1 && u.searchParams.has("graphql"))
+            if (
+              req.method === "GET" &&
+              u.searchParams.size === 1 &&
+              u.searchParams.has("graphql")
+            )
               return json(res, 200, {
-                text: copyGraphQLApipostClipboard(p, u.searchParams.get("graphql")),
+                text: copyGraphQLApipostClipboard(
+                  p,
+                  u.searchParams.get("graphql"),
+                ),
               });
             if (
               req.method === "GET" &&
@@ -1298,22 +1334,34 @@ export async function createApp({
                 input.fingerprint !== p._diskFingerprint
               )
                 throw Error("项目已有其他修改，请刷新项目后重试");
-              const saved = await ownerPutOutcome.save(() => store.save(p, {
-                directoryPaste: { folder: input.folder, text: input.text },
-              }));
+              const saved = await ownerPutOutcome.save(() =>
+                store.save(p, {
+                  directoryPaste: { folder: input.folder, text: input.text },
+                }),
+              );
               return json(res, 200, saved);
             }
             return json(res, 400, { error: "目录剪贴板参数或操作无效" });
           }
           if (action === "document-share-password") {
             const id = parts[4];
-            if (parts.length !== 5 || u.search || !documentShareRoute.test(`/docs/share/${p.id}/${id}`))
+            if (
+              parts.length !== 5 ||
+              u.search ||
+              !documentShareRoute.test(`/docs/share/${p.id}/${id}`)
+            )
               return json(res, 400, { error: "分享路径无效" });
             if (req.method === "GET")
-              return json(res, 200, { password: await documentAccess.ownerPassword(p, id) });
+              return json(res, 200, {
+                password: await documentAccess.ownerPassword(p, id),
+              });
             if (req.method === "POST") {
               const { password } = await body(req, 1 / 1024);
-              return json(res, 200, await documentAccess.credential(p.id, id, password));
+              return json(
+                res,
+                200,
+                await documentAccess.credential(p.id, id, password),
+              );
             }
             return json(res, 405, { error: "Method not allowed" });
           }
@@ -1351,9 +1399,19 @@ export async function createApp({
             if (input?.operation?.type === "edit-folder") {
               ownerPutOutcome = createOwnerProjectPutOutcome(p.id);
               ownerPutOutcome.validatedRead();
-              return json(res, 200, await ownerPutOutcome.save(() => store.editNativeInheritance(p.id, input)));
+              return json(
+                res,
+                200,
+                await ownerPutOutcome.save(() =>
+                  store.editNativeInheritance(p.id, input),
+                ),
+              );
             }
-            return json(res, 200, await store.editNativeInheritance(p.id, input));
+            return json(
+              res,
+              200,
+              await store.editNativeInheritance(p.id, input),
+            );
           }
           if (
             action === "curl-draft" &&
@@ -1520,7 +1578,11 @@ export async function createApp({
           }
 
           if (
-            ["api-resource-trash", "api-resource-restore", "api-resource-purge"].includes(action) &&
+            [
+              "api-resource-trash",
+              "api-resource-restore",
+              "api-resource-purge",
+            ].includes(action) &&
             parts.length === 4 &&
             req.method === "POST"
           ) {
@@ -1532,7 +1594,9 @@ export async function createApp({
               action === "api-resource-trash"
                 ? await store.trashAPIResources(p.id, input)
                 : action === "api-resource-purge"
-                  ? await ownerPutOutcome.save(() => store.purgeAPIResources(p.id, input))
+                  ? await ownerPutOutcome.save(() =>
+                      store.purgeAPIResources(p.id, input),
+                    )
                   : await store.restoreAPIResources(p.id, input),
             );
           }
@@ -1604,7 +1668,10 @@ export async function createApp({
           }
           if (action === "location" && req.method === "GET") {
             const file = store.file(p.id);
-            return json(res, 200, { path: file, directory: path.dirname(file) });
+            return json(res, 200, {
+              path: file,
+              directory: path.dirname(file),
+            });
           }
           if (!action && req.method === "GET") return json(res, 200, p);
           if (!action && req.method === "PUT") {
@@ -1800,7 +1867,9 @@ export async function createApp({
               200,
               (action === "export-preview"
                 ? previewDefinitionExport
-                : exportDefinitionSelection)(current, input, { allowOpenAPI: true }),
+                : exportDefinitionSelection)(current, input, {
+                allowOpenAPI: true,
+              }),
             );
           }
           if (action === "export" && req.method === "GET") {
@@ -1866,23 +1935,52 @@ export async function createApp({
             const input = await body(req);
             if (input.request?.graphqlEditorVersion !== 1)
               throw Error("请选择 GraphQL 接口后获取 Schema");
-            const context = debugEnvironment(p, input.environmentId, debugEnvironments, input.request.postmanCollectionId);
+            const context = debugEnvironment(
+              p,
+              input.environmentId,
+              debugEnvironments,
+              input.request.postmanCollectionId,
+            );
             const inherited = resolveNativeInheritance(p, input.request);
-            const resolved = resolveServiceRequest(p,
-              interpolateManualParameters(applySharedAuth(p, applyGlobalParameters(p, inherited)), context.variables),
+            const resolved = resolveServiceRequest(
+              p,
+              interpolateManualParameters(
+                applySharedAuth(p, applyGlobalParameters(p, inherited)),
+                context.variables,
+              ),
               context.environment.id,
             );
             const transport = Object.fromEntries(
-              ["url", "query", "queryAddEqual", "path", "cookies", "cookieEncoding", "auth", "proxy", "tls", "timeout"].map((key) => [key, resolved[key]]),
+              [
+                "url",
+                "query",
+                "queryAddEqual",
+                "path",
+                "cookies",
+                "cookieEncoding",
+                "auth",
+                "proxy",
+                "tls",
+                "timeout",
+              ].map((key) => [key, resolved[key]]),
             );
             const controller = new AbortController();
             const abort = () => controller.abort();
             res.once("close", abort);
             try {
-              const headers = (resolved.headers || []).filter(({ key }) => String(key).toLowerCase() !== "content-type");
-              const result = await manualHttpRequest({
-                ...transport, headers, method: "POST", bodyType: "json", body: graphQLSchemaRequestBody,
-              }, controller.signal);
+              const headers = (resolved.headers || []).filter(
+                ({ key }) => String(key).toLowerCase() !== "content-type",
+              );
+              const result = await manualHttpRequest(
+                {
+                  ...transport,
+                  headers,
+                  method: "POST",
+                  bodyType: "json",
+                  body: graphQLSchemaRequestBody,
+                },
+                controller.signal,
+              );
               return json(res, 200, { cache: schemaCacheFromResponse(result) });
             } finally {
               res.off("close", abort);
@@ -2552,14 +2650,24 @@ export async function createApp({
               return json(res, 200, { revoked: true });
             }
           }
-          if (action === "database-test" && parts.length === 4 && req.method === "POST" && !u.search) {
+          if (
+            action === "database-test" &&
+            parts.length === 4 &&
+            req.method === "POST" &&
+            !u.search
+          ) {
             const config = await body(req);
             const controller = new AbortController();
-            const cancel = () => { if (!res.writableFinished) controller.abort(); };
+            const cancel = () => {
+              if (!res.writableFinished) controller.abort();
+            };
             res.once("close", cancel);
             if (res.destroyed) return;
             try {
-              const result = await testRemoteDatabase(config, controller.signal);
+              const result = await testRemoteDatabase(
+                config,
+                controller.signal,
+              );
               if (!res.destroyed) return json(res, 200, result);
             } finally {
               res.off("close", cancel);
@@ -2632,9 +2740,10 @@ export async function createApp({
           if (action === "sample" && req.method === "POST") {
             const b = await body(req);
             return json(res, 200, {
-              sample: b.socketioExample === true
-                ? sampleSocketIOExample(p, b.schema ?? {})
-                : sampleProjectSchema(p, b.schema ?? {}),
+              sample:
+                b.socketioExample === true
+                  ? sampleSocketIOExample(p, b.schema ?? {})
+                  : sampleProjectSchema(p, b.schema ?? {}),
             });
           }
           if (action === "environments" && req.method === "POST") {
@@ -2756,9 +2865,15 @@ export async function createApp({
                 env,
                 request.postmanCollectionId,
               );
-              if (b.recognizeMock !== undefined && typeof b.recognizeMock !== "boolean")
+              if (
+                b.recognizeMock !== undefined &&
+                typeof b.recognizeMock !== "boolean"
+              )
                 throw Error("请求 Mock 识别选项必须为布尔值");
-              const resolveService = createServiceRequestResolver(p, context.environment.id);
+              const resolveService = createServiceRequestResolver(
+                p,
+                context.environment.id,
+              );
               const single = await runPlan(
                 snapshotPlan(
                   {
@@ -2781,8 +2896,16 @@ export async function createApp({
                     context.environment.id,
                   ),
                   signal: controller.signal,
-                  interpolateRequestValue: b.recognizeMock === undefined ? undefined : interpolateManualParameters,
-                  prepareRequest: (value) => resolveService(b.recognizeMock ? expandManualMockParameters(value) : value),
+                  interpolateRequestValue:
+                    b.recognizeMock === undefined
+                      ? undefined
+                      : interpolateManualParameters,
+                  prepareRequest: (value) =>
+                    resolveService(
+                      b.recognizeMock
+                        ? expandManualMockParameters(value)
+                        : value,
+                    ),
                 },
               );
               const result = single.results[0];
@@ -3255,21 +3378,26 @@ export async function createApp({
     )
       throw error;
     if (!persistedMCP?.remember) await listenForWorkbench(server, 0);
-    else await mcpPublication.run(async () => {
-      mcp.enabled = false;
-      mcpToken = "";
-      mcpWarning =
-        "保存的本地端口被占用，已改用新端口并关闭MCP。请重新授权并复制连接配置。";
-      await listenForWorkbench(server, 0);
-      await saveMCPConfig(path.resolve(root), {
-        ...mcp,
-        token: "",
-        port: server.address().port,
+    else
+      await mcpPublication.run(async () => {
+        mcp.enabled = false;
+        mcpToken = "";
+        mcpWarning =
+          "保存的本地端口被占用，已改用新端口并关闭MCP。请重新授权并复制连接配置。";
+        await listenForWorkbench(server, 0);
+        await saveMCPConfig(path.resolve(root), {
+          ...mcp,
+          token: "",
+          port: server.address().port,
+        });
       });
-    });
   }
 
-  if (rememberPort && requestedPort === 0 && previousWorkbenchPort !== server.address().port) {
+  if (
+    rememberPort &&
+    requestedPort === 0 &&
+    previousWorkbenchPort !== server.address().port
+  ) {
     if (previousWorkbenchPort)
       documentLinkWarning = "本机访问端口已更改，请在文档分享中重新复制链接。";
     try {

@@ -5,13 +5,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, _electron as electron } from "playwright";
-import { desktopLayout } from "../desktop/build-layout.mjs";
+import { chromium } from "playwright";
 import { Store } from "../src/runtime.mjs";
 import { createApp } from "../src/server.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "workbench-graphql-native-ui-"));
-const desktop = process.argv.includes("--desktop");
 const scalar = (name) => ({ kind: "SCALAR", name });
 const widget = {
   kind: "OBJECT",
@@ -122,7 +120,7 @@ const peer = createServer(async (req, res) => {
 peer.listen(0, "127.0.0.1");
 await once(peer, "listening");
 
-let app, browser, host, child, exited;
+let app, browser;
 try {
   const source = process.env.GRAPHQL_NATIVE_CACHE_CLIPBOARD
     ? JSON.parse(
@@ -131,35 +129,20 @@ try {
     : fixture;
   source.url = `http://127.0.0.1:${peer.address().port}/graphql`;
   const [first, second] = source.request.body.query_list;
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    child = host.process();
-    exited = once(child, "exit");
-    page = await host.firstWindow();
-    await host.evaluate(
-      ({ clipboard }, text) => clipboard.writeText(text),
-      JSON.stringify(source),
-    );
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-    });
-    page = await browser.newPage({
-      viewport: { width: 1363, height: 1000 },
-      permissions: ["clipboard-read", "clipboard-write"],
-    });
-    await page.goto(app.launchUrl);
-    await page.evaluate(
-      (text) => navigator.clipboard.writeText(text),
-      JSON.stringify(source),
-    );
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1363, height: 1000 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  await page.goto(app.launchUrl);
+  await page.evaluate(
+    (text) => navigator.clipboard.writeText(text),
+    JSON.stringify(source),
+  );
   page.setDefaultTimeout(10000);
   await page.locator("#add-request").click();
   await page.locator("#new-folder").click();
@@ -342,9 +325,7 @@ try {
     exact: true,
   });
   const readClipboard = () =>
-    host
-      ? host.evaluate(({ clipboard }) => clipboard.readText())
-      : page.evaluate(() => navigator.clipboard.readText());
+    page.evaluate(() => navigator.clipboard.readText());
   const reviewCopy = async () => {
     await exportButton.click();
     await exportDialog
@@ -400,23 +381,11 @@ try {
     })),
   );
   assert.equal((await store.get(stored.id)).history.length, 1);
-  if (host) {
-    await host.evaluate(({ app }) => setTimeout(() => app.quit(), 30));
-    assert.deepEqual(await exited, [0, null]);
-  }
 } finally {
   await browser?.close();
-  if (child && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
-    await exited;
-  }
   await app?.close();
   peer.closeAllConnections();
   await new Promise((resolve) => peer.close(resolve));
   await rm(root, { recursive: true, force: true });
 }
-console.log(
-  desktop
-    ? "DESKTOP_GRAPHQL_NATIVE_CACHE_UI_PASS"
-    : "GRAPHQL_NATIVE_CACHE_UI_PASS",
-);
+console.log("GRAPHQL_NATIVE_CACHE_UI_PASS");

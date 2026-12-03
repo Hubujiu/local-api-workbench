@@ -110,7 +110,9 @@ export function openAppearanceSettings(
     for (const { key, input } of presentation)
       input.checked = readAfterSendPresentation(storage, key);
     resetAfterSend.disabled =
-      examplePolicy.value === "off" && !openResponse.checked && !presentation.some(({ input }) => input.checked);
+      examplePolicy.value === "off" &&
+      !openResponse.checked &&
+      !presentation.some(({ input }) => input.checked);
   };
   const choices = [
     ...dialog.querySelectorAll('input[name="appearance-theme"]'),
@@ -134,7 +136,10 @@ export function openAppearanceSettings(
     reset.hidden = selected !== 0;
     dialog.querySelector("#send-timeout-reset").hidden =
       tabs[selected].id !== "send-settings-tab";
-    dialog.querySelector("#network-settings-reset").hidden = !["proxy-settings-tab","certificate-settings-tab"].includes(tabs[selected].id);
+    dialog.querySelector("#network-settings-reset").hidden = ![
+      "proxy-settings-tab",
+      "certificate-settings-tab",
+    ].includes(tabs[selected].id);
     resetAfterSend.hidden = tabs[selected].id !== "after-send-settings-tab";
     dialog.querySelector("#extension-settings-reset").hidden =
       tabs[selected].id !== "extension-settings-tab";
@@ -183,11 +188,16 @@ export function openAppearanceSettings(
       },
       options,
     );
-  examplePolicy.addEventListener("change", () => {
-    if (examplePolicy.value === "off") storage.removeItem(afterSendExampleKey);
-    else storage.setItem(afterSendExampleKey, examplePolicy.value);
-    syncAfterSend();
-  }, options);
+  examplePolicy.addEventListener(
+    "change",
+    () => {
+      if (examplePolicy.value === "off")
+        storage.removeItem(afterSendExampleKey);
+      else storage.setItem(afterSendExampleKey, examplePolicy.value);
+      syncAfterSend();
+    },
+    options,
+  );
   openResponse.addEventListener(
     "change",
     () => {
@@ -232,18 +242,22 @@ export function openAppearanceSettings(
   const languageNote = dialog.querySelector("#appearance-language-note");
   language.value = dialog.ownerDocument.documentElement.lang;
   languageNote.hidden = language.value !== "en";
-  language.addEventListener("change", async () => {
-    try {
-      await applyLanguage(language.value);
-      close();
-    } catch (error) {
-      language.value = dialog.ownerDocument.documentElement.lang;
-      languageNote.hidden = false;
-      languageNote.textContent = error.message;
-      languageNote.lang = language.value;
-      language.focus();
-    }
-  }, options);
+  language.addEventListener(
+    "change",
+    async () => {
+      try {
+        await applyLanguage(language.value);
+        close();
+      } catch (error) {
+        language.value = dialog.ownerDocument.documentElement.lang;
+        languageNote.hidden = false;
+        languageNote.textContent = error.message;
+        languageNote.lang = language.value;
+        language.focus();
+      }
+    },
+    options,
+  );
   for (const choice of choices)
     choice.addEventListener(
       "change",

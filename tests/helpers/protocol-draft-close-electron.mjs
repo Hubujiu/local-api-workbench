@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 // Runs in Electron's main process. Only the native dialog response is replaced;
 // Application quit and the renderer's beforeunload gate are real. This is NOT
 // an OS dialog interaction test. Never use this adapter in production code.
-export async function cancelProtocolWindowClose({ app, BrowserWindow, dialog }) {
+export async function cancelProtocolWindowClose({
+  app,
+  BrowserWindow,
+  dialog,
+}) {
   const windows = BrowserWindow.getAllWindows();
   if (windows.length !== 1) throw Error("expected exactly one desktop window");
   const win = windows[0];

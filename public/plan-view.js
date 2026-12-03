@@ -26,7 +26,9 @@ export function renderPlans({
     ? [lastRun, ...project.runs.filter((run) => run.id !== lastRun.id)]
     : project.runs;
   const tabs =
-    uiHTML('<div class="plan-tabs" aria-label="计划与记录"><button data-plan-tab="plans" aria-pressed="') +
+    uiHTML(
+      '<div class="plan-tabs" aria-label="计划与记录"><button data-plan-tab="plans" aria-pressed="',
+    ) +
     (tab === "plans") +
     '" class="' +
     (tab === "plans" ? "primary" : "") +
@@ -36,11 +38,15 @@ export function renderPlans({
     (tab === "runs" ? "primary" : "") +
     '">执行记录</button></div>';
   return (
-    uiHTML('<div class="page plans-page"><header class="plans-heading"><h1>AI执行计划</h1><p>手动编排接口步骤，执行后查看报告；AI 可通过已授权的 MCP 连接协助操作。</p></header>') +
+    uiHTML(
+      '<div class="page plans-page"><header class="plans-heading"><h1>AI执行计划</h1><p>手动编排接口步骤，执行后查看报告；AI 可通过已授权的 MCP 连接协助操作。</p></header>',
+    ) +
     (tab === "runs"
       ? '<div class="plan-history-controls">' +
         tabs +
-        uiHTML('<div class="plan-history-actions"><button type="button" class="ghost" id="refresh-plan-history" title="只读刷新已保存记录，不运行计划或保存草稿。">刷新执行记录</button><span id="plan-history-refresh-status" role="status" class="subtle"></span></div></div>')
+        uiHTML(
+          '<div class="plan-history-actions"><button type="button" class="ghost" id="refresh-plan-history" title="只读刷新已保存记录，不运行计划或保存草稿。">刷新执行记录</button><span id="plan-history-refresh-status" role="status" class="subtle"></span></div></div>',
+        )
       : tabs) +
     '<p id="mcp-plan-status" class="subtle"></p>' +
     '<div class="plan-layout' +
@@ -48,7 +54,9 @@ export function renderPlans({
     '">' +
     (tab === "runs"
       ? ""
-      : uiHTML('<aside class="plan-list"><div class="row"><strong class="grow">执行计划</strong><button id="new-plan" class="primary">新建计划</button></div>') +
+      : uiHTML(
+          '<aside class="plan-list"><div class="row"><strong class="grow">执行计划</strong><button id="new-plan" class="primary">新建计划</button></div>',
+        ) +
         project.plans
           .map(
             (item) =>
@@ -72,7 +80,9 @@ export function renderPlans({
       ? '<div id="plan-run-records">' + renderRuns(runs, lastRun) + "</div>"
       : plan
         ? renderEditor(plan, busy, project, requests, Boolean(draft))
-        : uiHTML('<div class="plan-selection-empty"><p>请选择或新建一个执行计划</p></div>')) +
+        : uiHTML(
+            '<div class="plan-selection-empty"><p>请选择或新建一个执行计划</p></div>',
+          )) +
     "</section></div></div>"
   );
 }
@@ -82,7 +92,9 @@ function renderEditor(plan, busy, project, requests, creating) {
     plan.environmentId || project.currentEnvironmentId || environments[0]?.id;
   const hasEnvironment = environments.some(({ id }) => id === environmentId);
   return (
-    uiHTML('<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2>') +
+    uiHTML(
+      '<div class="row plan-editor-heading"><div class="row grow"><h2>执行计划编辑器</h2>',
+    ) +
     (creating
       ? ""
       : uiHTML('<time class="subtle">最近修改：') +
@@ -100,18 +112,26 @@ function renderEditor(plan, busy, project, requests, creating) {
     uiHTML('<button id="delete-plan" class="danger">删除计划</button></div>') +
     (Object.values(plan.provenance?.fields || {}).includes("ai") ||
     Object.values(plan.provenance?.steps || {}).includes("ai")
-      ? uiHTML('<div class="notice ai-value">橙色内容由 AI 创建或修改；你可以检查并直接修改。</div>')
+      ? uiHTML(
+          '<div class="notice ai-value">橙色内容由 AI 创建或修改；你可以检查并直接修改。</div>',
+        )
       : "") +
-    uiHTML('<div class="plan-editor-fields"><label for="plan-name">计划名称</label><input id="plan-name" placeholder="例如：用户下单验证" class="') +
+    uiHTML(
+      '<div class="plan-editor-fields"><label for="plan-name">计划名称</label><input id="plan-name" placeholder="例如：用户下单验证" class="',
+    ) +
     ai(plan, "name") +
     '" value="' +
     esc(plan.name) +
-    uiHTML('"><label for="plan-description">计划说明</label><textarea id="plan-description" placeholder="说明该执行计划的验证目标" class="') +
+    uiHTML(
+      '"><label for="plan-description">计划说明</label><textarea id="plan-description" placeholder="说明该执行计划的验证目标" class="',
+    ) +
     ai(plan, "description") +
     '">' +
     esc(plan.description || "") +
     "</textarea>" +
-    uiHTML('<label for="plan-env">执行环境</label><div class="plan-environment-field"><select id="plan-env" class="') +
+    uiHTML(
+      '<label for="plan-env">执行环境</label><div class="plan-environment-field"><select id="plan-env" class="',
+    ) +
     ai(plan, "environmentId") +
     '">' +
     (hasEnvironment
@@ -130,30 +150,42 @@ function renderEditor(plan, busy, project, requests, creating) {
       )
       .join("") +
     "</select>" +
-    uiHTML('<button type="button" id="view-plan-environment" aria-label="查看执行环境" aria-haspopup="dialog" aria-controls="plan-environment-inspection"') +
+    uiHTML(
+      '<button type="button" id="view-plan-environment" aria-label="查看执行环境" aria-haspopup="dialog" aria-controls="plan-environment-inspection"',
+    ) +
     (hasEnvironment ? "" : " disabled") +
     ">查看</button></div></div>" +
-    uiHTML('<dialog id="plan-environment-inspection" aria-labelledby="plan-environment-inspection-title"><header><button type="button" aria-label="关闭执行环境">×</button><h2 id="plan-environment-inspection-title"></h2></header><div class="plan-environment-scroll"><p>查看当前项目的环境和全局变量。变量值不显示，不会运行计划。</p><div id="plan-environment-inspection-tabs"></div></div></dialog>') +
+    uiHTML(
+      '<dialog id="plan-environment-inspection" aria-labelledby="plan-environment-inspection-title"><header><button type="button" aria-label="关闭执行环境">×</button><h2 id="plan-environment-inspection-title"></h2></header><div class="plan-environment-scroll"><p>查看当前项目的环境和全局变量。变量值不显示，不会运行计划。</p><div id="plan-environment-inspection-tabs"></div></div></dialog>',
+    ) +
     uiHTML('<section class="plan-editor-workflow"><h3>执行步骤</h3>') +
     renderStepPicker(requests, project.settings) +
     plan.steps
       .map((step, index) => renderPlanStep(step, index, plan))
       .join("") +
     (!plan.steps.length
-      ? uiHTML('<p class="muted plan-empty-steps">请添加需要按顺序执行的接口</p>')
+      ? uiHTML(
+          '<p class="muted plan-empty-steps">请添加需要按顺序执行的接口</p>',
+        )
       : "") +
-    uiHTML('<div class="plan-save"><button id="save-plan-details" class="primary">保存计划</button></div></section>') +
+    uiHTML(
+      '<div class="plan-save"><button id="save-plan-details" class="primary">保存计划</button></div></section>',
+    ) +
     (creating
       ? ""
       : '<section class="plan-editor-advanced">' +
-        uiHTML('<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="') +
+        uiHTML(
+          '<label for="plan-status-policy">成功状态规则</label><select id="plan-status-policy" class="',
+        ) +
         ai(plan, "statusPolicy") +
         '"><option value="assertions" ' +
         (plan.statusPolicy !== "strict200" ? "selected" : "") +
         '>默认 2xx，可用状态断言指定预期错误</option><option value="strict200" ' +
         (plan.statusPolicy === "strict200" ? "selected" : "") +
         ">原版兼容：仅 200，断言不能豁免非 200</option></select>" +
-        uiHTML('<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>'))
+        uiHTML(
+          '<div class="row"><button id="edit-plan">编辑 JSON</button><button id="edit-plan-structure">编辑步骤结构</button></div></section>',
+        ))
   );
 }
 function stepOverview(
@@ -194,7 +226,8 @@ function stepOverview(
 }
 function nestedSteps(step, position, inheritedDisabled = false, depth = 0) {
   if (!["repeat", "if"].includes(step.type)) return "";
-  if (depth >= 8) return uiHTML('<p class="notice">结构过深，请使用 JSON 检查。</p>');
+  if (depth >= 8)
+    return uiHTML('<p class="notice">结构过深，请使用 JSON 检查。</p>');
   return (
     '<div class="plan-step-children">' +
     (step.steps || [])
@@ -250,12 +283,16 @@ function renderPlanStep(step, index, plan) {
       ? ""
       : '<section class="plan-snapshot-inspection" id="plan-snapshot-' +
         index +
-        uiHTML('" aria-label="请求快照" hidden><h4>请求 <span>步骤快照 · 不读取源接口</span></h4><div id="plan-snapshot-tabs-') +
+        uiHTML(
+          '" aria-label="请求快照" hidden><h4>请求 <span>步骤快照 · 不读取源接口</span></h4><div id="plan-snapshot-tabs-',
+        ) +
         index +
         '" class="plan-snapshot-tabs"></div></section>') +
     nestedSteps(step, index + 1) +
     (advanced
-      ? uiHTML('<p class="subtle">循环/条件可视化修改；协议和结构详情使用完整 JSON，未修改字段保留。</p>')
+      ? uiHTML(
+          '<p class="subtle">循环/条件可视化修改；协议和结构详情使用完整 JSON，未修改字段保留。</p>',
+        )
       : "") +
     "</section>"
   );
@@ -266,9 +303,12 @@ function historyDate(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("en-US");
 }
 export function renderRuns(runs, lastRun) {
-  if (!runs.length) return uiHTML('<p class="plan-history-empty">暂无执行记录</p>');
+  if (!runs.length)
+    return uiHTML('<p class="plan-history-empty">暂无执行记录</p>');
   return (
-    uiHTML('<p class="plan-history-limit">为避免本地文件过大，执行记录仅保留最近 50 条</p>') +
+    uiHTML(
+      '<p class="plan-history-limit">为避免本地文件过大，执行记录仅保留最近 50 条</p>',
+    ) +
     runs
       .map(
         (run) =>
@@ -304,7 +344,9 @@ export function renderRuns(runs, lastRun) {
                 : "结果待核对") +
           '</span></summary><div class="plan-run-body">' +
           run.results.map(renderRunStep).join("") +
-          uiHTML('<div class="plan-run-evidence-footer"><p class="subtle plan-run-hash">快照 SHA256: ') +
+          uiHTML(
+            '<div class="plan-run-evidence-footer"><p class="subtle plan-run-hash">快照 SHA256: ',
+          ) +
           esc(run.planHash) +
           '</p><button data-export-run="' +
           esc(run.id) +
@@ -368,7 +410,9 @@ function renderRunStep(step, index) {
     (step.response?.duration || 0) +
     "ms" +
     (compactMismatch
-      ? uiHTML('<span class="plan-step-status-mismatch failed">接口返回状态码 ') +
+      ? uiHTML(
+          '<span class="plan-step-status-mismatch failed">接口返回状态码 ',
+        ) +
         failure.actual +
         "，期望 " +
         failure.value +

@@ -1,7 +1,17 @@
 import { uiHTML, uiText } from "./workbench-language.js";
-import { networkSettingsMarkup, bindNetworkSettings } from "./workbench-network-settings.js";
-import { settingsKey, preferences, readWorkbenchSettings } from "./workbench-preference-model.js";
-export { endpointMethods, readWorkbenchSettings } from "./workbench-preference-model.js";
+import {
+  networkSettingsMarkup,
+  bindNetworkSettings,
+} from "./workbench-network-settings.js";
+import {
+  settingsKey,
+  preferences,
+  readWorkbenchSettings,
+} from "./workbench-preference-model.js";
+export {
+  endpointMethods,
+  readWorkbenchSettings,
+} from "./workbench-preference-model.js";
 
 const panel = (id, name, body) =>
   `<section class="appearance-content workbench-preferences" id="${id}-settings-panel" role="tabpanel" aria-labelledby="${id}-settings-tab" hidden><h3>${uiText(name)}</h3>${body}</section>`;
@@ -24,7 +34,9 @@ export function workbenchSettingsMarkup() {
         .join("") +
         row(
           "桌面端关闭按钮",
-          uiHTML('<select id="workbench-close-behavior"><option value="tray">最小化到托盘</option><option value="quit">退出应用</option></select>'),
+          uiHTML(
+            '<select id="workbench-close-behavior"><option value="tray">最小化到托盘</option><option value="quit">退出应用</option></select>',
+          ),
           "workbench-close-behavior",
         ),
     ),
@@ -40,17 +52,27 @@ export function bindWorkbenchSettings(dialog, storage, options, networkApi) {
     closeMode.replaceChildren(new Option(uiText("仅桌面端可用"), ""));
     closeMode.disabled = true;
   }
-  closeMode.addEventListener("change", () => {
-    storage.setItem("desktop-close-mode", closeMode.value);
-    sync();
-  }, options);
+  closeMode.addEventListener(
+    "change",
+    () => {
+      storage.setItem("desktop-close-mode", closeMode.value);
+      sync();
+    },
+    options,
+  );
   const sync = () => {
-    if (desktop) closeMode.value = storage.getItem("desktop-close-mode") || "tray";
+    if (desktop)
+      closeMode.value = storage.getItem("desktop-close-mode") || "tray";
     const current = readWorkbenchSettings(storage);
     button.disabled = Object.entries(preferences).every(
       ([key, { fallback }]) => current[key] === fallback,
     );
-    if (desktop && (closeMode.value !== "tray" || storage.getItem("desktop-close-remember") === "true")) button.disabled = false;
+    if (
+      desktop &&
+      (closeMode.value !== "tray" ||
+        storage.getItem("desktop-close-remember") === "true")
+    )
+      button.disabled = false;
     for (const control of controls) {
       const value = current[control.dataset.workbenchPref];
       if (control.type === "checkbox") control.checked = value;

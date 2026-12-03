@@ -14,8 +14,10 @@ export const english = {
   "移除事件 {index}": "Remove event {index}",
   "移动事件 {index}": "Move event {index}",
   "拖动行，或使用上下方向键": "Drag the row or use the Up and Down arrow keys",
-  "当前连接与编辑设置不匹配，未应用监听": "The current connection does not match these settings. Listeners were not applied.",
-  "监听回执未确认，请刷新会话": "Listener update could not be confirmed. Refresh the session.",
+  "当前连接与编辑设置不匹配，未应用监听":
+    "The current connection does not match these settings. Listeners were not applied.",
+  "监听回执未确认，请刷新会话":
+    "Listener update could not be confirmed. Refresh the session.",
   监听已应用到当前连接: "Listeners applied to the current connection",
   已保存到本地: "Saved locally",
   "已保存本次快照，后续修改仍未保存":
@@ -210,13 +212,15 @@ export const english = {
   "选择字段 {name}": "Select field {name}",
   "字段参数 {name}": "Field arguments for {name}",
   "GraphQL 字段参数": "GraphQL field arguments",
-  "输入 GraphQL 字面量或变量名，例如 $id。": "Enter a GraphQL literal or variable such as $id.",
+  "输入 GraphQL 字面量或变量名，例如 $id。":
+    "Enter a GraphQL literal or variable such as $id.",
   "请选择不超过 500 个 GraphQL 字段": "Select at most 500 GraphQL fields",
   "获取 Schema": "Fetch schema",
   "正在获取 Schema…": "Fetching schema…",
   "已更新 GraphQL Schema。": "GraphQL schema updated.",
   "已取消获取 Schema。": "Schema fetch canceled.",
-  "接口没有返回有效的 GraphQL Schema": "The endpoint did not return a valid GraphQL schema",
+  "接口没有返回有效的 GraphQL Schema":
+    "The endpoint did not return a valid GraphQL schema",
   "{count} 个字段": "{count} fields",
   没有匹配的字段: "No matching fields",
   字段表: "Fields",
@@ -229,7 +233,7 @@ export const english = {
   从设计请求参数生成: "Generate from request schema",
   二进制编码: "Binary encoding",
   "请输入有效的 Base64 数据": "Enter valid Base64 data",
-  "请输入成对的十六进制字符": "Enter pairs of hexadecimal digits",
+  请输入成对的十六进制字符: "Enter pairs of hexadecimal digits",
   新字段名称: "New field name",
   "字段名称 {name}": "Field name for {name}",
   "字段类型 {name}": "Field type for {name}",
@@ -237,13 +241,15 @@ export const english = {
   "字段描述 {name}": "Description for {name}",
   "添加 {name} 的字段": "Add field under {name}",
   "删除字段 {name}": "Remove field {name}",
-  "支持当前项目的基础对象模型。Mock 支持 JSON 字面量和内置函数。": "Supports basic object models in the current project. Mock supports JSON literals and built-in functions.",
+  "支持当前项目的基础对象模型。Mock 支持 JSON 字面量和内置函数。":
+    "Supports basic object models in the current project. Mock supports JSON literals and built-in functions.",
   引用模型: "Reference model",
   选择模型: "Select models",
   搜索模型名称: "Search by model name",
   当前项目的模型: "Models in this project",
   没有匹配的模型: "No matching models",
-  此结构暂不能作为字段组引用: "This schema cannot be linked as a field group yet",
+  此结构暂不能作为字段组引用:
+    "This schema cannot be linked as a field group yet",
   解除关联: "Unlink model",
   移除引用: "Remove reference",
   "字段设置 · {name}": "Field settings · {name}",
@@ -251,40 +257,60 @@ export const english = {
   "默认值（JSON）": "Default value (JSON)",
   恢复模型说明: "Restore model description",
   恢复模型默认值: "Restore model default",
-  "默认值须为与字段类型一致的标量 JSON。": "Enter a scalar JSON value that matches the field type.",
-  "默认值须为与字段类型一致的标量 JSON。留空沿用模型。": "Enter a scalar JSON value that matches the field type. Leave it blank to use the model value.",
+  "默认值须为与字段类型一致的标量 JSON。":
+    "Enter a scalar JSON value that matches the field type.",
+  "默认值须为与字段类型一致的标量 JSON。留空沿用模型。":
+    "Enter a scalar JSON value that matches the field type. Leave it blank to use the model value.",
   "枚举、格式和 Mock": "Enum, format and Mock",
   "枚举（JSON数组）": "Enum (JSON array)",
-  "枚举须为与字段类型一致的不重复标量数组。": "Enter an array of unique scalar values matching the field type.",
+  "枚举须为与字段类型一致的不重复标量数组。":
+    "Enter an array of unique scalar values matching the field type.",
   "请输入有效的 Format 名称。": "Enter a valid format name.",
-  "支持把同包、同语法的本地依赖合并为一个 Proto。": "Local dependencies with the same package and syntax can be combined into one Proto.",
-  "gRPC 文件声明缺少分号。": "A gRPC file declaration is missing its semicolon.",
-  "gRPC 多文件导出暂不支持文件级 option 或 edition。": "File-level options and editions are pending for multi-file gRPC export.",
-  "gRPC 多文件导出需要完整的本地依赖图。未使用文件和内置库导入待接入。": "Multi-file gRPC export requires a complete local dependency graph. Unused files and built-in imports are pending.",
-  "gRPC 多文件导出要求所有文件位于同一包且使用相同 Proto 语法。": "Multi-file gRPC export requires the same package and Proto syntax in every file.",
-  "gRPC 多文件合并后的单个 Proto 超过 64KiB。": "The merged Proto exceeds 64 KiB.",
-  "gRPC 多文件合并后的单个 Proto 未能解析。": "The merged Proto could not be parsed.",
-  "gRPC 多文件合并后定义发生变化。": "The definition changed when merging the Proto files.",
+  "支持把同包、同语法的本地依赖合并为一个 Proto。":
+    "Local dependencies with the same package and syntax can be combined into one Proto.",
+  "gRPC 文件声明缺少分号。":
+    "A gRPC file declaration is missing its semicolon.",
+  "gRPC 多文件导出暂不支持文件级 option 或 edition。":
+    "File-level options and editions are pending for multi-file gRPC export.",
+  "gRPC 多文件导出需要完整的本地依赖图。未使用文件和内置库导入待接入。":
+    "Multi-file gRPC export requires a complete local dependency graph. Unused files and built-in imports are pending.",
+  "gRPC 多文件导出要求所有文件位于同一包且使用相同 Proto 语法。":
+    "Multi-file gRPC export requires the same package and Proto syntax in every file.",
+  "gRPC 多文件合并后的单个 Proto 超过 64KiB。":
+    "The merged Proto exceeds 64 KiB.",
+  "gRPC 多文件合并后的单个 Proto 未能解析。":
+    "The merged Proto could not be parsed.",
+  "gRPC 多文件合并后定义发生变化。":
+    "The definition changed when merging the Proto files.",
   "留空沿用模型。": "Leave blank to use the model value.",
   恢复模型高级设置: "Restore model constraints",
-  "修改只覆盖当前消息的字段。": "Changes apply to this field in the current message.",
-  "修改只覆盖当前消息的字段。其他模型字段设置待接入。": "Changes apply to this field in the current message. Other model field settings are pending.",
-  "模型字段覆盖无效或过长": "The field override is invalid or too long",
+  "修改只覆盖当前消息的字段。":
+    "Changes apply to this field in the current message.",
+  "修改只覆盖当前消息的字段。其他模型字段设置待接入。":
+    "Changes apply to this field in the current message. Other model field settings are pending.",
+  模型字段覆盖无效或过长: "The field override is invalid or too long",
   隐藏字段: "Hide field",
   显示字段: "Show field",
   "隐藏字段 {name}": "Hide field {name}",
   "显示字段 {name}": "Show field {name}",
   "{name} · 已隐藏": "{name} · Hidden",
-  "模型字段已变化，请在 Raw 编辑中移除原字段覆盖": "The model field has changed. Remove the old override in the raw editor.",
+  "模型字段已变化，请在 Raw 编辑中移除原字段覆盖":
+    "The model field has changed. Remove the old override in the raw editor.",
   "缺少模型 {id}": "Missing model {id}",
   当前项目缺少引用的模型: "The referenced model is missing from this project",
-  引用模型包含暂未接入的结构: "The referenced model contains unsupported schema fields",
+  引用模型包含暂未接入的结构:
+    "The referenced model contains unsupported schema fields",
   模型引用存在循环: "Model references form a cycle",
-  模型字段与已有字段同名: "A model field has the same name as an existing field",
-  模型字段展开超过节点或深度限制: "The expanded model fields exceed the node or depth limit",
-  此模型已在当前字段组引用: "This model is already referenced in the current field group",
-  "剪贴板只携带模型引用。目标项目需要同 ID 的模型。": "The clipboard carries model references. The destination project needs the same model IDs.",
-  "Apipost 2.0.1 重新粘贴后可能隐藏有覆盖设置的字段。定义仍保留覆盖数据。": "Apipost 2.0.1 may hide fields with overrides after pasting. The definition retains the overrides.",
+  模型字段与已有字段同名:
+    "A model field has the same name as an existing field",
+  模型字段展开超过节点或深度限制:
+    "The expanded model fields exceed the node or depth limit",
+  此模型已在当前字段组引用:
+    "This model is already referenced in the current field group",
+  "剪贴板只携带模型引用。目标项目需要同 ID 的模型。":
+    "The clipboard carries model references. The destination project needs the same model IDs.",
+  "Apipost 2.0.1 重新粘贴后可能隐藏有覆盖设置的字段。定义仍保留覆盖数据。":
+    "Apipost 2.0.1 may hide fields with overrides after pasting. The definition retains the overrides.",
   "{kind} 分支 {index}": "{kind} branch {index}",
   "添加 {name} 的分支": "Add a branch to {name}",
   更换模型: "Change model",
@@ -297,10 +323,13 @@ export const english = {
   "Mock 规则 {name}": "Mock rule for {name}",
   生成响应示例: "Generate response example",
   应用到示例: "Use in example",
-  "应用后替换当前消息的响应示例。": "Applying replaces the response example for the current message.",
-  "显示已保存的 Schema 缓存。清除后可保存到当前接口。": "Showing the saved schema cache. Save the request to persist a cleared cache.",
+  "应用后替换当前消息的响应示例。":
+    "Applying replaces the response example for the current message.",
+  "显示已保存的 Schema 缓存。清除后可保存到当前接口。":
+    "Showing the saved schema cache. Save the request to persist a cleared cache.",
   关闭未保存的标签: "Close unsaved tab",
-  "修改尚未保存。要在关闭前保存吗？": "Save the changes before closing this tab?",
+  "修改尚未保存。要在关闭前保存吗？":
+    "Save the changes before closing this tab?",
   "切换全部 Metadata": "Toggle all metadata rows",
   "启用 Metadata {index}": "Enable metadata row {index}",
   "移动 Metadata {index}": "Move metadata row {index}",
@@ -310,7 +339,8 @@ export const english = {
   "移除 Metadata {index}": "Remove metadata row {index}",
   "名称、说明和勾选状态随方法保存。启用项的值在当前调用面板填写，离开面板即清除。":
     "Keys, descriptions, and checked states are saved per method. Fill in values for enabled rows in this panel. Values clear when you leave.",
-  "请为启用的 Metadata 填写参数名和临时值": "Enter a key and temporary value for every enabled metadata row",
+  "请为启用的 Metadata 填写参数名和临时值":
+    "Enter a key and temporary value for every enabled metadata row",
   参数值: "Value",
   暂无数据: "No data",
   操作: "Actions",
@@ -365,7 +395,8 @@ export const english = {
   协议: "Protocol",
   请输入项目名称: "Enter project name",
   暂时无法读取位置: "Project location is temporarily unavailable",
-  "当前项目已变化，请重新打开设置": "The current project has changed. Reopen settings to continue.",
+  "当前项目已变化，请重新打开设置":
+    "The current project has changed. Reopen settings to continue.",
   选择要执行的接口: "Choose APIs to run",
   模型目录: "Model folder",
   添加表单参数: "Add form parameter",
@@ -586,10 +617,14 @@ export const english = {
   未配置: "Unconfigured",
   服务名称不能为空: "Enter a service name",
   服务地址无效: "Enter a valid service URL",
-  "服务地址须为不含凭据的HTTP/HTTPS URL": "Use an HTTP or HTTPS service URL without credentials",
-  "设置保存结果未确认，请刷新项目核对。 {detail}": "The save outcome is uncertain. Reload the project to check. {detail}",
-  "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。": " · Restore may have created a copy. Reload and check your project list before trying again. Your draft is still available.",
-  "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。": " · Import may have written to the current project. Copy any draft edits you want to keep, then reload and check the result before trying again.",
+  "服务地址须为不含凭据的HTTP/HTTPS URL":
+    "Use an HTTP or HTTPS service URL without credentials",
+  "设置保存结果未确认，请刷新项目核对。 {detail}":
+    "The save outcome is uncertain. Reload the project to check. {detail}",
+  "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。":
+    " · Restore may have created a copy. Reload and check your project list before trying again. Your draft is still available.",
+  "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。":
+    " · Import may have written to the current project. Copy any draft edits you want to keep, then reload and check the result before trying again.",
   项目配置: "Project configuration",
   "Mock 服务": "Mock service",
   "Mock 设置": "Mock settings",
@@ -748,28 +783,35 @@ export const english = {
   "SSH 私钥文件": "SSH private key file",
   "正在读取 SSH 私钥文件": "Reading the SSH private key file",
   "SSH 私钥为空": "The SSH private key is empty",
-  "请选择不超过 64 KiB 的 SSH 私钥文件": "Choose an SSH private key file up to 64 KiB",
-  "无法读取 SSH 私钥文件。请选择 UTF-8 文本。": "Could not read the SSH private key. Choose a UTF-8 text file.",
+  "请选择不超过 64 KiB 的 SSH 私钥文件":
+    "Choose an SSH private key file up to 64 KiB",
+  "无法读取 SSH 私钥文件。请选择 UTF-8 文本。":
+    "Could not read the SSH private key. Choose a UTF-8 text file.",
   "SSH 私钥口令（可选）": "SSH key passphrase (optional)",
   "SSH 配置无效": "Invalid SSH configuration",
   "SSH 包含未支持的配置项": "The SSH configuration contains unsupported fields",
-  "SSH 必须且只能提供密码或私钥之一": "Choose either a password or a private key",
+  "SSH 必须且只能提供密码或私钥之一":
+    "Choose either a password or a private key",
   "SSH 认证字段无效": "Invalid SSH authentication field",
   "SSH 密码必须是字符串": "Enter the SSH password as text",
   "SSH 私钥必须是字符串": "Enter the SSH private key as text",
-  "SSH 私钥口令不能与密码认证混用": "Use a passphrase with private-key authentication",
+  "SSH 私钥口令不能与密码认证混用":
+    "Use a passphrase with private-key authentication",
   "SSH 主机无效": "Invalid SSH host",
   "SSH 端口无效": "Invalid SSH port",
   "SSH 用户名无效": "Invalid SSH username",
-  "SSH 必须提供已核对的 SHA256 主机指纹": "Enter a verified SHA256 host fingerprint",
+  "SSH 必须提供已核对的 SHA256 主机指纹":
+    "Enter a verified SHA256 host fingerprint",
   "SSH 主机指纹编码无效": "Invalid SSH fingerprint encoding",
   "SSH 主机校验或连接失败": "SSH host verification or connection failed",
   "SSH 私钥或口令无效": "Invalid SSH private key or passphrase",
-  "SSH 通道目前仅支持 PostgreSQL/MySQL/Redis，不会退回直连": "Choose PostgreSQL, MySQL, or Redis to connect over SSH",
+  "SSH 通道目前仅支持 PostgreSQL/MySQL/Redis，不会退回直连":
+    "Choose PostgreSQL, MySQL, or Redis to connect over SSH",
   "SSH 数据库目标无效": "Invalid database address for SSH forwarding",
   "SSH 上的数据库 TLS 当前要求可校验证书的 DNS 主机名，不能使用 IP 代替":
     "Enter a DNS hostname that matches the database certificate for TLS over SSH",
-  "SSH 数据库并发最多5个": "Up to five database SSH connections can run at once",
+  "SSH 数据库并发最多5个":
+    "Up to five database SSH connections can run at once",
   已断开连接: "Disconnected",
   结束: "Finish",
   正在连接: "Connecting",
@@ -829,21 +871,30 @@ export const english = {
   交互流式会话: "Interactive streaming session",
   "预览 Swagger / OpenAPI": "Preview Swagger / OpenAPI",
   "预览 Apipost": "Preview Apipost",
-  "请选择不超过 1 MiB 的本地 Apipost JSON 文件": "Choose a local Apipost JSON file up to 1 MiB",
-  "选择 Apipost 导出的接口或项目 JSON，预览范围后确认导入。": "Choose an Apipost JSON export and confirm after reviewing what will be imported.",
+  "请选择不超过 1 MiB 的本地 Apipost JSON 文件":
+    "Choose a local Apipost JSON file up to 1 MiB",
+  "选择 Apipost 导出的接口或项目 JSON，预览范围后确认导入。":
+    "Choose an Apipost JSON export and confirm after reviewing what will be imported.",
   "正在读取并预览所选文件…": "Reading and previewing the selected file…",
-  "所选资源并非当前文件中的资源": "The selection contains resources outside this file",
-  "只导入所选资源及必要依赖，改变选择后需先更新预览。": "Only selected resources and required dependencies are imported. Update the preview after changing the selection.",
+  所选资源并非当前文件中的资源:
+    "The selection contains resources outside this file",
+  "只导入所选资源及必要依赖，改变选择后需先更新预览。":
+    "Only selected resources and required dependencies are imported. Update the preview after changing the selection.",
   "未选中资源，不会导入任何内容。": "Select resources to import.",
-  "预览已更新。所选资源及必要依赖可确认导入。": "The preview is current. Confirm to import the selected resources and required dependencies.",
-  "选择已变化，更新预览后才能确认。": "Update the preview to confirm the new selection.",
+  "预览已更新。所选资源及必要依赖可确认导入。":
+    "The preview is current. Confirm to import the selected resources and required dependencies.",
+  "选择已变化，更新预览后才能确认。":
+    "Update the preview to confirm the new selection.",
   "正在更新所选范围的预览…": "Updating the preview for the selection…",
-  "请更新预览以核对实际导入的依赖。": "Update the preview to review required dependencies.",
-  "手动导入未完成；请检查选择、权限与冲突后重新预览": "Import could not be completed. Check the selection and conflicts, then preview again.",
+  "请更新预览以核对实际导入的依赖。":
+    "Update the preview to review required dependencies.",
+  "手动导入未完成；请检查选择、权限与冲突后重新预览":
+    "Import could not be completed. Check the selection and conflicts, then preview again.",
   "{file} · 导入到「{project}」": "{file} · Import into {project}",
   "有 {count} 条警告。": "The preview found {count} warnings.",
   "有 {count} 处阻止导入的冲突。": "Import is blocked by {count} conflicts.",
-  "此预览不保存项目或发送请求。": "Previewing leaves the project unchanged and sends no requests.",
+  "此预览不保存项目或发送请求。":
+    "Previewing leaves the project unchanged and sends no requests.",
   全选资源: "Select all resources",
   资源: "Resources",
   关联协议定义: "Related protocol definitions",
@@ -1441,11 +1492,14 @@ export const english = {
   "Apipost 剪贴板": "Apipost clipboard",
   "复制 gRPC 接口": "Copy gRPC request",
   "复制 GraphQL 接口": "Copy GraphQL request",
-  "将 {name} 的查询、变量、响应示例及 Schema 复制到系统剪贴板。": "Copy the queries, variables, response examples, and schema for {name} to the clipboard.",
+  "将 {name} 的查询、变量、响应示例及 Schema 复制到系统剪贴板。":
+    "Copy the queries, variables, response examples, and schema for {name} to the clipboard.",
   "将 {name} 所选方法的 Proto、请求示例及 Metadata 行复制到系统剪贴板。Metadata 值留空。":
     "Copy the Proto, request examples, and metadata rows for the selected method in {name}. Metadata values are left blank.",
-  剪贴板内容与所选接口不一致: "Clipboard data does not match the selected request",
-  "所选定义已经变化，请重新打开导出确认": "The selected definition changed. Reopen the export to confirm it again.",
+  剪贴板内容与所选接口不一致:
+    "Clipboard data does not match the selected request",
+  "所选定义已经变化，请重新打开导出确认":
+    "The selected definition changed. Reopen the export to confirm it again.",
   确定导出: "Confirm export",
   确定复制: "Confirm copy",
   "复制 Socket.IO 接口": "Copy Socket.IO API",
@@ -2207,13 +2261,19 @@ export const english = {
   删除选中接口: "Delete selected APIs",
   导出选中接口: "Export selected APIs",
   移动选中接口: "Move selected APIs",
-  "确定将选中的 {count} 个接口移到回收站？": "Move the {count} selected APIs to the recycle bin?",
-  "所选 TCP 客户端包含 {count} 个关联方法。": "The selected TCP clients include {count} associated methods.",
-  "请先保存协议草稿并结束相关连接": "Save the selected protocol drafts and close their connections first.",
-  "请一次移动一个保留原生继承的接口": "Move one API with retained inheritance at a time.",
-  "所选项目的协议保留导入来源绑定，批量移动支持 HTTP 接口": "Imported protocol source bindings limit bulk moves to HTTP APIs.",
-  "请单独选择已绑定原生继承的 HTTP 接口": "Select HTTP APIs with native inheritance bindings only.",
-  "请选择至多100个独立接口": "Select up to 100 individual APIs.",
+  "确定将选中的 {count} 个接口移到回收站？":
+    "Move the {count} selected APIs to the recycle bin?",
+  "所选 TCP 客户端包含 {count} 个关联方法。":
+    "The selected TCP clients include {count} associated methods.",
+  请先保存协议草稿并结束相关连接:
+    "Save the selected protocol drafts and close their connections first.",
+  请一次移动一个保留原生继承的接口:
+    "Move one API with retained inheritance at a time.",
+  "所选项目的协议保留导入来源绑定，批量移动支持 HTTP 接口":
+    "Imported protocol source bindings limit bulk moves to HTTP APIs.",
+  "请单独选择已绑定原生继承的 HTTP 接口":
+    "Select HTTP APIs with native inheritance bindings only.",
+  请选择至多100个独立接口: "Select up to 100 individual APIs.",
   分享选中接口: "Share selected APIs",
   刷新接口列表: "Refresh API list",
   请选择选项: "Select options",
@@ -2339,23 +2399,29 @@ export const english = {
     "Cancellation requested. The server may have executed the call. Waiting for its original result.",
   "取消请求结果未知；不证明远端未执行，不会自动重发。":
     "Cancellation could not be confirmed. The server may have executed the call. Automatic retry is disabled.",
-  "示例省略递归字段：{detail}": "Recursive fields omitted from the example: {detail}",
+  "示例省略递归字段：{detail}":
+    "Recursive fields omitted from the example: {detail}",
   "反射未完整成功：{detail}": "Server reflection was incomplete: {detail}",
   "调用结果未知，不会自动重发。请核对远端；错误详情：{detail}":
     "Call outcome unknown. Check the server before retrying. Error details: {detail}",
-  "示例已生成，请检查后显式发送": "Example generated. Review the message before sending.",
+  "示例已生成，请检查后显式发送":
+    "Example generated. Review the message before sending.",
   "定义已保存；临时metadata和TLS凭据未保存":
     "Definition saved. Temporary metadata and TLS credentials were excluded.",
   "调用回执不完整，请核对远端和执行记录":
     "Incomplete call result. Check the server and execution history.",
-  "请求示例回执不匹配": "The example response does not match the requested method.",
-  "请先解析并选择方法": "Parse the schema and select a method first.",
+  请求示例回执不匹配:
+    "The example response does not match the requested method.",
+  请先解析并选择方法: "Parse the schema and select a method first.",
   "请先保存当前定义，再调用": "Save the definition before calling the method.",
   "请求须为 JSON 对象或对象数组": "Enter a JSON object or an array of objects.",
   "请求须为 JSON 对象": "Enter a JSON object.",
-  "反射服务列表无效": "Invalid reflection service list.",
-  "反射服务schema不匹配": "The reflected schema does not match the selected service.",
-  "定义保存回执不匹配，请重新加载核对": "Unexpected save response. Reload the definition to verify it.",
-  "当前gRPC操作尚未结束": "Wait for the current gRPC operation to finish.",
-  "面板或输入已变化，未应用迟到结果": "The panel or input changed before the result arrived.",
+  反射服务列表无效: "Invalid reflection service list.",
+  反射服务schema不匹配:
+    "The reflected schema does not match the selected service.",
+  "定义保存回执不匹配，请重新加载核对":
+    "Unexpected save response. Reload the definition to verify it.",
+  当前gRPC操作尚未结束: "Wait for the current gRPC operation to finish.",
+  "面板或输入已变化，未应用迟到结果":
+    "The panel or input changed before the result arrived.",
 };

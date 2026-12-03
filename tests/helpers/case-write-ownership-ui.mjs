@@ -130,7 +130,9 @@ export async function exerciseCaseWriteOwnership(page) {
     ]);
     assert.equal(puts, 1);
     assert.equal(posts, 1);
-    await page.screenshot({ path: uiEvidencePath("local-api-case-write-ownership.png") });
+    await page.screenshot({
+      path: uiEvidencePath("local-api-case-write-ownership.png"),
+    });
     console.log("GUI_CASE_WRITE_OWNERSHIP_PASS");
   } finally {
     clearTimeout(timer);

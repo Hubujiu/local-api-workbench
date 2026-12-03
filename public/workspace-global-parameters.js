@@ -133,15 +133,18 @@ export function mountWorkspaceGlobalParameters(
       button.setAttribute("aria-selected", String(active));
       if (active) panel.setAttribute("aria-labelledby", button.id);
     }
-    scope.textContent =
-      uiText(kind === "form"
+    scope.textContent = uiText(
+      kind === "form"
         ? "项目范围 · 仅表单文本（form-data / urlencoded）"
-        : "项目范围");
+        : "项目范围",
+    );
     body.innerHTML =
       rows()
         .map((row, index) => rowHTML(index, row === activeValue))
         .join("") ||
-      uiHTML('<tr class="environment-empty-row"><td colspan="4">暂无项目全局参数</td></tr>');
+      uiHTML(
+        '<tr class="environment-empty-row"><td colspan="4">暂无项目全局参数</td></tr>',
+      );
     refreshToggle();
     for (const tr of body.querySelectorAll("[data-workspace-parameter-row]")) {
       const index = Number(tr.dataset.workspaceParameterRow),

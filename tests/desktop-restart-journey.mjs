@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { _electron as electron } from "playwright";
+import { _electron as electron } from "../packaging/windows-msi/journey-tools/node_modules/playwright/index.mjs";
 import { hardStopDesktopProcess } from "./helpers/desktop-hard-stop.mjs";
 import { desktopJourneyOptions } from "./helpers/desktop-journey-options.mjs";
 import { recordReleaseProjects } from "./helpers/release-profile-receipt.mjs";

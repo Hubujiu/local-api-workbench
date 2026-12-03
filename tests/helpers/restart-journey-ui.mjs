@@ -262,6 +262,8 @@ export async function exerciseRestartJourney({
   assert.ok(oldConnection);
   mark("restart");
   page = await restart();
+  // The installer can continue with an NSH window after proving the same saved export.
+  if (!page) return;
   const oldProjectSelect = await page
     .locator("#project-select")
     .elementHandle();

@@ -35,5 +35,8 @@ export function updateProductVersion(root, build) {
       : "Local API";
   const label = root?.querySelector("#appearance-version-text");
   if (label)
-    label.textContent = uiText(build.label) + (root.ownerDocument?.documentElement?.lang === "en" ? ": " : "：") + (build.version || uiText("未获取"));
+    label.textContent =
+      uiText(build.label) +
+      (root.ownerDocument?.documentElement?.lang === "en" ? ": " : "：") +
+      (build.version || uiText("未获取"));
 }

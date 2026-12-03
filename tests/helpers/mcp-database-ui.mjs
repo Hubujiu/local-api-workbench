@@ -122,7 +122,9 @@ export async function exerciseMCPDatabaseUI(page, root) {
     assert.equal(await page.evaluate(() => window.mcpInjection), undefined);
   }
   await grant();
-  await page.screenshot({ path: uiEvidencePath("local-api-mcp-database-grants.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-mcp-database-grants.png"),
+  });
   let abortDelete = true;
   const routeHandler = async (route) => {
     if (route.request().method() === "DELETE" && abortDelete) {

@@ -6,7 +6,9 @@ import { preparePlanDraft } from "./plan-create-ui.mjs";
 export async function exercisePlanStructureEditor(page) {
   await createImportOwnershipFixture(page);
   await page.locator('[data-page="plans"]').click();
-  await preparePlanDraft(page, "Nested plan editor initial", { addStep: false });
+  await preparePlanDraft(page, "Nested plan editor initial", {
+    addStep: false,
+  });
   await page.locator("#save-plan-details").click();
   await page.locator("#run-plan").waitFor();
   await page.locator("#edit-plan").click();

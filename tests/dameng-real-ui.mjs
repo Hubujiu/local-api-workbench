@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, _electron as electron } from "playwright";
-import { desktopLayout } from "../desktop/build-layout.mjs";
+import { chromium } from "playwright";
 import { createApp } from "../src/server.mjs";
 import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 
@@ -20,7 +19,6 @@ assert.ok(
 const config = JSON.parse(
   await readFile(process.env.LOCALAPI_DAMENG_REAL_CONFIG, "utf8"),
 );
-const desktop = process.argv.includes("--desktop");
 const root = await mkdtemp(join(tmpdir(), "workbench-dm8-real-ui-"));
 const name = "DM8 read fixture";
 const rows = [
@@ -30,24 +28,15 @@ const rows = [
     PAYLOAD: { type: "blob", base64: "AAH/" },
   },
 ];
-let host, browser, app;
+let browser, app;
 try {
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    page = await host.firstWindow();
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-    });
-    page = await browser.newPage();
-    await page.goto(app.launchUrl);
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+  });
+  const page = await browser.newPage();
+  await page.goto(app.launchUrl);
   page.setDefaultTimeout(15000);
   const db = (id) => page.locator("#db-" + id);
   const fillSecret = async (id, value) => {
@@ -122,10 +111,7 @@ try {
       result.scrollTo(0, result.scrollHeight),
     );
     await db("result").screenshot({
-      path: join(
-        process.env.DM8_UI_EVIDENCE,
-        desktop ? "dm8-desktop-row.png" : "dm8-browser-row.png",
-      ),
+      path: join(process.env.DM8_UI_EVIDENCE, "dm8-browser-row.png"),
     });
   }
 
@@ -151,7 +137,6 @@ try {
     .waitFor();
 } finally {
   try {
-    await host?.close();
     await browser?.close();
   } finally {
     await app?.close();
@@ -163,4 +148,4 @@ try {
     });
   }
 }
-console.log(desktop ? "DESKTOP_DM8_REAL_UI_PASS" : "BROWSER_DM8_REAL_UI_PASS");
+console.log("BROWSER_DM8_REAL_UI_PASS");

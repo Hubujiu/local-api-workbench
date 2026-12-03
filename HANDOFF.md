@@ -53,10 +53,10 @@ gRPC 原版预览页显示「开发中」。设计页测试并保存后，方法
 
 ```sh
 npm ci
-LOCAL_API_DATA="$(mktemp -d)" npm start
+LOCAL_API_DATA="$(mktemp -d)" npm run start:server
 ```
 
-在另一个终端运行相关专项。浏览器专项需要 Playwright 和 Chromium，使用系统 Chromium 时设置 `CHROMIUM_PATH`。桌面专项需要本平台 Electron 构建、可用的桌面和系统剪贴板。
+在另一个终端运行相关专项。浏览器专项需要 Playwright 和 Chromium，使用系统 Chromium 时设置 `CHROMIUM_PATH`。桌面专项通过 NSH 工具链运行，需要桌面和系统剪贴板时使用对应平台的原生目标。
 
 ```sh
 npm run check

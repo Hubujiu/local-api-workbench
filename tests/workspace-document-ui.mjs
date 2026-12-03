@@ -365,8 +365,13 @@ try {
     await page
       .getByRole("heading", { name: "项目文档", exact: true })
       .waitFor();
-    const article = page.locator("article").filter({ has: page.getByRole("heading", { name: newTitle, exact: true }) });
-    assert.equal(await article.getByRole("button", { name: "在 APIs 中打开" }).count(), 1);
+    const article = page.locator("article").filter({
+      has: page.getByRole("heading", { name: newTitle, exact: true }),
+    });
+    assert.equal(
+      await article.getByRole("button", { name: "在 APIs 中打开" }).count(),
+      1,
+    );
     assert.equal(await page.locator("#export-docs").count(), 1);
   }
   assert.deepEqual(errors, []);

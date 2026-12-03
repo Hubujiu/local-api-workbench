@@ -2,7 +2,9 @@ import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export function requestCurlAction(debug) {
-  return debug ? uiHTML`<button id="curl" type="button" title="生成代码" aria-label="生成 cURL" aria-haspopup="dialog">${icon("curl-code")}</button>` : "";
+  return debug
+    ? uiHTML`<button id="curl" type="button" title="生成代码" aria-label="生成 cURL" aria-haspopup="dialog">${icon("curl-code")}</button>`
+    : "";
 }
 
 export function httpRequestActions({ debug, busy, cancel, dirty }) {

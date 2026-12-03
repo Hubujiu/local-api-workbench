@@ -133,7 +133,9 @@ export async function openRecentPreview(
   dialog.dataset.kind = kind;
   download.hidden = !exportRecord;
   download.onclick = exportRecord || null;
-  content.innerHTML = uiHTML('<p role="status" class="muted">正在读取预览…</p>');
+  content.innerHTML = uiHTML(
+    '<p role="status" class="muted">正在读取预览…</p>',
+  );
   dialog.addEventListener(
     "close",
     () => {

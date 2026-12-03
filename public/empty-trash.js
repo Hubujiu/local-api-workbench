@@ -106,8 +106,9 @@ export function openRecycleBin(
     previousPage.disabled = pageNumber <= 1;
     nextPage.disabled = pageNumber >= pages;
     if (!rows.length) {
-      list.innerHTML =
-        uiHTML('<p class="trash-no-results" role="status">没有符合搜索的资源</p>');
+      list.innerHTML = uiHTML(
+        '<p class="trash-no-results" role="status">没有符合搜索的资源</p>',
+      );
       updateSelection();
       return;
     }
@@ -155,12 +156,13 @@ export function openRecycleBin(
     confirmationOpener = trigger;
     feedback.hidden = true;
     const destructive = action !== "restore";
-    body.querySelector("#trash-confirm-heading").textContent =
-      uiText(action === "clear"
+    body.querySelector("#trash-confirm-heading").textContent = uiText(
+      action === "clear"
         ? "确定清空吗？"
         : destructive
           ? "是否确定删除？"
-          : "恢复回收站资源");
+          : "恢复回收站资源",
+    );
     confirm.textContent = uiText(destructive ? "确定" : "确认恢复");
     confirm.className = destructive ? "danger" : "primary";
     body.querySelector("#trash-confirm-message").textContent = destructive

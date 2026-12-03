@@ -6,20 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as grpc from "@grpc/grpc-js";
 import * as loader from "@grpc/proto-loader";
-import { chromium, _electron as electron } from "playwright";
+import { chromium } from "playwright";
 import protobuf from "protobufjs";
-import { desktopLayout } from "../desktop/build-layout.mjs";
 import { Store } from "../src/runtime.mjs";
 import { createApp } from "../src/server.mjs";
 import { extendedProtocolFixture } from "./fixtures/apipost-extended-protocols.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "workbench-grpc-metadata-ui-"));
-const desktop = process.argv.includes("--desktop");
 const peer = new grpc.Server();
 const received = new EventEmitter();
 const calls = [];
 const advancedCalls = [];
-let app, browser, host, child, exited;
+let app, browser;
 try {
   const nativePath = process.env.GRPC_NATIVE_METADATA_CLIPBOARD;
   const source = nativePath
@@ -83,36 +81,21 @@ try {
   });
   method.url = "127.0.0.1:" + port;
   const clipboard = JSON.stringify(source);
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    child = host.process();
-    exited = once(child, "exit");
-    page = await host.firstWindow();
-    await host.evaluate(
-      ({ clipboard }, value) => clipboard.writeText(value),
-      clipboard,
-    );
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-      args: ["--no-sandbox"],
-    });
-    page = await browser.newPage({
-      permissions: ["clipboard-read", "clipboard-write"],
-      viewport: { width: 1280, height: 900 },
-    });
-    await page.goto(app.launchUrl);
-    await page.evaluate(
-      (value) => navigator.clipboard.writeText(value),
-      clipboard,
-    );
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+    args: ["--no-sandbox"],
+  });
+  const page = await browser.newPage({
+    permissions: ["clipboard-read", "clipboard-write"],
+    viewport: { width: 1280, height: 900 },
+  });
+  await page.goto(app.launchUrl);
+  await page.evaluate(
+    (value) => navigator.clipboard.writeText(value),
+    clipboard,
+  );
   page.setDefaultTimeout(10000);
   await page.locator("#add-request").click();
   await page.locator("#new-folder").click();
@@ -270,9 +253,7 @@ try {
     exact: true,
   });
   const readClipboard = () =>
-    host
-      ? host.evaluate(({ clipboard }) => clipboard.readText())
-      : page.evaluate(() => navigator.clipboard.readText());
+    page.evaluate(() => navigator.clipboard.readText());
   const reviewCopy = async () => {
     await exportButton.click();
     await exportDialog
@@ -357,16 +338,10 @@ try {
       { key: "x-proof-template", value: "{{sample}}", is_checked: 1 },
     );
   const newClipboard = JSON.stringify(advanced);
-  if (host)
-    await host.evaluate(
-      ({ clipboard }, value) => clipboard.writeText(value),
-      newClipboard,
-    );
-  else
-    await page.evaluate(
-      (value) => navigator.clipboard.writeText(value),
-      newClipboard,
-    );
+  await page.evaluate(
+    (value) => navigator.clipboard.writeText(value),
+    newClipboard,
+  );
   await folder
     .getByText(folderName, { exact: true })
     .click({ button: "right" });
@@ -434,20 +409,10 @@ try {
     await writeFile(process.env.GRPC_ADVANCED_METADATA_EXPORT, advancedCopy, {
       mode: 0o600,
     });
-  if (host) {
-    await host.evaluate(({ app }) => setTimeout(() => app.quit(), 30));
-    assert.deepEqual(await exited, [0, null]);
-  }
 } finally {
   await browser?.close();
-  if (child && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
-    await exited;
-  }
   await app?.close();
   peer.forceShutdown();
   await rm(root, { recursive: true, force: true });
 }
-console.log(
-  desktop ? "DESKTOP_GRPC_METADATA_UI_PASS" : "GRPC_METADATA_UI_PASS",
-);
+console.log("GRPC_METADATA_UI_PASS");

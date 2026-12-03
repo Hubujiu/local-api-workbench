@@ -5,9 +5,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, _electron as electron } from "playwright";
+import { chromium } from "playwright";
 import { Server } from "socket.io";
-import { desktopLayout } from "../desktop/build-layout.mjs";
 import { createApp } from "../src/server.mjs";
 import { extendedProtocolFixture } from "./fixtures/apipost-extended-protocols.mjs";
 
@@ -26,8 +25,7 @@ io.on("connection", (socket) => {
 });
 peer.listen(0, "127.0.0.1");
 await once(peer, "listening");
-const desktop = process.argv.includes("--desktop");
-let app, browser, host, child, exited;
+let app, browser;
 try {
   const node = process.env.SOCKETIO_NATIVE_LISTENER_CLIPBOARD
     ? JSON.parse(
@@ -160,36 +158,21 @@ try {
   };
   const listener = node.request.event.parameter[0];
   assert.equal(listener.value, "1");
-  let page;
-  if (desktop) {
-    host = await electron.launch({
-      executablePath: desktopLayout().executable,
-      env: { ...process.env, LOCAL_API_DESKTOP_DATA: root },
-    });
-    child = host.process();
-    exited = once(child, "exit");
-    page = await host.firstWindow();
-    await host.evaluate(
-      ({ clipboard }, value) => clipboard.writeText(value),
-      JSON.stringify(node),
-    );
-  } else {
-    app = await createApp({ root, port: 0 });
-    browser = await chromium.launch({
-      executablePath: chromiumExecutable,
-      headless: true,
-      args: ["--no-sandbox"],
-    });
-    page = await browser.newPage({
-      permissions: ["clipboard-read", "clipboard-write"],
-      viewport: { width: 1280, height: 900 },
-    });
-    await page.goto(app.launchUrl);
-    await page.evaluate(
-      (value) => navigator.clipboard.writeText(value),
-      JSON.stringify(node),
-    );
-  }
+  app = await createApp({ root, port: 0 });
+  browser = await chromium.launch({
+    executablePath: chromiumExecutable,
+    headless: true,
+    args: ["--no-sandbox"],
+  });
+  const page = await browser.newPage({
+    permissions: ["clipboard-read", "clipboard-write"],
+    viewport: { width: 1280, height: 900 },
+  });
+  await page.goto(app.launchUrl);
+  await page.evaluate(
+    (value) => navigator.clipboard.writeText(value),
+    JSON.stringify(node),
+  );
   page.setDefaultTimeout(10000);
   await page.locator("#add-request").click();
   await page.locator("#new-folder").click();
@@ -742,29 +725,25 @@ try {
     );
   }
 
-  let exported;
-  if (!desktop) {
-    await exportButton.click();
-    await confirmScope();
-    await exportDialog.getByText(/手动导入文件时会跳过 Socket.IO/).waitFor();
-    await exportDialog.locator("#scoped-export-accept").check();
-    const download = page.waitForEvent("download").catch(() => null);
-    await confirm.click();
-    const file = await download;
-    assert.ok(file, "Selected-interface export did not produce a download");
-    const payload = JSON.parse(await readFile(await file.path(), "utf8"));
-    assert.deepEqual(
-      payload.apis.map((item) => item.target_type),
-      ["folder", "socketio"],
-    );
-    exported = payload.apis.at(-1);
-    verifyDefinition(exported);
-    if (process.env.SOCKETIO_LISTENER_EXPORT_FILE)
-      await file.saveAs(process.env.SOCKETIO_LISTENER_EXPORT_FILE);
-  }
-  const readClipboard = host
-    ? () => host.evaluate(({ clipboard }) => clipboard.readText())
-    : () => page.evaluate(() => navigator.clipboard.readText());
+  await exportButton.click();
+  await confirmScope();
+  await exportDialog.getByText(/手动导入文件时会跳过 Socket.IO/).waitFor();
+  await exportDialog.locator("#scoped-export-accept").check();
+  const download = page.waitForEvent("download").catch(() => null);
+  await confirm.click();
+  const file = await download;
+  assert.ok(file, "Selected-interface export did not produce a download");
+  const payload = JSON.parse(await readFile(await file.path(), "utf8"));
+  assert.deepEqual(
+    payload.apis.map((item) => item.target_type),
+    ["folder", "socketio"],
+  );
+  const exported = payload.apis.at(-1);
+  verifyDefinition(exported);
+  if (process.env.SOCKETIO_LISTENER_EXPORT_FILE)
+    await file.saveAs(process.env.SOCKETIO_LISTENER_EXPORT_FILE);
+  const readClipboard = () =>
+    page.evaluate(() => navigator.clipboard.readText());
   const originalClipboard = await readClipboard();
   const copyChoice = exportDialog.getByRole("radio", {
     name: "Apipost 剪贴板",
@@ -804,20 +783,10 @@ try {
       mode: 0o600,
     });
   assert.equal(connections, 1);
-  if (host) {
-    await host.evaluate(({ app }) => setTimeout(() => app.quit(), 30));
-    assert.deepEqual(await exited, [0, null]);
-  }
 } finally {
   await browser?.close();
-  if (child && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGKILL");
-    await exited;
-  }
   await app?.close();
   await new Promise((resolve) => io.close(resolve));
   await rm(root, { recursive: true, force: true });
 }
-console.log(
-  desktop ? "DESKTOP_SOCKETIO_LISTENERS_UI_PASS" : "SOCKETIO_LISTENERS_UI_PASS",
-);
+console.log("SOCKETIO_LISTENERS_UI_PASS");

@@ -397,7 +397,11 @@ export function normalizeRequest(r = {}) {
   const namedQueries = normalizeGraphQLNamedQueries(r);
   const cache = Object.getOwnPropertyDescriptor(r, "graphqlSchemaCache");
   if (cache) {
-    if (!cache.enumerable || !Object.hasOwn(cache, "value") || editorVersion !== 1)
+    if (
+      !cache.enumerable ||
+      !Object.hasOwn(cache, "value") ||
+      editorVersion !== 1
+    )
       throw Error("GraphQL Schema 缓存无效");
     validateResourceJSON(cache.value);
     readCachedGraphQLSchema(cache.value);
@@ -3407,13 +3411,23 @@ export function importIntoProject(
   let importedFolderSettings;
   if (legacy?.folderSettings) {
     const occupied = activeFolderPaths(project);
-    for (const [path, name] of Object.entries(legacy.folderSettings.folderDisplayNames ?? {})) {
-      if (occupied.has(path) && folderDisplayName(path, project.settings) !== name)
+    for (const [path, name] of Object.entries(
+      legacy.folderSettings.folderDisplayNames ?? {},
+    )) {
+      if (
+        occupied.has(path) &&
+        folderDisplayName(path, project.settings) !== name
+      )
         throw Error("Apipost 同名目录的内部路径与当前目录冲突，请导入新项目");
     }
-    importedFolderSettings = { ...(modern?.metadata.settings ?? project.settings) };
+    importedFolderSettings = {
+      ...(modern?.metadata.settings ?? project.settings),
+    };
     for (const [key, items] of Object.entries(legacy.folderSettings)) {
-      importedFolderSettings[key] = { ...importedFolderSettings[key], ...items };
+      importedFolderSettings[key] = {
+        ...importedFolderSettings[key],
+        ...items,
+      };
     }
   }
   const importedDocuments = mergeImportedDocuments(project, legacy?.documents, {

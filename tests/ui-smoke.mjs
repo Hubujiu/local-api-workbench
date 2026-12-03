@@ -541,7 +541,9 @@ try {
         builtinPanelBox.y + builtinPanelBox.height,
     "builtin picker stays in view after insertion",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-builtin-variables.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-builtin-variables.png"),
+  });
   await page.locator("#body-code").fill(originalBody);
 
   await page.locator("#toggle-parameter-helper").click();
@@ -725,7 +727,9 @@ try {
   );
   await page.locator('[data-param="body"]').click();
 
-  await page.screenshot({ path: uiEvidencePath("local-api-reference-light.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-reference-light.png"),
+  });
   await captureHTTPWorkbenchBaseline(page);
   const workspaceNav = page.getByRole("navigation", { name: "工作区导航" });
   assert.equal(
@@ -1075,7 +1079,9 @@ try {
   await stepBodyText.evaluate((element) => element.setSelectionRange(9, 9));
   await bodyDynamicRow.locator("[data-step-body-insert]").click();
   await bodyDynamicRow.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-step-body-dynamic.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-step-body-dynamic.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('[data-step-edit="0"]').click();
@@ -1148,7 +1154,9 @@ try {
       .isVisible(),
     true,
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-plan-failure-evidence.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-plan-failure-evidence.png"),
+  });
   await page.locator('[data-plan-tab="plans"]').click();
   await page.locator('[data-step-edit="0"]').click();
   await page
@@ -1273,7 +1281,9 @@ try {
   assert.deepEqual(visualizationLeaks, []);
   page.off("request", observeVisualization);
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-response-visualizer.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-response-visualizer.png"),
+  });
   await saveAndWait("#save");
   const scopeSavedProject = (await app.store.list()).find(
     (item) => !item.archived,
@@ -1372,7 +1382,9 @@ try {
   const csvBox = await page.locator("#load-data").boundingBox();
   assert(csvBox.width >= 500, "CSV editor is wide enough to inspect rows");
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-load-pipeline.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-load-pipeline.png"),
+  });
   await page.locator('[data-mode="debug"]').click();
 
   await page.locator("#import").click();
@@ -1416,7 +1428,9 @@ try {
   );
   await page.screenshot({ path: uiEvidencePath("local-api-dark.png") });
   await page.setViewportSize({ width: 1328, height: 876 });
-  await page.screenshot({ path: uiEvidencePath("local-api-reference-dark.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-reference-dark.png"),
+  });
   await page.setViewportSize({ width: 1000, height: 760 });
   assert(await page.locator("#send").isVisible());
   await page.screenshot({ path: uiEvidencePath("local-api-compact.png") });
@@ -1511,7 +1525,10 @@ try {
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.getByText("已保存 MCP 授权", { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.id), "mcp-config");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    "mcp-config",
+  );
   assert(!/Bearer/.test(await page.locator("#mcp-inline-code").innerText()));
   assert.equal(await page.locator("#save").count(), 0);
   await page.locator("#mcp-reveal-config").click();
@@ -1546,7 +1563,9 @@ try {
   );
   assert(await page.locator("#mcp-copy-config").isDisabled());
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-mcp-access-panel.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-mcp-access-panel.png"),
+  });
   await exerciseMCPDatabaseUI(page, root);
   await page.locator("#mcp-config").click();
   await page.locator("#mcp-enabled").uncheck();
@@ -1794,7 +1813,9 @@ try {
     .locator(".response-body")
     .getByText("JSON value", { exact: false })
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-jsonbody-assertions.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-jsonbody-assertions.png"),
+  });
   await page.locator('[data-response="body"]').click();
 
   await page.locator('[data-open-tab="' + beforeJWTRequest + '"]').click();
@@ -1960,7 +1981,9 @@ try {
     (await page.locator("#function-input").boundingBox()).height <= 90,
     "test input must override generic modal textarea minimum",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-function-validation.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-function-validation.png"),
+  });
   await Promise.all([
     page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.status() === 200,
@@ -2047,7 +2070,10 @@ try {
   await page.getByLabel("状态名称", { exact: true }).fill("已验收");
   await page.getByLabel("状态颜色", { exact: true }).fill("#0f766e");
   await page.locator("[data-interface-status-save]").click();
-  await page.locator(".interface-status-table").getByText("已验收", { exact: true }).waitFor();
+  await page
+    .locator(".interface-status-table")
+    .getByText("已验收", { exact: true })
+    .waitFor();
   await page.locator('[data-page="apis"]').click();
   await page.locator('[data-mode="design"]').click();
   await page.locator('[data-attribute="priority"]').selectOption("high");
@@ -2108,7 +2134,9 @@ try {
   await page.locator("#app").getByText("已验收", { exact: true }).waitFor();
   await page.locator("#app .markdown-content table").waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-markdown-document.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-markdown-document.png"),
+  });
   await saveAndWait();
   await page.locator('.rail [data-page="settings"]').click();
   await page.locator('[data-settings-anchor="settings-environments"]').click();
@@ -2161,7 +2189,9 @@ try {
       .evaluate((element) => element.getBoundingClientRect().height),
     74,
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-variable-definitions.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-variable-definitions.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("[data-edit-variable-definitions]").first().click();
   await page.locator("#variable-add").click();
@@ -2392,7 +2422,9 @@ try {
     exampleFieldsVisible,
     "example fields must not be obscured by the footer at the desktop viewport",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-response-example.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-response-example.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await saveAndWait();
@@ -2601,7 +2633,9 @@ try {
     .getByText("默认表达式未求值: CURRENT_TIMESTAMP(6)", { exact: false })
     .waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-dictionary-ddl.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-dictionary-ddl.png"),
+  });
 
   await page.locator('[data-page="apis"]').click();
   await page.locator('[data-param="query"]').click();
@@ -2713,7 +2747,9 @@ try {
     .waitFor();
   assert.equal(await page.locator("#schema").inputValue(), schemaBeforeVisual);
   await page.locator("[data-schema-reference]").fill("#/$defs/SharedLabel");
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-reference.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-reference.png"),
+  });
   await page.locator("[data-schema-apply]").click();
   await page.locator('[data-schema-edit="1"]').click();
   await page.locator("[data-schema-description]").fill("数量范围保留");
@@ -2742,7 +2778,9 @@ try {
     constraintEnum.y + constraintEnum.height <= constraintFooter.y,
     "enum field must not overlap the save footer",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-constraints.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-constraints.png"),
+  });
   await page.locator(".schema-constraints > summary").click();
   await page.locator("[data-schema-required]").check();
   await page.locator("[data-schema-example]").fill("2");
@@ -2759,7 +2797,9 @@ try {
     .waitFor();
   assert.equal(await page.locator("#dialog").isVisible(), true);
   await page.locator("[data-schema-example]").fill("false");
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-editor.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-editor.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   const visualSchema = JSON.parse(await page.locator("#schema").inputValue());
@@ -2821,7 +2861,9 @@ try {
     });
   assert(stickySchemaHeader.scroll > 0);
   assert(Math.abs(stickySchemaHeader.top - stickySchemaHeader.header) <= 2);
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-identifier-guard.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-identifier-guard.png"),
+  });
   await page
     .locator(".schema-tree tbody tr")
     .filter({ has: page.getByText("metadata-remove", { exact: true }) })
@@ -2909,7 +2951,9 @@ try {
     .locator(".schema-error")
     .getByText("此字段被本地引用使用，请先在JSON中更新引用", { exact: true })
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-compositions.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-compositions.png"),
+  });
   await page.getByRole("button", { name: "关闭", exact: true }).click();
   await page.locator("#schema").fill(JSON.stringify(visualSchema));
   await saveAndWait("#save");
@@ -2982,7 +3026,9 @@ try {
     },
     "schema field focus must not scroll the dialog title or close control away",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-response-schema.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-response-schema.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   const responseDefinitions = JSON.parse(
@@ -3162,7 +3208,9 @@ try {
     "https://fixture.example.test/v1/users/{id}",
   );
   assert.equal(await page.locator("#folder").inputValue(), "Users");
-  await page.screenshot({ path: uiEvidencePath("local-api-apipost-import.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-apipost-import.png"),
+  });
   const modern = modernApipostFixture();
   modern.global.envs[0].server_list[0].uri = fixtureURL;
   modern.apis[1].url = "/auth";
@@ -3480,7 +3528,9 @@ try {
   await page
     .getByLabel("Imported owner", { exact: true })
     .scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-attributes.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-attributes.png"),
+  });
   await page.locator("#env").selectOption({ label: "Imported" });
   await page.locator('[data-mode="debug"]').click();
   await page.locator('[data-param="headers"]').click();
@@ -3543,7 +3593,9 @@ try {
     "second",
   ]);
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-apipost-modern.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-apipost-modern.png"),
+  });
   const importedSample = taskSourceProject.cases.find(
     (item) => item.name === "Imported root sample",
   );
@@ -3566,7 +3618,9 @@ try {
   await page
     .locator(`[data-run-case="${importedSample.id}"]:not([disabled])`)
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-root-sample.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-root-sample.png"),
+  });
   const sampleRequestBeforeGroup = structuredClone(importedSample.request);
   async function addSampleGroup(name, parent = "") {
     await page.locator("#new-case-folder").click();
@@ -3648,7 +3702,9 @@ try {
     assert.equal(moved.folderId, rootCaseGroup);
     assert.deepEqual(moved.request, item.request);
   }
-  await page.screenshot({ path: uiEvidencePath("local-api-case-bulk-move.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-case-bulk-move.png"),
+  });
   await page.reload();
   await page.locator(`[data-request="${taskSourceRequest.id}"]`).click();
   await page.locator('[data-mode="cases"]').click();
@@ -3694,7 +3750,9 @@ try {
     ],
     "kept",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-example-delay.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-example-delay.png"),
+  });
   await page.getByRole("button", { name: "关闭", exact: true }).click();
   await openProjectDocsPreview();
   await page
@@ -3705,7 +3763,9 @@ try {
     .locator(".error-code-document")
     .getByText("导入业务错误说明", { exact: true })
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-error-codes.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-error-codes.png"),
+  });
   await page.locator('.rail [data-page="settings"]').click();
   await page
     .locator('[data-settings-anchor="resource-parameterDescriptions"]')
@@ -3769,7 +3829,9 @@ try {
     .getByText("Fictional modern export / BrowserModel", { exact: true })
     .waitFor();
   await page.getByText("Empty Model Group", { exact: true }).waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-apipost-model.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-apipost-model.png"),
+  });
   const importedModelCard = page.locator(".card").filter({
     has: page.getByText("Fictional modern export / BrowserModel", {
       exact: true,
@@ -3962,7 +4024,9 @@ try {
   await page.locator("#dict-name").fill("JSON Inferred Model");
   await page.locator("#dict-folder").selectOption(movedModelFolder);
   await page.locator("#modal-json").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-model-json-preview.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-model-json-preview.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   const inferredSave = page.waitForResponse(
@@ -4030,7 +4094,9 @@ try {
   assert.deepEqual(ddlSchema.properties.status.enum, ["ready", "a)b"]);
   assert.match(ddlSchema.properties.created.description, /默认表达式未求值/);
   await page.locator("#modal-json").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-model-ddl-preview.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-model-ddl-preview.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await saveAndWait("#save-project");
@@ -4100,7 +4166,9 @@ try {
   assert.deepEqual(xmlSchema.example, xmlExpected);
   assert.equal(xmlSchema.properties.root.properties.flag.type, "string");
   await page.locator("#modal-json").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-model-xml-preview.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-model-xml-preview.png"),
+  });
   assert.deepEqual(xmlLeaks, []);
   page.off("request", observeXML);
   await page.locator("#dialog-save").click();
@@ -4273,7 +4341,9 @@ try {
     await page.locator("#request-name").inputValue(),
     "未保存草稿在MCP进度轮询后保留",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-stdio-progress.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-stdio-progress.png"),
+  });
   releaseMCP();
   const [stdioLine] = await stdioAnswer;
   assert.equal(
@@ -4331,7 +4401,9 @@ try {
     cookieNoticeBox.y >= cookieContentBox.y,
     "Cookie privacy notice must remain visible after save",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-cookie-manager.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-cookie-manager.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#cookie-manager").click();
   await page.locator("#dialog").waitFor({ state: "visible" });
@@ -4547,7 +4619,9 @@ try {
     "cancel must not contact the database",
   );
   page.off("request", recordDatabaseRequest);
-  await page.screenshot({ path: uiEvidencePath("local-api-postgres-write.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-postgres-write.png"),
+  });
   await page.locator("#db-type").selectOption("mysql");
   assert.equal(await page.locator("#db-write-label").isVisible(), false);
   await exerciseMySQLPortUI(page);
@@ -4673,7 +4747,9 @@ try {
   );
   await page.locator('[data-response="body"]').click();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-database-operation.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-database-operation.png"),
+  });
   await page.locator('.rail [data-page="settings"]').click();
   await page.locator('[data-page="database"]').click();
   await page.locator("#db-connections").click();
@@ -4903,7 +4979,9 @@ try {
     .getByText("clickhouse-ui", { exact: false })
     .waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-clickhouse-query.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-clickhouse-query.png"),
+  });
 
   await page.locator('.rail [data-page="settings"]').click();
   await page
@@ -4935,7 +5013,9 @@ try {
     await page.locator("#recursive-folder-scopes").isChecked(),
     true,
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-recursive-scopes.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-recursive-scopes.png"),
+  });
   await page.locator("#recursive-folder-scopes").uncheck();
   await saveAndWait("#save");
   await page.locator('[data-global-add="headers"]').click();
@@ -4957,7 +5037,9 @@ try {
     await page.locator('[data-global-field="headers:0:value"]').inputValue(),
     "shared-value",
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-global-parameters.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-global-parameters.png"),
+  });
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
   await page.locator("#new-request").click();
@@ -5007,7 +5089,9 @@ try {
   );
   await page.locator("#parameter-scope").selectOption("参数目录");
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-folder-parameters.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-folder-parameters.png"),
+  });
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator('[data-mode="debug"]').click();
   await Promise.all([
@@ -5166,7 +5250,9 @@ try {
   await saveAndWait("#save");
   await page.locator("#shared-scripts-card").scrollIntoViewIfNeeded();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-shared-scripts.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-shared-scripts.png"),
+  });
   await page.locator('.rail [data-page="apis"]').click();
   const sharedScriptReply = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/execute"),
@@ -5276,7 +5362,9 @@ try {
   await page.evaluate(() => {
     File.prototype.arrayBuffer = window.originalFileRead;
   });
-  await page.screenshot({ path: uiEvidencePath("local-api-file-selection.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-file-selection.png"),
+  });
 
   const formSchemaProject = await app.store.create(
     "Form schema browser fixture",
@@ -5486,7 +5574,9 @@ try {
     .getByText('"source": "schema"', { exact: false })
     .waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-schema-mock-response.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-schema-mock-response.png"),
+  });
 
   await page.locator('[data-mode="mock"]').click();
   await page.locator("#add-example").click();
@@ -5625,7 +5715,9 @@ try {
   await page.locator('[data-mode="mock"]').click();
   await page.getByText("Edited zero · 201", { exact: true }).waitFor();
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-openapi-examples.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-openapi-examples.png"),
+  });
 
   await page.locator('[data-mode="debug"]').click();
   await page.locator("#url").fill(fixtureURL + "/script-response-wire");
@@ -5675,7 +5767,9 @@ try {
   );
   assert.equal(responseMutationLeaks, 0);
   await page.locator("#toast").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-response-mutation.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-response-mutation.png"),
+  });
 
   await page.locator("#add-request").click();
   await page.locator("#new-request").click();
@@ -5772,7 +5866,9 @@ try {
     .boundingBox();
   assert(expandedBounds.height > 250);
   assert(expandedBounds.width > 600);
-  await page.screenshot({ path: uiEvidencePath("local-api-expanded-script.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-expanded-script.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   assert.equal(
@@ -5876,7 +5972,9 @@ try {
     await page.locator(".assertion-counts").innerText(),
     /通过 2 · 失败 0 · 跳过 1/,
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-skipped-assertion.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-skipped-assertion.png"),
+  });
 
   await page.locator("#add-request").click();
   await page.locator("#new-request").click();
@@ -5963,7 +6061,9 @@ try {
     assert.ok(layout.selectRight <= layout.right + 1, JSON.stringify(layout));
     assert.ok(layout.scroll <= layout.width + 1, JSON.stringify(layout));
   }
-  await page.screenshot({ path: uiEvidencePath("local-api-cookie-encoding.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-cookie-encoding.png"),
+  });
 
   await createFileTarget("Document form fields");
   const privateUploadText = "DOC-UPLOAD-BYTES-DO-NOT-INLINE";
@@ -6028,7 +6128,9 @@ try {
   });
   await page.setViewportSize(previewSize);
   await documentFormCard.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: uiEvidencePath("local-api-document-form-preview.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-document-form-preview.png"),
+  });
   const htmlDocumentDownload = page.waitForEvent("download");
   await page.locator("#export-docs").click();
   await page.locator("#document-format").selectOption("html");
@@ -6329,7 +6431,9 @@ try {
     ],
   );
   await page.locator("#dialog").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-openapi-url-query.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-openapi-url-query.png"),
+  });
   await page.locator('[data-param="before"]').click();
   await revealDebugPreSettings(page);
   page.once("dialog", (dialog) => dialog.accept());
@@ -6347,7 +6451,9 @@ try {
     queryDefinitionDocument.paths["/items"].get.parameters,
   );
   await page.locator("#dialog").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-sdk-openapi-definition.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-sdk-openapi-definition.png"),
+  });
   await page.locator("#url").fill(fixtureURL + "/items/{id}?q=one+two&empty=");
   await page.locator('[data-param="path"]').click();
   await page.locator('[data-add-pair="path"]').click();
@@ -6370,7 +6476,9 @@ try {
   assert.equal(sdkPathParameters.find((p) => p.in === "path").example, "42");
   assert.equal(sdkPathParameters.find((p) => p.in === "path").required, true);
   await page.locator("#dialog").waitFor({ state: "hidden" });
-  await page.screenshot({ path: uiEvidencePath("local-api-sdk-openapi-path.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-sdk-openapi-path.png"),
+  });
 
   // Restore the actual earlier imported project snapshot as a separate copy.
   // Restoration must not execute imported scripts or overwrite its source.
@@ -6427,7 +6535,9 @@ try {
     .locator(".error-code-document")
     .getByText("0007", { exact: true })
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-restored-modern-project.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-restored-modern-project.png"),
+  });
 
   // Independent grouped-source fixture; no mutation of earlier validation inputs.
   await openProjectCreateUI(page);
@@ -6579,7 +6689,9 @@ try {
   await page
     .locator(`[data-run-case="${importedGroupedCase.id}"]:not([disabled])`)
     .waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-sample-groups.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-sample-groups.png"),
+  });
 
   const importedForm = importedGroupProject.requests.find(
     (r) => r.sourceOperationId === "apipost:form-api",
@@ -6601,7 +6713,9 @@ try {
     own: "a+b & c",
   });
   await page.locator("#send:not([disabled])").waitFor();
-  await page.screenshot({ path: uiEvidencePath("local-api-imported-form-defaults.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-imported-form-defaults.png"),
+  });
 
   await openProjectCreateUI(page);
   await page.locator("#new-name").fill("Case batch execution fixture");
@@ -6673,7 +6787,9 @@ try {
       .textContent(),
     /未通过.*500/,
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-case-batch-results.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-case-batch-results.png"),
+  });
   const firstBatchCase = batchBefore.cases.find(
       (c) => c.name === "Batch first",
     ),
@@ -6745,7 +6861,9 @@ try {
     /通过|200/,
   );
   assert.deepEqual(caseBatchHits, ["slow"]);
-  await page.screenshot({ path: uiEvidencePath("local-api-case-batch-cancel.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-case-batch-cancel.png"),
+  });
 
   const batchBackup = await app.store.get(batchProjectId);
   await page.locator("#import").click();
@@ -6948,7 +7066,9 @@ try {
       await readFile(path.join(nativeImportRoot, file.path), "utf8"),
       file.text,
     );
-  await page.screenshot({ path: uiEvidencePath("local-api-native-json-subset.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-native-json-subset.png"),
+  });
   await page.locator('.rail [data-page="settings"]').click();
   await page.locator('[data-settings-anchor="resource-functions"]').click();
   await page.locator("[data-edit-function]").first().click();
@@ -6993,7 +7113,9 @@ try {
     ["integer", "number", "string"],
   );
   await page.locator("#mock-field-value").fill("@natural(8,8)");
-  await page.screenshot({ path: uiEvidencePath("local-api-native-numeric-mock.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-native-numeric-mock.png"),
+  });
   await Promise.all([
     page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.status() === 200,
@@ -7022,7 +7144,9 @@ try {
     .waitFor();
   await page.locator("#mock-field-pattern").fill("{*total,su?,item_[0-9]}");
   await page.locator("#mock-field-value").fill("@float(3,3,2,2)");
-  await page.screenshot({ path: uiEvidencePath("local-api-native-float-mock.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-native-float-mock.png"),
+  });
   await Promise.all([
     page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.status() === 200,
@@ -7043,7 +7167,9 @@ try {
     .click();
   assert.equal(await page.locator("#mock-field-type").inputValue(), "string");
   await page.locator("#mock-field-value").fill("@isoTimestamp()");
-  await page.screenshot({ path: uiEvidencePath("local-api-native-iso-timestamp.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-native-iso-timestamp.png"),
+  });
   await Promise.all([
     page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.status() === 200,
@@ -7249,7 +7375,9 @@ try {
       document.querySelector("#dynamic-result").textContent ===
       JSON.stringify('["EDITED"]'),
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-query-function-template.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-query-function-template.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('[data-param="headers"]').click();
@@ -7291,7 +7419,9 @@ try {
       document.querySelector("#dynamic-result").textContent ===
       JSON.stringify("updated-body &+=#%\n{{literal}}"),
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-form-function-template.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-form-function-template.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await Promise.all([
@@ -7424,7 +7554,9 @@ try {
         }),
       ),
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-body-function-template.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-body-function-template.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await Promise.all([
@@ -7515,7 +7647,9 @@ try {
       document.querySelector("#dynamic-result").textContent ===
       JSON.stringify("env-pipeline"),
   );
-  await page.screenshot({ path: uiEvidencePath("local-api-variable-pipeline.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-variable-pipeline.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await page.locator('[data-param="body"]').click();
@@ -7547,7 +7681,9 @@ try {
       .getBoundingClientRect();
     return result.top >= content.top && result.bottom <= content.bottom;
   });
-  await page.screenshot({ path: uiEvidencePath("local-api-embedded-body-template.png") });
+  await page.screenshot({
+    path: uiEvidencePath("local-api-embedded-body-template.png"),
+  });
   await page.locator("#dialog-save").click();
   await page.locator("#dialog").waitFor({ state: "hidden" });
   await Promise.all([
@@ -7629,7 +7765,9 @@ try {
   await exerciseExecutionWriteOwnership(page);
   assert.deepEqual(errors, []);
 } catch (error) {
-  await page.screenshot({ path: uiEvidencePath("local-api-failure.png") }).catch(() => {});
+  await page
+    .screenshot({ path: uiEvidencePath("local-api-failure.png") })
+    .catch(() => {});
   console.error(
     "UI_FAILURE_STATE",
     await page
@@ -7644,7 +7782,9 @@ try {
   stdioChild?.kill();
   try {
     await page.close();
-    await browserContext.tracing.stop({ path: uiEvidencePath("local-api-trace.zip") });
+    await browserContext.tracing.stop({
+      path: uiEvidencePath("local-api-trace.zip"),
+    });
   } finally {
     await browserContext.close();
     await browser.close();
