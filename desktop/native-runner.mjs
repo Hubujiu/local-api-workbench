@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { nativeShellVersion } from "./native-sdk.mjs";
 
-const version = "0.7.2";
 export async function buildRunner(platform, output) {
   const crate = "nsh-" + platform + "-app";
   const name = crate + (platform === "windows" ? ".exe" : "");
@@ -22,7 +22,7 @@ export async function buildRunner(platform, output) {
   const prefix = path.join(
     cache,
     "runners",
-    version + "-" + platform + "-" + process.arch,
+    nativeShellVersion + "-" + platform + "-" + process.arch,
   );
   execFileSync(
     "cargo",
@@ -30,7 +30,7 @@ export async function buildRunner(platform, output) {
       "install",
       "--locked",
       "--version",
-      "=" + version,
+      "=" + nativeShellVersion,
       "--no-default-features",
       "--features",
       features.join(","),

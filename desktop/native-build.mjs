@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { buildRunner, verifyRunner } from "./native-runner.mjs";
-import { nativeCLI } from "./native-sdk.mjs";
+import { nativeCLI, nativeShellVersion } from "./native-sdk.mjs";
 
 const exec = promisify(execFile);
 export async function buildNativeWindow(output, version) {
@@ -27,9 +27,10 @@ export async function buildNativeWindow(output, version) {
     process.stderr.write(result.stderr);
   } catch (error) {
     if (error.code === "ENOENT")
-      throw Error("请安装 Native Shell 0.7.2，或通过 NSH_CLI 指定 nsh 程序。", {
-        cause: error,
-      });
+      throw Error(
+        `请安装 Native Shell ${nativeShellVersion}，或通过 NSH_CLI 指定 nsh 程序。`,
+        { cause: error },
+      );
     throw error;
   } finally {
     await rm(runtime, { recursive: true, force: true });

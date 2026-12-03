@@ -10,20 +10,20 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const release = "0.7.2";
+export const nativeShellVersion = "0.8.0";
 const checksums = {
   "linux-arm64":
-    "8ac73c12fb0936707eb2216f66b63c2b359bcb9d4b553c2cca13e6add5af84b0",
+    "29f26339e41945a3b968b934db8cdfec41eb263d0f4a0d19e406423fcbe59160",
   "linux-x86_64":
-    "cb087e1e6afeb4ce4c2e70d8f803ccffe376b0a73d48605e492ec50fbbd45bec",
+    "fe6790b05448eae72c31638d998022c11053e5eeca8d01f3a846088e8d266f8c",
   "macos-arm64":
-    "cac434767b137f0ba98e4bf609bcffa3daaa87f858c0036235a4be4a36986a42",
+    "b1e2c66a6bc33ccfc46d32fddf1ff7c28afa4cb77634524b5e614a0cbb6d2dd9",
   "macos-x86_64":
-    "b90c0d60e28cf48576b0bd39f0273755288ab3b30dde7373bfa373247534796b",
+    "3389b7a3ac5da147394370837928f2ce24ce5e2359230693af1368c719231587",
   "windows-arm64":
-    "bc31a0682a0906929f5e8420cb955cd976384e606a8ce1629208431dd0458c30",
+    "723c940e0de555f531cd8907455e140cc5024668005cccb94ab63f6bf44bb15d",
   "windows-x86_64":
-    "f22684757c75e744a3ede334ee0f3c395970f81e975349f33295d61734b7d640",
+    "fb6fcd2b3822572dfbfe55170c3b1013b41209948bc19a164e53e102bd5d5761",
 };
 
 async function releaseStream(url, agent) {
@@ -42,7 +42,11 @@ async function releaseStream(url, agent) {
       !response.headers.location
     )
       throw Error(
-        "下载 NSH " + release + " 失败 (HTTP " + response.statusCode + ")",
+        "下载 NSH " +
+          nativeShellVersion +
+          " 失败 (HTTP " +
+          response.statusCode +
+          ")",
       );
     url = new URL(response.headers.location, url);
     if (url.protocol !== "https:") throw Error("NSH 下载重定向必须使用 HTTPS");
@@ -54,7 +58,7 @@ export async function nativeCLI() {
   if (process.env.NSH_CLI) return process.env.NSH_CLI;
   try {
     const { stdout } = await run("nsh", ["--version"]);
-    if (stdout.trim().split(/\s+/)[1] === release) return "nsh";
+    if (stdout.trim().split(/\s+/)[1] === nativeShellVersion) return "nsh";
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
@@ -68,7 +72,7 @@ export async function nativeCLI() {
   const root = fileURLToPath(
     new URL("./native-ui/.nsh/toolchains/", import.meta.url),
   );
-  const destination = path.join(root, release + "-" + target);
+  const destination = path.join(root, nativeShellVersion + "-" + target);
   const command = path.join("bin", platform === "windows" ? "nsh.exe" : "nsh");
   const binary = path.join(destination, command);
   try {
@@ -85,7 +89,7 @@ export async function nativeCLI() {
       "nsh-" + target + (platform === "windows" ? ".zip" : ".tar.gz");
     const response = await releaseStream(
       "https://github.com/longbridge/nsh/releases/download/v" +
-        release +
+        nativeShellVersion +
         "/" +
         asset,
       agent,
