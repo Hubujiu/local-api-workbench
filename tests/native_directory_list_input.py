@@ -23,6 +23,7 @@ def exercise_directory_list(win, keys, paste, capture, project, api, until):
     try:
         keys("windowsize", "--sync", win, "1363", "1023")
         click(directory, roles.PUSH_BUTTON, "全部接口")
+        click("接口列表", roles.PAGE_TAB)
         until(lambda: item(read) and item(write), "the nested and direct directory rows")
         assert not item("外部资源")
         assert item(write)[1] - item(read)[1] == 42

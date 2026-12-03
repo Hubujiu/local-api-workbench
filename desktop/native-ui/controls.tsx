@@ -144,6 +144,7 @@ export function Button(p: {
   icon?: string;
   size?: number;
   primary?: boolean;
+  gradient?: boolean;
   selected?: boolean;
   pressed?: boolean;
   role?: "button" | "tab";
@@ -217,13 +218,17 @@ export function Button(p: {
         borderRadius: 5,
         justifyContent: "center",
         flexShrink: 0,
-        borderWidth: p.outline ? 1 : 0,
-        borderColor: colors().edge,
+        borderWidth: p.outline || p.gradient ? 1 : 0,
+        borderColor: p.gradient ? colors().blue : colors().edge,
         backgroundColor: p.primary
           ? colors().blue
           : p.selected
             ? colors().soft
             : "transparent",
+        backgroundImage: p.gradient
+          ? "linear-gradient(180deg,rgba(255,255,255,0.12),rgba(255,255,255,0))"
+          : undefined,
+        boxShadow: p.gradient ? "0 1px 2px rgba(59,91,219,0.32)" : undefined,
         opacity: p.disabled ? 0.48 : 1,
         transitionProperty: "background-color, opacity",
         transitionDuration: reduceMotion() ? 0 : 140,

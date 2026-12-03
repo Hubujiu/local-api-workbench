@@ -21,7 +21,7 @@ import {
   DirectoryColumnsMenu,
   DirectoryFiltersMenu,
 } from "./DirectoryListMenus";
-import { createDirectoryListState } from "./directory-list-state";
+import type { DirectoryListState } from "./directory-list-state";
 import type { RecordData, Workspace } from "./workspace";
 
 const widths: Record<string, number> = {
@@ -52,11 +52,10 @@ function methodColor(name: string) {
 export function DirectoryList(p: {
   w: Workspace;
   path: string;
+  state: DirectoryListState;
   openProtocol?: (kind: string, row: RecordData) => void;
 }) {
-  const w = p.w;
-  const state = w.directoryLists.get(p.path) ?? createDirectoryListState();
-  w.directoryLists.set(p.path, state);
+  const { w, state } = p;
   const viewport = signal(0),
     refreshing = signal(false);
   const records = computed(() => {

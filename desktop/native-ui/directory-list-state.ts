@@ -9,8 +9,16 @@ export function createDirectoryListState() {
   const hidden = signal(new Set<string>()),
     selected = signal(new Set<string>());
   const filters = signal<DirectoryFilter[]>([]);
-  const activePanel = signal("list"),
-    parameter = signal("headers");
+  const activePanel = signal("description"),
+    parameter = signal("headers"),
+    descriptionMode = signal<"source" | "both" | "preview">("both"),
+    descriptionExpanded = signal(false),
+    descriptionLinked = signal(true);
+  const descriptionPosition = {
+    source: 0,
+    preview: 0,
+    selection: { start: 0, end: 0 },
+  };
   let sequence = 0;
   function chooseRows(keys: string[], on: boolean) {
     const next = new Set(selected());
@@ -58,6 +66,10 @@ export function createDirectoryListState() {
     filters,
     activePanel,
     parameter,
+    descriptionMode,
+    descriptionExpanded,
+    descriptionLinked,
+    descriptionPosition,
     chooseRows,
     showColumn,
     updateFilter,

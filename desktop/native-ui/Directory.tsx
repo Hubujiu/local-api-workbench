@@ -1,233 +1,237 @@
-import { View, signal } from "nsh";
+import { Scroll, View, signal, windowSize } from "nsh";
 import { openSavedShare } from "./share-data";
 import { DirectoryList } from "./DirectoryList";
 import { DirectoryParameters } from "./DirectoryParameters";
-import { saveDirectoryScopes } from "./directory-scopes";
+import { DirectorySettings } from "./DirectorySettings";
+import { directoryDetails, editDirectoryDetails } from "./directory-scopes";
 import { createDirectoryListState } from "./directory-list-state";
 import { adjacentTab } from "./DesignTabs";
-import { TextView } from "nsh/base";
-import { folderDisplayName } from "../../public/folder-tree.js";
 import { Button, Field, Label, caption, colors, row } from "./controls";
 import type { Workspace, RecordData } from "./workspace";
 
+const panels = [
+  ["description", "目录设置"],
+  ["parameters", "目录参数"],
+  ["list", "接口列表"],
+];
+
 export function Directory(p: {
   w: Workspace;
-  editFolder?: (path: string, trigger: any) => void;
+  path: string;
+  save: () => Promise<void>;
   openProtocol?: (name: string, item: RecordData) => void;
 }) {
-  const w = p.w,
-    path = () => w.activeFolder(),
-    owner = () => w.project()!;
-  const state = w.directoryLists.get(path()) || createDirectoryListState();
-  w.directoryLists.set(path(), state);
-  const tab = state.activePanel,
-    preview = signal(false);
-  let nameButton: any, shareButton: any;
-  const tabs = [
-    ["description", "目录设置"],
-    ["parameters", "目录参数"],
-    ["list", "接口列表"],
-  ];
+  const { w, path } = p;
+  const owner = () => w.project()!;
+  const state = w.directoryLists.get(path) || createDirectoryListState();
+  w.directoryLists.set(path, state);
+  const tab = state.activePanel;
+  const frame = signal(650);
+  const compact = () => windowSize().width <= 650;
+  const stacked = () => windowSize().width <= 500;
+  const expanded = () => tab() === "description" && state.descriptionExpanded();
+  const editorHeight = () =>
+    Math.max(
+      320,
+      frame() -
+        31 -
+        (expanded() ? 0 : compact() ? 242 : 169) -
+        (stacked() && !expanded() ? 43 : 0),
+    );
+  const busy = () => w.lifecycle() || w.saving() || w.savingDirectoryScopes();
+  let shareButton: any;
   const tabControls = new Map<string, any>();
   function choose(key: string) {
     tab.set(key);
     requestAnimationFrame(() => tabControls.get(key)?.focus());
   }
-  async function save() {
-    if (!(await saveDirectoryScopes(w, [path()]))) await w.save();
-  }
-  const retained = () =>
-    owner().settings?.nativeInheritance?.folders?.find(
-      (f: RecordData) => f.path === path(),
-    );
-  const description = () =>
-    owner().settings?.folderDescriptions?.[path()] ??
-    retained()?.description ??
-    "";
-  const changeDescription = (value: string) => {
-    if (retained()) return;
-    const settings = owner().settings || {};
-    const all = { ...settings.folderDescriptions };
-    if (value) all[path()] = value;
-    else delete all[path()];
-    w.updateProject({ settings: { ...settings, folderDescriptions: all } });
-  };
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ ...row, height: 36, gap: 6 }}>
-        <Label>{caption("名称")}</Label>
-        <Button
-          id="directory-heading"
-          title={caption("编辑目录名称")}
-          outline
-          bind={(v) => (nameButton = v)}
-          onPress={() => p.editFolder?.(path(), nameButton)}
+    <Scroll
+      testID="directory-workspace"
+      onLayout={(event) => frame.set(event.bounds.size.height)}
+      style={{
+        flex: 1,
+        minHeight: 0,
+        minWidth: 0,
+        paddingHorizontal: 13,
+        paddingTop: 18,
+        paddingBottom: 13,
+        backgroundColor: colors().bg,
+      }}
+    >
+      <View style={{ gap: 12, minWidth: 0 }}>
+        <View
           style={{
-            width: 312,
-            flexShrink: 1,
-            minWidth: 0,
-            height: 36,
-            justifyContent: "flex-start",
+            ...row,
+            gap: 8,
+            flexDirection: stacked() ? "column" : "row",
+            display: expanded() ? "none" : "flex",
           }}
         >
-          <Label size={14} bold style={{ flex: 1, minWidth: 0 }}>
-            {folderDisplayName(path(), owner().settings)}
-          </Label>
-        </Button>
-        <View style={{ flex: 1 }} />
-        <Button
-          title={caption("分享")}
-          label={caption("分享")}
-          outline
-          bind={(v) => (shareButton = v)}
-          style={{ height: 35 }}
-          onPress={() => {
-            const directory = path(),
-              projectId = owner().id;
-            w.act(() =>
-              openSavedShare(
-                w,
-                "folder",
-                directory,
-                () => w.pane() === "directory" && path() === directory,
-                () =>
-                  requestAnimationFrame(() => {
-                    if (w.project()?.id === projectId && path() === directory)
-                      shareButton?.focus();
-                  }),
-              ),
-            );
-          }}
-        />
-        <Button
-          id="directory-save"
-          label={caption("保存")}
-          primary
-          style={{ height: 35 }}
-          disabled={w.saving() || w.savingDirectoryScopes()}
-          onPress={() => w.act(save)}
-        />
-      </View>
-      <View
-        style={{
-          ...row,
-          alignSelf: "flex-start",
-          height: 35,
-          gap: 3,
-          borderWidth: 1,
-          borderColor: colors().line,
-          borderRadius: 8,
-          paddingHorizontal: 4,
-          backgroundColor: colors().top,
-        }}
-      >
-        <Each of={tabs} key={(item) => item[0]}>
-          {(item) => (
-            <Button
-              id={
-                "directory-" +
-                (item()[0] === "description" ? "settings" : item()[0]) +
-                "-tab"
+          <View
+            style={{
+              ...row,
+              flex: stacked() ? undefined : 1,
+              alignSelf: "stretch",
+              minWidth: 0,
+              gap: 3,
+            }}
+          >
+            <Label>{caption("名称")}</Label>
+            <Field
+              id="directory-heading"
+              label={caption("名称")}
+              value={
+                directoryDetails(owner(), path, w.directoryScopeDrafts()[path])
+                  .name
               }
-              role="tab"
-              label={caption(item()[1])}
-              selected={tab() === item()[0]}
-              tabStop={tab() === item()[0]}
-              bind={(v) => {
-                if (v) tabControls.set(item()[0], v);
-                else tabControls.delete(item()[0]);
-              }}
-              onPress={() => choose(item()[0])}
-              onKey={(key) => {
-                const next = adjacentTab(
-                  tabs.map((item) => item[0]),
-                  item()[0],
-                  key,
-                );
-                if (next) choose(next);
-              }}
+              change={(name) => editDirectoryDetails(w, path, { name })}
+              disabled={busy()}
+              revealStart
+              maxLength={500}
               style={{
-                height: 27,
-                backgroundColor:
-                  tab() === item()[0] ? colors().surface : "transparent",
+                width: stacked() ? undefined : 312,
+                flex: stacked() ? 1 : undefined,
+                flexShrink: 1,
+                minWidth: 0,
+                height: 37,
+                paddingHorizontal: 8,
+                borderColor: colors().line,
+                fontSize: 14,
+                fontWeight: "600",
               }}
             />
-          )}
-        </Each>
-      </View>
-      <If when={tab() === "parameters"}>
-        {() => (
-          <DirectoryParameters
-            w={w}
-            path={path()}
-            active={state.parameter()}
-            choose={state.parameter.set}
-          />
-        )}
-      </If>
-      <If when={tab() !== "parameters"}>
-        {() => (
-          <If
-            when={tab() === "list"}
-            else={
-              <View style={{ gap: 8 }}>
-                <If when={!retained()}>
-                  {() => (
-                    <View style={{ ...row, gap: 4 }}>
-                      <Button
-                        label={caption("编辑")}
-                        selected={!preview()}
-                        onPress={() => preview.set(false)}
-                      />
-                      <Button
-                        label={caption("预览")}
-                        selected={preview()}
-                        onPress={() => preview.set(true)}
-                      />
-                      <View style={{ flex: 1 }} />
-                      <Button
-                        label={caption("保存")}
-                        outline
-                        onPress={() => w.act(save)}
-                      />
-                    </View>
-                  )}
-                </If>
-                <If
-                  when={preview() || !!retained()}
-                  else={
-                    <Field
-                      label="目录 Markdown 正文"
-                      multiline
-                      value={description()}
-                      change={changeDescription}
-                      style={{ height: 230, fontFamily: "monospace" }}
-                    />
-                  }
-                >
-                  {() => (
-                    <TextView
-                      markdown={description() || caption("暂无详细说明")}
-                      selectable
-                      links="report"
-                      options={{ html: false }}
-                      styles={{ root: { color: colors().text } }}
-                    />
-                  )}
-                </If>
-              </View>
-            }
+          </View>
+          <View
+            style={{
+              ...row,
+              alignSelf: stacked() ? "flex-end" : "auto",
+              gap: 8,
+            }}
           >
-            {() => (
-              <DirectoryList
-                w={w}
-                path={path()}
-                openProtocol={p.openProtocol}
+            <Button
+              title={caption("分享")}
+              label={caption("分享")}
+              outline
+              bind={(v) => (shareButton = v)}
+              style={{ height: 35, minWidth: 52, borderColor: colors().line }}
+              disabled={busy()}
+              onPress={() => {
+                const projectId = owner().id;
+                w.act(() =>
+                  openSavedShare(
+                    w,
+                    "folder",
+                    path,
+                    () => w.pane() === "directory" && w.activeFolder() === path,
+                    () =>
+                      requestAnimationFrame(() => {
+                        if (
+                          w.project()?.id === projectId &&
+                          w.activeFolder() === path
+                        )
+                          shareButton?.focus();
+                      }),
+                  ),
+                );
+              }}
+            />
+            <Button
+              id="directory-save"
+              label={caption("保存")}
+              primary
+              gradient
+              style={{ height: 35, minWidth: 52 }}
+              disabled={busy()}
+              onPress={() => w.act(p.save)}
+            />
+          </View>
+        </View>
+        <View
+          style={{
+            ...row,
+            display: expanded() ? "none" : "flex",
+            alignSelf: "flex-start",
+            height: 35,
+            gap: 2,
+            borderWidth: 1,
+            borderColor: colors().line,
+            borderRadius: 8,
+            paddingHorizontal: 3,
+            backgroundColor: colors().panel,
+          }}
+        >
+          <Each of={panels} key={(item) => item[0]}>
+            {(item) => (
+              <Button
+                id={
+                  "directory-" +
+                  (item()[0] === "description" ? "settings" : item()[0]) +
+                  "-tab"
+                }
+                role="tab"
+                label={caption(item()[1])}
+                selected={tab() === item()[0]}
+                tabStop={tab() === item()[0]}
+                bind={(v) => {
+                  if (v) tabControls.set(item()[0], v);
+                  else tabControls.delete(item()[0]);
+                }}
+                onPress={() => choose(item()[0])}
+                onKey={(key) => {
+                  const next = adjacentTab(
+                    panels.map((panel) => panel[0]),
+                    item()[0],
+                    key,
+                  );
+                  if (next) choose(next);
+                }}
+                style={{
+                  height: 27,
+                  paddingHorizontal: compact() ? 6 : 12,
+                  backgroundColor:
+                    tab() === item()[0] ? colors().surface : "transparent",
+                  boxShadow:
+                    tab() === item()[0]
+                      ? "0 1px 4px rgba(18,30,48,0.13)"
+                      : undefined,
+                }}
               />
             )}
-          </If>
-        )}
-      </If>
-    </View>
+          </Each>
+        </View>
+        <If when={tab() === "description"}>
+          {() => (
+            <DirectorySettings
+              w={w}
+              path={path}
+              state={state}
+              height={editorHeight()}
+              compact={compact()}
+            />
+          )}
+        </If>
+        <If when={tab() === "parameters"}>
+          {() => (
+            <DirectoryParameters
+              w={w}
+              path={path}
+              active={state.parameter()}
+              choose={state.parameter.set}
+            />
+          )}
+        </If>
+        <If when={tab() === "list"}>
+          {() => (
+            <DirectoryList
+              w={w}
+              path={path}
+              openProtocol={p.openProtocol}
+              state={state}
+            />
+          )}
+        </If>
+      </View>
+    </Scroll>
   );
 }

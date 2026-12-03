@@ -465,7 +465,7 @@ test("folder labels open native tabs while the independent disclosure control on
   await app.waitFor("id:directory-heading");
   await app.press("id:directory-settings-tab");
   await app.type("label:目录 Markdown 正文", "## 原生目录说明");
-  await app.press("text:预览");
+  await app.press("id:directory-description-preview");
   await app.waitFor("text:/原生目录说明/");
   await app.keyboard.press("mod+s");
   await app.waitFor("text:已保存到本地");
@@ -4919,6 +4919,7 @@ test("native directory tables search descendants, combine filters and keep selec
   });
   await app.waitFor("id:tree-folder-业务");
   await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
   await app.waitFor("id:directory-row-http:read");
   expect(app.shows("id:directory-row-http:write")).toBe(true);
   expect(app.shows("id:directory-row-http:outside")).toBe(false);
@@ -4987,6 +4988,7 @@ test("native directory pagination clamps when search shrinks the collection", as
   });
   await app.waitFor("id:tree-folder-业务");
   await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
   await app.waitFor("id:directory-row-http:entry-0");
   await app.press("id:directory-page-next");
   await app.waitFor("id:directory-row-http:entry-10");
@@ -5172,4 +5174,164 @@ test("a native directory parameter draft cannot overwrite a scope refreshed from
   await app.waitFor("text:目录参数已在其他位置修改，请重新打开项目核对草稿");
   expect(app.value("id:directory-param-value-0")).toBe("local draft");
   expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
+});
+
+test("native directory settings preserve the blue editor and save the selected folder fields and scope together", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...directoryListFixture(origin),
+      servers: [{ id: "orders", name: "订单服务", baseUrl: origin }],
+      settings: { folderDescriptions: { 归档: "其他目录说明" } },
+    }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.waitFor("id:directory-description-text");
+  expect(app.value("id:directory-heading")).toBe("业务");
+  const service = app.layout("id:directory-settings-service")!,
+    parent = app.layout("id:directory-settings-parent")!,
+    source = app.layout("id:directory-description-source-pane")!,
+    preview = app.layout("id:directory-description-preview-pane")!;
+  expect(service.y).toBe(parent.y);
+  expect(Math.abs(service.width - parent.width) <= 1).toBe(true);
+  expect(source.y).toBe(preview.y);
+  expect(source.height > 600).toBe(true);
+
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", "交易配置");
+  await app.press("id:directory-settings-service");
+  await app.press("id:directory-settings-service-orders");
+  await app.press("id:directory-settings-parent");
+  expect(app.shows("id:directory-settings-parent-业务/订单")).toBe(false);
+  await app.press("id:directory-settings-parent-归档");
+  await app.type("id:directory-description-text", "发布说明");
+  await app.press("id:directory-markdown-bold");
+  expect(app.value("id:directory-description-text")).toBe("发布说明**文字**");
+  await app.keyboard.press("mod+z");
+  expect(app.value("id:directory-description-text")).toBe("发布说明");
+  await app.keyboard.press("mod+shift+z");
+  expect(app.value("id:directory-description-text")).toBe("发布说明**文字**");
+  await app.press("id:directory-description-preview");
+  await app.waitFor("text:发布说明文字");
+  await app.press("id:directory-description-both");
+  await app.press("id:directory-description-zoom");
+  expect(app.layout("id:directory-description")!.y).toBeLessThan(service.y);
+  await app.keyboard.press("Escape");
+  await app.waitUntil(
+    () => app.layout("id:directory-settings-parent")?.y === parent.y,
+  );
+  await app.press("id:directory-parameters-tab");
+  await app.type("id:directory-param-key-0", "X-Directory");
+  await app.type("id:directory-param-value-0", "owned");
+  await app.press("id:directory-settings-tab");
+  expect(app.value("id:directory-description-text")).toBe("发布说明**文字**");
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+
+  await app.press("id:directory-save");
+  await app.waitFor("id:folder-tab-归档/交易配置");
+  const write = app.requests().filter((r) => r.method === "PUT");
+  expect(write.length).toBe(1);
+  const moved = JSON.parse(write[0].body!);
+  const next = "归档/交易配置";
+  expect(moved.folders.includes(next + "/订单")).toBe(true);
+  expect(moved.folders.includes("业务")).toBe(false);
+  expect(moved.settings.folderServices[next]).toBe("orders");
+  expect(moved.settings.folderDescriptions).toEqual({
+    归档: "其他目录说明",
+    [next]: "发布说明**文字**",
+  });
+  expect(moved.settings.folderParameters[next].headers).toEqual([
+    { key: "X-Directory", value: "owned", enabled: true },
+  ]);
+  expect(moved.requests.find((item: any) => item.id === "read").folder).toBe(
+    next + "/订单",
+  );
+  expect(moved.requests.find((item: any) => item.id === "outside").folder).toBe(
+    "",
+  );
+  await app.setViewport(430, 760);
+  const narrow = app.layout("id:directory-settings-parent")!;
+  expect(narrow.y).toBeGreaterThan(
+    app.layout("id:directory-settings-service")!.y,
+  );
+  expect(app.layout("id:directory-save")!.x < 414).toBe(true);
+});
+
+test("native directory settings leave a rejected move editable until the service confirms it", async () => {
+  const owner: any = fixtureProject(directoryListFixture(origin));
+  let attempts = 0;
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server(owner),
+      ["PUT " + origin + "/api/projects/demo"]: (write: any) => {
+        if (++attempts === 1)
+          return { status: 400, body: { error: "目录保存被拒绝" } };
+        return {
+          body: {
+            ...JSON.parse(write.body),
+            revision: 2,
+            configRevision: 2,
+            _diskFingerprint: "b".repeat(64),
+          },
+        };
+      },
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", "第一次");
+  await app.type("id:directory-description-text", "保留这段说明");
+  await app.press("id:directory-save");
+  await app.waitFor("text:目录保存被拒绝");
+  expect(app.shows("id:tree-folder-业务")).toBe(true);
+  expect(app.shows("id:tree-folder-第一次")).toBe(false);
+  expect(app.value("id:directory-description-text")).toBe("保留这段说明");
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", "第二次");
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:tree-folder-第二次");
+  expect(attempts).toBe(2);
+  expect(app.value("id:directory-description-text")).toBe("保留这段说明");
+});
+
+test("saving native directory settings rebases open child drafts and keeps the original tab order", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server(directoryListFixture(origin)),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", "交易");
+  await app.press("label:折叠或展开目录 业务");
+  await app.press("id:tree-folder-业务/订单");
+  await app.type("id:directory-description-text", "子目录草稿");
+  await app.press("id:folder-tab-业务");
+  await app.press("id:directory-save");
+  await app.waitFor("id:folder-tab-交易/订单");
+  expect(app.layout("id:folder-tab-交易")!.x).toBeLessThan(
+    app.layout("id:folder-tab-交易/订单")!.x,
+  );
+  await app.press("id:folder-tab-交易/订单");
+  expect(app.value("id:directory-description-text")).toBe("子目录草稿");
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", "子目录新名");
+  await app.onDialog(() => "保存并关闭");
+  await app.press("label:关闭 订单");
+  await app.waitFor("id:tree-folder-交易/子目录新名");
+  expect(app.shows("id:folder-tab-交易/子目录新名")).toBe(false);
+  const writes = app.requests().filter((r) => r.method === "PUT");
+  expect(writes.length).toBe(2);
+  expect(JSON.parse(writes[1].body!).settings.folderDescriptions).toEqual({
+    "交易/子目录新名": "子目录草稿",
+  });
 });

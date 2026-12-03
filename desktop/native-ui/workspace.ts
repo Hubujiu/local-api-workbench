@@ -33,8 +33,10 @@ import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
 import type { DirectoryListState } from "./directory-list-state";
-import { directoryParameterBasis } from "../../public/directory-parameter-model.js";
-import type { DirectoryScopeDraft } from "./directory-scopes";
+import {
+  directoryScopeBasis,
+  type DirectoryScopeDraft,
+} from "./directory-scopes";
 import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
 import {
@@ -48,6 +50,12 @@ import { recentSavedTrashTargets } from "../../public/recent-saved-trash.js";
 import { localSession, serviceFetch } from "./session.js";
 import { createModelState } from "./model-state";
 export type RecordData = Record<string, any>;
+type ProjectSaveStage = {
+  apply: (project: RecordData) => RecordData;
+  verify: (saved: RecordData) => boolean;
+  error?: string;
+  submitting?: () => void;
+};
 export type Pane =
   | "apis"
   | "directory"
@@ -85,7 +93,7 @@ export function createWorkspace(session: string, desktop?: any) {
       [path]: {
         ...(directoryScopeDrafts()[path] || {
           parameters: {},
-          basis: directoryParameterBasis(project()!.settings, path),
+          basis: directoryScopeBasis(project()!, path),
         }),
         ...patch,
       },
@@ -889,25 +897,14 @@ export function createWorkspace(session: string, desktop?: any) {
     });
     return saveInProgress;
   }
-  async function persist(stage?: { request: RecordData; rules: RecordData[] }) {
+  async function persist(stage?: ProjectSaveStage) {
     const p = project();
     if (!p) return;
     importGuard.assertCanSave(p.id);
     const epoch = generation,
       revision = change,
-      patchRules = (live: RecordData) =>
-        !stage
-          ? live
-          : {
-              ...live,
-              requests: live.requests.map((item: RecordData) =>
-                item.id === stage.request.id &&
-                sameProjectData(item.mockRules, stage.request.mockRules)
-                  ? { ...item, mockRules: stage.rules }
-                  : item,
-              ),
-            },
-      payload: RecordData = { ...patchRules(p), history: [], runs: [] };
+      patch = stage?.apply || ((live: RecordData) => live),
+      payload: RecordData = { ...patch(p), history: [], runs: [] };
     const savedDrafts = new Set(
       unlistedDocuments().filter((id) => workspaceDocumentById(payload, id)),
     );
@@ -919,16 +916,14 @@ export function createWorkspace(session: string, desktop?: any) {
     const examples = exampleDrafts.pinSave(p, payload);
     saving.set(true);
     try {
+      stage?.submitting?.();
       const data = await api(projectPath(), "PUT", payload);
       if (data.id !== p.id || !Array.isArray(data.requests))
         throw Error("服务没有确认项目保存");
       if (stage) {
         checkReceipt(data, p);
-        const confirmed = data.requests.find(
-          (item: RecordData) => item.id === stage.request.id,
-        );
-        if (!sameProjectData(confirmed?.mockRules, stage.rules))
-          throw Error("条件响应规则的保存回执不完整，请重新读取项目");
+        if (!stage.verify(data))
+          throw Error(stage.error || "目录保存回执不完整，请刷新项目核对");
       }
       for (const id of savedRequests) {
         if (
@@ -956,7 +951,7 @@ export function createWorkspace(session: string, desktop?: any) {
         projectEdited.set(false);
       } else
         project.set({
-          ...patchRules(project()!),
+          ...patch(project()!),
           revision: data.revision,
           configRevision: data.configRevision,
           _diskFingerprint: data._diskFingerprint,
@@ -968,6 +963,37 @@ export function createWorkspace(session: string, desktop?: any) {
       throw error;
     } finally {
       saving.set(false);
+    }
+  }
+  async function saveDirectoryProject(
+    owner: RecordData,
+    stage: ProjectSaveStage,
+  ) {
+    if (owner !== project() || lifecycle() || saving() || running())
+      throw Error("请等待当前项目操作完成");
+    checkDraft();
+    const operation = importGuard.begin(owner.id, "save");
+    let submitted = false;
+    lifecycle.set(true);
+    try {
+      await operation.saveDraft(() =>
+        persist({
+          ...stage,
+          submitting: () => {
+            submitted = true;
+          },
+        }),
+      );
+    } catch (error) {
+      verifyDirectoryFailure(
+        owner.id,
+        error,
+        submitted,
+        operation.requireReconciliation,
+      );
+    } finally {
+      lifecycle.set(false);
+      operation.finish();
     }
   }
   async function saveMockRules(request: RecordData, rules: RecordData[]) {
@@ -983,7 +1009,24 @@ export function createWorkspace(session: string, desktop?: any) {
     checkDraft();
     lifecycle.set(true);
     try {
-      await persist({ request, rules });
+      await persist({
+        apply: (live) => ({
+          ...live,
+          requests: live.requests.map((item: RecordData) =>
+            item.id === request.id &&
+            sameProjectData(item.mockRules, request.mockRules)
+              ? { ...item, mockRules: rules }
+              : item,
+          ),
+        }),
+        verify: (saved) =>
+          sameProjectData(
+            saved.requests.find((item: RecordData) => item.id === request.id)
+              ?.mockRules,
+            rules,
+          ),
+        error: "条件响应规则的保存回执不完整，请重新读取项目",
+      });
     } finally {
       lifecycle.set(false);
     }
@@ -1215,6 +1258,29 @@ export function createWorkspace(session: string, desktop?: any) {
     )
       throw Error("项目保存回执不完整，请刷新项目核对");
   }
+  function verifyDirectoryFailure(
+    projectId: string,
+    error: unknown,
+    submitted: boolean,
+    requireReconciliation: () => void,
+  ): never {
+    const result = error as {
+      projectCommit?: string;
+      rejectedBeforeCommit?: boolean;
+    };
+    if (
+      submitted &&
+      result.projectCommit !== projectId &&
+      !result.rejectedBeforeCommit
+    ) {
+      requireReconciliation();
+      throw Error(
+        "目录操作结果未确认，请重新加载原项目核对。 " +
+          (error as Error).message,
+      );
+    }
+    throw error;
+  }
   async function commitDirectoryOperation(
     owner: RecordData,
     ready: () => boolean,
@@ -1255,22 +1321,12 @@ export function createWorkspace(session: string, desktop?: any) {
       project.set(saved);
       return saved;
     } catch (error) {
-      const result = error as {
-        projectCommit?: string;
-        rejectedBeforeCommit?: boolean;
-      };
-      if (
-        submitted &&
-        result.projectCommit !== owner.id &&
-        !result.rejectedBeforeCommit
-      ) {
-        operation.requireReconciliation();
-        throw Error(
-          "目录操作结果未确认，请重新加载原项目核对。 " +
-            (error as Error).message,
-        );
-      }
-      throw error;
+      verifyDirectoryFailure(
+        owner.id,
+        error,
+        submitted,
+        operation.requireReconciliation,
+      );
     } finally {
       lifecycle.set(false);
       operation.finish();
@@ -1293,7 +1349,20 @@ export function createWorkspace(session: string, desktop?: any) {
     directoryScopeDrafts.set(
       Object.fromEntries(
         Object.entries(directoryScopeDrafts())
-          .map(([path, draft]) => [rename(path), draft])
+          .map(([path, draft]) => [
+            rename(path),
+            destination !== null &&
+            draft.details?.parent &&
+            scope(draft.details.parent)
+              ? {
+                  ...draft,
+                  details: {
+                    ...draft.details,
+                    parent: rename(draft.details.parent),
+                  },
+                }
+              : draft,
+          ])
           .filter(([key]) => !!key),
       ),
     );
@@ -2135,6 +2204,7 @@ export function createWorkspace(session: string, desktop?: any) {
     saveMetadata,
     commitProjectField,
     commitDirectoryOperation,
+    saveDirectoryProject,
     syncDirectoryTabs,
     savePlan,
     adoptPlanExecution,

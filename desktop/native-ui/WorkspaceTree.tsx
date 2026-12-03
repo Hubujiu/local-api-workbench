@@ -537,7 +537,10 @@ export function WorkspaceTree(p: {
                         }}
                         onFocus={() => focus.set(value().key)}
                         onBlur={() => focus.set("")}
-                        onPress={() => p.openFolder(path())}
+                        onPress={() => {
+                          refs.get(key)?.focus();
+                          p.openFolder(path());
+                        }}
                         onContextMenu={() => menuOpen.set(true)}
                         captureKeys={["Shift+F10"]}
                         onKeyDown={() => menuOpen.set(true)}

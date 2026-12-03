@@ -613,10 +613,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 : activeWire()
                   ? wireActions?.save()
                   : w.pane() === "directory"
-                    ? w.act(async () => {
-                        if (!(await saveDirectoryScopes(w, [w.activeFolder()])))
-                          await w.save();
-                      })
+                    ? w.act(saveActiveDirectory)
                     : w.act(w.save),
           },
           { when: "always", scope: "app", overFocused: true },
@@ -662,10 +659,28 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     Boolean(Object.keys(w.schemaInputs()).length) ||
     Boolean(Object.keys(w.designInputs()).length) ||
     projectWires().some((t) => t.dirty());
+  function saveDirectories(paths?: string[]) {
+    return saveDirectoryScopes(w, paths, {
+      canRebase: canRebaseFolder,
+      rebase: (path, destination) =>
+        folderChanged(path, destination, false, false),
+    });
+  }
+  async function saveActiveDirectory() {
+    const path = w.activeFolder();
+    const renamed = await saveDirectories([path]);
+    if (!renamed) await w.save();
+    else if (
+      w.pane() === "directory" &&
+      w.activeFolder() === renamed(path) &&
+      renamed(path) !== path
+    )
+      focusWorkspaceTab();
+  }
   async function saveAll() {
     const id = w.project()?.id;
     if (w.modelState.draft()?.changed) w.modelState.apply(w);
-    if (!(await saveDirectoryScopes(w))) await w.save();
+    if (!(await saveDirectories())) await w.save();
     for (const t of projectWires())
       if (t.dirty() && id === w.project()?.id) await saveWire(w, t);
     const state = planState();
@@ -725,6 +740,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     );
     if (bulk && sessions.length)
       throw Error("请先断开连接并核对结果，再关闭涉及的标签");
+    let directoryPath = (path: string) => path;
     if (
       sessions.length ||
       (!force &&
@@ -741,7 +757,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 : "关闭并丢弃此接口草稿？"
             : "",
           changed.length ? "选中的标签有未保存的协议修改。" : "",
-          changedDirectories.length ? "选中的目录有未保存的参数。" : "",
+          changedDirectories.length ? "选中的目录有未保存的修改。" : "",
           sessions.length ? "关闭标签将断开正在使用的连接。" : "",
         ].join(""),
         actions: [
@@ -766,8 +782,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       )
         return;
       if (choice.action === "save") {
-        if (changedDirectories.length)
-          await saveDirectoryScopes(w, changedDirectories);
+        if (changedDirectories.length) {
+          const saved = await saveDirectories(changedDirectories);
+          if (saved) directoryPath = saved;
+        }
         for (const t of changed) await saveWire(w, t);
       }
     }
@@ -777,12 +795,17 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     for (const t of targets) {
       if (t.kind === "doc") w.closeDocument(t.id, bulk || force);
       else if (t.kind === "http") w.closeTab(t.id, true, force);
-      else if (t.kind === "folder") w.closeFolder(t.id);
+      else if (t.kind === "folder") w.closeFolder(directoryPath(t.id));
     }
     if (wiresToClose.length)
       wires.set(wires().filter((t) => !wiresToClose.includes(t)));
     if (!activeWire()) protocol.set("");
-    if (keys.has(selected) && next) activateWorkspaceTab(next);
+    if (keys.has(selected) && next) {
+      const id = directoryPath(next.id);
+      activateWorkspaceTab(
+        next.kind === "folder" ? { ...next, id, key: "folder/" + id } : next,
+      );
+    }
     focusWorkspaceTab();
   }
   async function disconnect(sessions: Wire[]) {
@@ -1095,7 +1118,14 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     path: string,
     destination: string | null,
     trashed: boolean,
+    returnToFolder = true,
   ) {
+    if (destination !== null && destination !== path)
+      previousOrder = previousOrder.map((key) =>
+        insideFolder(key, "folder/" + path)
+          ? "folder/" + destination + key.slice("folder/".length + path.length)
+          : key,
+      );
     w.syncDirectoryTabs(path, destination, !trashed);
     setClosed(
       closed().flatMap((item) =>
@@ -1128,7 +1158,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     }
     if (destination !== path) {
       const parent = path.split("/").slice(0, -1).join("/");
-      folderReturnPath = destination || parent;
+      if (returnToFolder) folderReturnPath = destination || parent;
       if (destination) {
         const upper = destination.split("/").slice(0, -1).join("/");
         revealFolder(upper);
@@ -2022,9 +2052,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         else={
                           <Resources
                             w={w}
-                            editFolder={(path, trigger) =>
-                              folderCommand(path, "edit", trigger)
-                            }
+                            saveDirectory={saveActiveDirectory}
                             openProtocol={(kind, item) => {
                               const owner = w.project()!;
                               const pool =

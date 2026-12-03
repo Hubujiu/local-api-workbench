@@ -9,13 +9,13 @@ import type { RecordData, Workspace } from "./workspace";
 
 type Props = {
   w: Workspace;
-  editFolder?: (path: string, ref: any) => void;
+  saveDirectory: () => Promise<void>;
   protocolBusy?: () => boolean;
   openProtocol?: (name: string, item: RecordData) => void;
 };
 export function Resources(p: Props) {
   const w = p.w;
-  return (
+  const remaining = (
     <If
       when={
         w.pane() === "docs" ||
@@ -26,34 +26,17 @@ export function Resources(p: Props) {
         <Scroll
           style={{
             flex: 1,
-            paddingHorizontal: w.pane() === "directory" ? 13 : 16,
-            paddingVertical: w.pane() === "directory" ? 18 : 16,
+            paddingHorizontal: 16,
+            paddingVertical: 16,
             backgroundColor: colors().bg,
           }}
         >
-          <If when={w.pane() === "recent"}>
-            {() => (
-              <Each
-                of={w.project() ? [w.project()!.id as string] : []}
-                key={(id) => id}
-              >
-                {() => <Recent w={w} protocolBusy={p.protocolBusy} />}
-              </Each>
-            )}
-          </If>
-          <If when={w.pane() === "directory"}>
-            {() => (
-              <Each of={[w.activeFolder()]} key={(f) => f}>
-                {() => (
-                  <Directory
-                    w={w}
-                    editFolder={p.editFolder}
-                    openProtocol={p.openProtocol}
-                  />
-                )}
-              </Each>
-            )}
-          </If>
+          <Each
+            of={w.project() ? [w.project()!.id as string] : []}
+            key={(id) => id}
+          >
+            {() => <Recent w={w} protocolBusy={p.protocolBusy} />}
+          </Each>
         </Scroll>
       }
     >
@@ -79,6 +62,22 @@ export function Resources(p: Props) {
             >
               {() => <DictionaryWorkspace w={w} />}
             </If>
+          )}
+        </Each>
+      )}
+    </If>
+  );
+  return (
+    <If when={w.pane() === "directory"} else={remaining}>
+      {() => (
+        <Each of={[w.activeFolder()]} key={(path) => path}>
+          {(path) => (
+            <Directory
+              w={w}
+              path={path()}
+              save={p.saveDirectory}
+              openProtocol={p.openProtocol}
+            />
           )}
         </Each>
       )}
