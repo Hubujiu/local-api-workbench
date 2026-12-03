@@ -1,0 +1,60 @@
+name: NSH Linux visual journeys
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-api-nsh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-desktop:
+    name: NSH desktop (${{ matrix.os }})
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - run: rustup update stable
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm ci --prefix desktop --no-audit
+      - name: Install GTK and the native window test tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
+      - run: npm run check --prefix desktop
+      - run: npm test --prefix desktop
+      - name: Install production dependencies
+        run: |
+          node -e "const fs=require('fs');fs.mkdirSync('production',{recursive:true});for(const f of ['package.json','package-lock.json'])fs.copyFileSync(f,'production/'+f)"
+          npm ci --omit=dev --ignore-scripts --prefix production --no-audit
+      - run: npm run build:dameng
+      - run: node --test tests/dameng-native-protocol.test.mjs tests/enterprise-database.test.mjs
+      - run: node scripts/build-desktop.mjs
+      - run: node scripts/build-manifest.mjs
+        env:
+          BUILD_HEAD: ${{ github.sha }}
+      - run: node scripts/verify-portable.mjs
+      - name: Exercise packaged Linux windows with system input
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/clean
+          for journey in crash http-modes http-debug http-forms http-actions documents raw-helper workspace-tabs manual-import settings-import project-creation workspace-tree folder-actions scoped-export directory-list directory-parameters retained-directory-parameters directory-settings retained-directory-settings directory-batch-metadata directory-structure directory-export directory-share directory-clipboard directory-creation retained-directory-creation sse-request sse-response websocket tcp-workspace tcp-method protocol-tools protocol-managers global-sse; do
+            xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root dist/LocalAPI "--$journey" --reduced-motion --evidence "dist/native-desktop-evidence/$journey"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NSH-desktop-evidence-${{ runner.os }}
+          retention-days: 7
+          path: |
+            dist/LocalAPI/build-manifest.json
+            dist/native-desktop-evidence/

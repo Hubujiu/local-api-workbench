@@ -310,22 +310,19 @@ jobs:
         if: runner.os != 'Linux'
         with:
           python-version: "3.12"
-      - if: runner.os != 'Linux'
-        run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - run: python -m pip install -r tests/helpers/native-window-requirements.txt
       - name: Verify the packaged window, runtime libraries and clean restart
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/system-clean
       - name: Verify the packaged window after a hard stop
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root dist/LocalAPI --crash --evidence dist/native-desktop-evidence/system-crash
-      - name: Exercise packaged Linux windows with system input
+      - name: Verify packaged Linux runtime, clean restart and crash recovery
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/clean
-          for journey in crash http-modes http-debug http-forms http-actions documents raw-helper workspace-tabs manual-import settings-import project-creation workspace-tree folder-actions scoped-export directory-list directory-parameters retained-directory-parameters directory-settings retained-directory-settings directory-batch-metadata directory-structure directory-export directory-share directory-clipboard directory-creation retained-directory-creation sse-request sse-response websocket tcp-workspace tcp-method protocol-tools protocol-managers global-sse; do
-            xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root dist/LocalAPI "--$journey" --reduced-motion --evidence "dist/native-desktop-evidence/$journey"
-          done
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/system-clean
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root dist/LocalAPI --crash --evidence dist/native-desktop-evidence/system-crash
       - name: Preserve executable permissions in the portable artifact
         if: runner.os != 'Windows'
         run: tar -czf dist/LocalAPI-${{ runner.os }}.tar.gz -C dist LocalAPI
@@ -542,8 +539,7 @@ jobs:
         with:
           node-version: "24.22.3"
       - run: npm ci --ignore-scripts --no-audit
-      - if: runner.os != 'Linux'
-        run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - run: python -m pip install -r tests/helpers/native-window-requirements.txt
       - name: Install Linux window tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-1 xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
@@ -552,13 +548,13 @@ jobs:
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence
       - name: Launch downloaded portable and verify clean restart (Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence
       - name: Launch downloaded portable and verify crash recovery
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/desktop-crash-evidence
       - name: Launch downloaded portable and verify crash recovery (Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/desktop-crash-evidence
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/desktop-crash-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
