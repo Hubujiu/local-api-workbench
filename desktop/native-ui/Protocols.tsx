@@ -21,14 +21,21 @@ import { createNativeSocketIO } from "./socketio";
 import { SocketIOEditor } from "./SocketIOEditor";
 import { SSERequestEditor } from "./SSERequestEditor";
 import { SSEResponse } from "./SSEResponse";
+import { WebSocketWorkspace } from "./WebSocketWorkspace";
 import {
   createSSERequest,
   sseDefinition,
   sseScripts,
   sseSessionInput,
 } from "./sse-request";
+import {
+  createWebSocketRequest,
+  websocketDefinition,
+  websocketSessionInput,
+} from "./websocket-request";
 
-import { wireTabTitles } from "../../public/protocol-tab-model.js";
+import { wireMessage, wireTabTitles } from "../../public/protocol-tab-model.js";
+import { sameProjectData } from "../../public/project-data-copy.js";
 import {
   directoryResourceList,
   protocolOrganization,
@@ -86,6 +93,7 @@ export function createWireTab(
     focusURL: !saved,
     def,
     sse: type === "sse" ? createSSERequest(def(), editor) : undefined,
+    websocket: type === "websocket" ? createWebSocketRequest(def(), editor) : undefined,
     stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
     socket:
       type === "socketio"
@@ -103,14 +111,13 @@ export function createWireTab(
 }
 export type Wire = ReturnType<typeof createWireTab>;
 
-async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
-  const editor = tab.sse!;
-  const current = tab.def(),
-    authored = editor.draft(),
-    examples = editor.examples();
-  const definition: RecordData = sseDefinition(fields, authored);
-  definition.name = definition.name.trim() || wireTabTitles.sse;
-  sseScripts(authored);
+async function persistWireEditor(
+  w: Workspace,
+  tab: Wire,
+  definition: RecordData,
+  owned: string[],
+  apply: (own: RecordData) => void,
+) {
   const matches = (item: RecordData) =>
     item.type === tab.type && item.id === tab.id;
   await w.commitProjectField(
@@ -119,12 +126,7 @@ async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
     (previous: RecordData | undefined) => {
       const editors = { ...previous };
       const own = { ...editors[tab.id] };
-      for (const key of ["before", "after"] as const) {
-        if (authored[key]) own[key] = authored[key];
-        else delete own[key];
-      }
-      if (examples.length) own.examples = examples;
-      else delete own.examples;
+      apply(own);
       if (Object.keys(own).length) editors[tab.id] = own;
       else delete editors[tab.id];
       return editors;
@@ -133,9 +135,7 @@ async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
       const incoming = saved ? saved.protocols?.find(matches) : definition;
       if (
         !incoming || incoming.deletedAt ||
-        ["name", "url", "method", "bodyType", "body"].some(
-          (key) => incoming[key] !== definition[key],
-        )
+        owned.some((key) => !sameProjectData(incoming[key], definition[key]))
       )
         throw Error("定义保存回执不匹配");
       const protocols: RecordData[] = project.protocols || [];
@@ -147,11 +147,49 @@ async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
       };
     },
   );
-  const saved = w.project()?.protocols?.find(matches);
+  return w.project()?.protocols?.find(matches);
+}
+
+async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
+  const editor = tab.sse!;
+  const current = tab.def(),
+    authored = editor.draft(),
+    examples = editor.examples();
+  const definition = sseDefinition(fields, authored);
+  definition.name = definition.name.trim() || wireTabTitles.sse;
+  sseScripts(authored);
+  const saved = await persistWireEditor(w, tab, definition, ["name", "url", "method", "bodyType", "body"], (own) => {
+    for (const key of ["before", "after"] as const) {
+      if (authored[key]) own[key] = authored[key];
+      else delete own[key];
+    }
+    if (examples.length) own.examples = examples;
+    else delete own.examples;
+  });
   if (
     !saved || w.project()?.id !== tab.project ||
     tab.def() !== current || editor.draft() !== authored || editor.examples() !== examples
   )
+    throw Error("协议草稿已经变化，请核对保存结果");
+  tab.def.set({ ...saved, url: current.url });
+  tab.dirty.set(false);
+}
+
+async function saveWebSocket(w: Workspace, tab: Wire, fields: RecordData) {
+  const editor = tab.websocket!;
+  const current = tab.def(),
+    authored = editor.fields(),
+    messages = editor.messages();
+  const definition = websocketDefinition(fields, authored, messages);
+  definition.name = definition.name.trim() || wireTabTitles.websocket;
+  const saved = await persistWireEditor(w, tab, definition, ["name", "url", "message"], (own) => {
+    if (messages.length > 1 || messages.some((entry) => entry.body)) own.messages = messages;
+    else delete own.messages;
+    if (authored.subprotocols.trim()) own.subprotocols = authored.subprotocols;
+    else delete own.subprotocols;
+  });
+  if (!saved || w.project()?.id !== tab.project || tab.def() !== current ||
+    editor.fields() !== authored || editor.messages() !== messages)
     throw Error("协议草稿已经变化，请核对保存结果");
   tab.def.set({ ...saved, url: current.url });
   tab.dirty.set(false);
@@ -173,6 +211,7 @@ export async function saveWire(w: Workspace, t: Wire) {
   t.pending.set(true);
   try {
     if (t.sse) return await saveSSE(w, t, fields);
+    if (t.websocket) return await saveWebSocket(w, t, fields);
     if (t.socket) {
       const editor = t.socket.editorData();
       await w.commitProjectField(
@@ -263,6 +302,7 @@ export function ProtocolEditor(p: {
     );
   const root = "/projects/" + encodeURIComponent(t.project);
   const endpoint = "protocol-sessions";
+  const httpWire = t.sse || t.websocket;
   const edit = (data: RecordData) => {
     def.set({ ...def(), ...data });
     t.dirty.set(true);
@@ -310,9 +350,7 @@ export function ProtocolEditor(p: {
       throw Error("请求示例回执不匹配");
     t.text.set(JSON.stringify(result.example, null, 2));
   }
-  const connectionSettings = signal(false),
-    runtimeHeaders = signal(""),
-    runtimeMetadata = signal("");
+  const connectionSettings = signal(false), runtimeMetadata = signal("");
   const routes = (id = "") =>
     root + "/" + endpoint + (id ? "/" + encodeURIComponent(id) : "");
   let disposed = false;
@@ -328,7 +366,9 @@ export function ProtocolEditor(p: {
       try {
         const item = await w.api(routes(id));
         if (!active || disposed) return;
-        t.sse?.refreshError.set("");
+        if (httpWire && (item?.id !== id || (item.type && item.type !== t.type)))
+          throw Error("协议连接回执不匹配");
+        httpWire?.refreshError.set("");
         t.output.set(item);
         t.status.set(item.state || item.status || "");
         if (
@@ -343,8 +383,8 @@ export function ProtocolEditor(p: {
       } catch (e) {
         if (active && !disposed) {
           t.status.set((e as Error).message);
-          if (t.sse) {
-            t.sse.refreshError.set((e as Error).message);
+          if (httpWire) {
+            httpWire.refreshError.set((e as Error).message);
             timer = setTimeout(() => void poll(), 1400);
           }
         }
@@ -367,53 +407,58 @@ export function ProtocolEditor(p: {
   }
   async function execute() {
     if (t.session()) {
-      t.sse?.operation.set("stop");
+      httpWire?.operation.set("stop");
       try {
-        const last = await w.api(routes(t.session()) + "/stop", "POST", {});
-        t.sse?.refreshError.set("");
+        const id = t.session();
+        const last = await w.api(routes(id) + "/stop", "POST", {});
+        if (httpWire && (last?.id !== id || (last.type && last.type !== t.type)))
+          throw Error("协议连接回执不匹配");
+        httpWire?.refreshError.set("");
         t.session.set("");
         t.output.set(last);
         t.status.set(last.state || "已关闭");
         return;
       } finally {
-        t.sse?.operation.set("");
+        httpWire?.operation.set("");
       }
     }
     const fields = def();
     const saved = !t.dirty();
-    if (t.sse) {
-      const input = sseSessionInput(fields, t.sse.draft(), saved, w.environment());
+    if (httpWire) {
+      const input = t.sse
+        ? sseSessionInput(fields, t.sse.draft(), saved, w.environment())
+        : websocketSessionInput(fields, t.websocket!.fields(), saved, w.environment());
       const stored: RecordData | undefined = saved
-        ? w.project()?.protocols?.find((entry: RecordData) => entry.id === t.id && entry.type === "sse" && !entry.deletedAt)
+        ? w.project()?.protocols?.find((entry: RecordData) => entry.id === t.id && entry.type === t.type && !entry.deletedAt)
         : undefined;
       if (saved && !stored) throw Error("协议定义已变化，请刷新核对");
-      t.sse.operation.set("start");
+      httpWire.operation.set("start");
       try {
         const snapshot = await w.api(routes(), "POST", input);
         if (
           typeof snapshot?.id !== "string" || !snapshot.id ||
-          (snapshot.type && snapshot.type !== "sse") ||
+          (snapshot.type && snapshot.type !== t.type) ||
           (snapshot.projectId && snapshot.projectId !== t.project)
         )
-          throw Error("事件流连接回执不匹配");
-        t.sse.actual.set(stored ? {
-          type: "sse",
+          throw Error("协议连接回执不匹配");
+        httpWire.actual.set(stored ? {
+          type: t.type,
           url: stored.url,
-          method: stored.method || "GET",
+          method: t.sse ? stored.method || "GET" : undefined,
           body: stored.body,
           bodyType: stored.bodyType,
           ...input,
         } : input);
-        t.sse.response.set("result");
-        t.sse.selectedEvent.set("");
-        t.sse.aggregate.set(false);
-        t.sse.refreshError.set("");
+        httpWire.response.set("result");
+        t.sse?.selectedEvent.set("");
+        t.sse?.aggregate.set(false);
+        httpWire.refreshError.set("");
         t.session.set(snapshot.id);
         t.status.set(snapshot.state || "连接中");
         t.output.set(snapshot);
         return;
       } finally {
-        t.sse.operation.set("");
+        httpWire.operation.set("");
       }
     }
     let snapshot;
@@ -438,42 +483,34 @@ export function ProtocolEditor(p: {
       t.status.set(String(snapshot.status?.code ?? ""));
       return;
     }
-    const headers = runtimeHeaders().trim()
-      ? { headers: JSON.parse(runtimeHeaders()) }
-      : {};
     let target: RecordData;
     if (saved) {
       target = { definitionId: t.id };
     } else {
       if (fields.handshake) throw Error("请先保存连接定义，以应用握手配置");
-      target =
-        t.type === "tcp"
-          ? { type: t.type, host: fields.url, port: Number(fields.port) }
-          : { type: t.type, url: fields.url };
+      target = { type: t.type, host: fields.url, port: Number(fields.port) };
       for (const key of [
-        "method",
-        "body",
-        "bodyType",
         "templateMode",
         "receiveEncoding",
         "completion",
         "delimiterHex",
-        "sendEmptyMessage",
         "message",
       ])
         if (fields[key] !== undefined) target[key] = fields[key];
     }
     if (fields.templateMode === "variables")
       target.environmentId = w.environment();
-    snapshot = await w.api(routes(), "POST", { ...target, ...headers });
+    snapshot = await w.api(routes(), "POST", target);
     t.session.set(snapshot.id);
     t.status.set(snapshot.state || "连接中");
     t.output.set(snapshot);
   }
   async function transmit() {
-    const body = { message: t.text() };
     const id = t.session();
     if (!id || t.status() !== "open") return;
+    const body = { message: t.websocket
+      ? wireMessage(t.websocket.messages()[t.websocket.activeMessage()])
+      : t.text() };
     const out = await w.api(routes(id) + "/send", "POST", body);
     if (id === t.session()) t.output.set(out);
   }
@@ -511,6 +548,16 @@ export function ProtocolEditor(p: {
         <SSEResponse w={w} tab={t} />
       </View>
     </Scroll>
+  );
+  if (t.websocket) return (
+    <WebSocketWorkspace
+      w={w}
+      tab={t}
+      current={() => !disposed}
+      connect={connect}
+      send={() => w.act(() => exclusive(transmit))}
+      save={save}
+    />
   );
   const form = (short: boolean) => (
     <View style={{ ...(short ? {} : { flex: 1 }), minHeight: 0, gap: 10 }}>
@@ -610,7 +657,7 @@ export function ProtocolEditor(p: {
           </View>
         )}
       </If>
-      <If when={t.type !== "tcp"}>
+      <If when={t.type === "grpc"}>
         {() => (
           <View style={{ gap: 5 }}>
             <Button
@@ -622,21 +669,11 @@ export function ProtocolEditor(p: {
             <If when={connectionSettings()}>
               {() => (
                 <Field
-                  label={
-                    t.type === "grpc"
-                      ? "临时 Metadata（JSON 数组）"
-                      : "临时 Headers（JSON 对象）"
-                  }
-                  placeholder={
-                    t.type === "grpc" ? "Metadata  ·  []" : "Headers  ·  {}"
-                  }
+                  label="临时 Metadata（JSON 数组）"
+                  placeholder="Metadata  ·  []"
                   multiline
-                  value={
-                    t.type === "grpc" ? runtimeMetadata() : runtimeHeaders()
-                  }
-                  change={
-                    t.type === "grpc" ? runtimeMetadata.set : runtimeHeaders.set
-                  }
+                  value={runtimeMetadata()}
+                  change={runtimeMetadata.set}
                   style={{ fontFamily: "monospace", height: 55 }}
                 />
               )}

@@ -33,10 +33,12 @@ import {
   formatProtocolEventTime,
   wireEventData,
   wireEventName,
+  wireMessage,
   wireTabBadges,
 } from "./protocol-tab-model.js";
 export {
   formatProtocolEventTime,
+  wireMessage,
   wireTabBadges,
   wireTabTitles,
 } from "./protocol-tab-model.js";
@@ -378,20 +380,6 @@ function tcpMessageEditor(message) {
   };
   const hint = hints[message.format] || "";
   return `<div class="wire-fields">${select("messageFormat", "请求体格式", tcpFormats, message.format)}</div>${area("message", hint ? "报文配置（JSON）" : "请求正文", message.body, hint)}`;
-}
-
-export function wireMessage(draft) {
-  if (draft.format === "Hex" || draft.format === "Base64")
-    return { encoding: draft.format.toLowerCase(), data: draft.body };
-  if (["fixed", "delimited", "iso8583"].includes(draft.format)) {
-    const parsed = JSON.parse(draft.body);
-    if (draft.format === "fixed") return { format: "fixed", fields: parsed };
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw Error("报文配置必须是 JSON 对象");
-    return { ...parsed, format: draft.format };
-  }
-  if (draft.format === "JSON") JSON.parse(draft.body);
-  return draft.body;
 }
 
 export function wireTarget(tab, target, forSave = false) {

@@ -18,14 +18,15 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   }
   async function exchange(value?: string) {
     const sse = app.shows("id:sse-workspace");
+    const websocket = app.shows("id:websocket-workspace");
     await app.press("id:protocol-connect");
-    await app.waitFor(sse ? "text:接收中" : "text:open", { timeout: 7000 });
+    await app.waitFor(sse ? "text:接收中" : websocket ? "text:已连接" : "text:open", { timeout: 7000 });
     if (value !== undefined) {
       await app.type("label:消息", value);
       await app.press("id:protocol-send");
     }
     await app.press("id:protocol-connect");
-    await app.waitFor(sse ? "text:已结束" : "text:closed", { timeout: 7000 });
+    await app.waitFor(sse || websocket ? "text:已结束" : "text:closed", { timeout: 7000 });
   }
   await start("WebSocket", peers.ws);
   await exchange("native-ws");

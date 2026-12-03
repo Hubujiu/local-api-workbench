@@ -479,11 +479,11 @@ test("WebSocket connects, sends UTF-8 once and stops the chosen native session",
   await app.press("text:WebSocket");
   await app.type("id:protocol-url", "ws://127.0.0.1:8081/echo");
   await app.press("id:protocol-connect");
-  await app.waitFor("text:关闭连接");
+  await app.waitFor("text:断开连接");
   await app.type("label:消息", "收到 🌱");
   await app.press("id:protocol-send");
   await app.press("id:protocol-connect");
-  await app.waitFor("text:closed");
+  await app.waitFor("text:已结束");
   const posts = app
     .requests()
     .filter((r) => r.method === "POST" && r.url.includes("protocol-sessions"));
@@ -497,6 +497,68 @@ test("WebSocket connects, sends UTF-8 once and stops the chosen native session",
     ["send", { message: "收到 🌱" }],
     ["stop", {}],
   ]);
+});
+
+test("native WebSocket keeps separate messages and sends only the chosen binary frame with connection options", async () => {
+  const app = await launch(1363, 1023);
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:WebSocket");
+  await app.type("id:protocol-url", "ws://127.0.0.1:8081/echo?fixture=1");
+  await app.type("id:ws-message-text", "备选文本");
+  await app.press("id:ws-message-add");
+  await app.press("id:ws-message-format");
+  await app.press("id:ws-message-format-Hex");
+  await app.type("id:ws-message-text", "00ff");
+  await app.press("id:ws-panel-headers");
+  await app.type("id:ws-headers", "X-Fixture: temporary");
+  await app.press("id:ws-panel-query");
+  await app.type("id:ws-query", "topic=orders");
+  await app.press("id:ws-panel-cookies");
+  await app.type("id:ws-cookies", "fixture=runtime cookie");
+  await app.press("id:ws-panel-settings");
+  await app.type("id:ws-subprotocols", "fixture.v1, trace.v2");
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:已连接");
+  await app.press("id:ws-panel-message");
+  expect(app.value("id:ws-message-text")).toBe("00ff");
+  await app.press("id:protocol-send");
+  await app.press("id:ws-message-0");
+  expect(app.value("id:ws-message-text")).toBe("备选文本");
+  await app.press("id:ws-response-actual");
+  expect(app.texts().some((entry) => entry.includes("fixture.v1"))).toBe(true);
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:已结束");
+  const calls = app.requests().filter((entry) => entry.method === "POST");
+  const url = "ws://127.0.0.1:8081/echo?fixture=1&topic=orders";
+  expect(calls.map((entry) => JSON.parse(entry.body!))).toEqual([
+    { type: "websocket", url, headers: { "x-fixture": "temporary", cookie: "fixture=runtime%20cookie" }, protocols: ["fixture.v1", "trace.v2"] },
+    { message: { encoding: "hex", data: "00ff" } },
+    {},
+  ]);
+  expect(app.requests().some((entry) => entry.method === "PUT")).toBe(false);
+  await app.press("id:ws-save");
+  await app.waitFor("text:项目设置已保存");
+  const writes = app.requests().filter((entry) => entry.method === "PUT");
+  expect(writes.length).toBe(1);
+  const saved = JSON.parse(writes[0].body!);
+  const definition = saved.protocols[0];
+  expect(definition.url).toBe(url);
+  expect(definition.message).toBe("备选文本");
+  expect(saved.settings.wireTabEditors[definition.id]).toEqual({
+    subprotocols: "fixture.v1, trace.v2",
+    messages: [
+      { name: "消息", format: "Text", body: "备选文本" },
+      { name: "消息 2", format: "Hex", body: "00ff" },
+    ],
+  });
+  expect(writes[0].body!.includes("temporary")).toBe(false);
+  expect(writes[0].body!.includes("runtime cookie")).toBe(false);
+  await app.press("label:关闭 未命名WS连接");
+  await app.press("id:tree-websocket-" + definition.id);
+  await app.press("id:ws-message-1");
+  expect(app.value("id:ws-message-text")).toBe("00ff");
+  expect(app.shows("id:ws-message-format >> text:Hex")).toBe(true);
 });
 
 test("gRPC calls the selected unary method without saving a draft or sending HTTP", async () => {

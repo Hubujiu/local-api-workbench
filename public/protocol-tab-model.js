@@ -38,3 +38,17 @@ export function wireEventData(event) {
     .map((line) => line.replace(/^data: ?/, ""))
     .join("\n");
 }
+
+export function wireMessage(draft) {
+  if (draft.format === "Hex" || draft.format === "Base64")
+    return { encoding: draft.format.toLowerCase(), data: draft.body };
+  if (["fixed", "delimited", "iso8583"].includes(draft.format)) {
+    const parsed = JSON.parse(draft.body);
+    if (draft.format === "fixed") return { format: "fixed", fields: parsed };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw Error("报文配置必须是 JSON 对象");
+    return { ...parsed, format: draft.format };
+  }
+  if (draft.format === "JSON") JSON.parse(draft.body);
+  return draft.body;
+}
