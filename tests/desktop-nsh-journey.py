@@ -15,7 +15,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
-from native_manual_import_input import exercise_manual_import
+from native_manual_import_input import exercise_manual_import, exercise_settings_file_import
 from native_window_input import window_controls
 from native_document_input import exercise_documents
 from native_workspace_tabs_input import exercise_workspace_tabs
@@ -33,7 +33,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -47,7 +47,7 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
 
-    if manual_import:
+    if manual_import or settings_import:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
     if reduced_motion:
@@ -446,6 +446,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if settings_import:
+            exercise_settings_file_import(win, keys, paste_text, capture, plan_records, session_api, command, until)
+            return
         if manual_import:
             exercise_manual_import(win, keys, paste_text, capture, plan_records, session_api, command, until)
             return
@@ -556,6 +559,7 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
     parser.add_argument("--raw-helper", action="store_true")
@@ -567,5 +571,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import)
-    print("PACKAGED_NSH_MANUAL_IMPORT_PASS" if args.manual_import else "PACKAGED_NSH_WORKSPACE_TABS_PASS" if args.workspace_tabs else "PACKAGED_NSH_RAW_HELPER_PASS" if args.raw_helper else "PACKAGED_NSH_DOCUMENTS_PASS" if args.documents else "PACKAGED_NSH_HTTP_ACTIONS_PASS" if args.http_actions else "PACKAGED_NSH_HTTP_FORMS_PASS" if args.http_forms else "PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import)
+    journeys = ("settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+    tested = next((name.upper() for name in journeys if getattr(args, name)), None)
+    print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

@@ -139,3 +139,65 @@ def exercise_manual_import(win, keys, paste, capture, project, api, command, unt
     except Exception:
         shot("manual-import-failure")
         raise
+
+
+def exercise_settings_file_import(win, keys, paste, capture, project, api, command, until):
+    roles, inputs, locate, click, key, fill = window_controls(win, keys, paste, until)
+    sources = ["Swagger / OpenAPI", "Postman", "Apipost", "cURL", "Markdown", "Workbench 备份", "Apipost 原版目录"]
+    owner = project()["id"]
+    doc = {"openapi":"3.0.3", "info":{"title":"配置文件核对","version":"1"},
+           "paths":{"/untouched":{"get":{"summary":"配置页文件导入", "responses":{"200":{"description":"OK"}}}}}}
+    def shot(name):
+        keys("mousemove", "--window", win, "20", "15")
+        time.sleep(.25)
+        capture(win, name)
+
+    try:
+        keys("windowsize", "--sync", win, "1363", "1023")
+        click("配置", roles.PUSH_BUTTON)
+        click("导入项目（手动）", roles.PUSH_BUTTON)
+        until(lambda: all(locate(text, roles.RADIO_BUTTON) for text in sources), "all seven settings import sources")
+        shot("settings-import-wide")
+        click("导入", roles.PUSH_BUTTON)
+        until(lambda: locate("请先选择导入文件", None), "file selection feedback")
+        click("Swagger / OpenAPI", roles.RADIO_BUTTON)
+        key("Right")
+        until(lambda: locate("选择 Postman Collection 或环境 JSON 文件。", None), "keyboard navigation to the next source")
+        key("End")
+        until(lambda: locate("选择本地项目目录", roles.PUSH_BUTTON), "keyboard navigation to the last source")
+        key("Home")
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "settings-openapi.json"
+            file.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            click("选择本地文件", roles.PUSH_BUTTON)
+            until(lambda: int(command(["xdotool","getwindowfocus"], capture_output=True,text=True).stdout.strip()) != int(win,0), "the settings file chooser")
+            key("ctrl+l")
+            paste(str(file))
+            key("Return")
+            until(lambda: locate("预览 Swagger / OpenAPI", roles.PUSH_BUTTON), "separate direct import and preview actions")
+            click("Apipost", roles.RADIO_BUTTON)
+            until(lambda: locate("预览 Apipost", roles.PUSH_BUTTON), "explicit ApiPost review")
+            click("Swagger / OpenAPI", roles.RADIO_BUTTON)
+            click("预览 Swagger / OpenAPI", roles.PUSH_BUTTON)
+            until(lambda: locate("配置页文件导入", roles.CHECK_BOX), "read-only settings preview")
+            key("Escape")
+            assert not any(r["name"]=="配置页文件导入" for r in project()["requests"])
+            click("导入", roles.PUSH_BUTTON)
+            until(lambda: any(r["name"]=="配置页文件导入" for r in project()["requests"]), "direct OpenAPI import in the owner")
+            assert len([r for r in project()["requests"] if r["name"]=="配置页文件导入"])==1
+            assert not project()["history"] and not project()["runs"]
+            assert len(api("/projects")) == 1 and project()["id"] == owner
+            until(lambda: locate("选择本地文件", roles.PUSH_BUTTON), "remaining on the settings page")
+        click("切换主题", roles.PUSH_BUTTON)
+        keys("windowsize", "--sync", win, "430", "760")
+        until(lambda: (locate("Swagger / OpenAPI", roles.RADIO_BUTTON) or (9999,))[0] < 400, "the compact grid")
+        shot("settings-import-dark-430")
+        keys("mousemove", "--window", win, "340", "595", "click", "--repeat", "18", "5")
+        until(lambda: 60 < (locate("导入", roles.PUSH_BUTTON) or (0,0))[1] < 730, "the compact form footer")
+        shot("settings-import-scroll-dark-430")
+        click("导入", roles.PUSH_BUTTON)
+        until(lambda: locate("请先选择导入文件", None), "a reachable narrow-screen validation message")
+        assert not project()["history"] and not project()["runs"]
+    except Exception:
+        shot("settings-import-failure")
+        raise

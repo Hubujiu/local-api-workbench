@@ -14,6 +14,7 @@ import {
   Field,
   caption,
   colors,
+  points,
   row,
 } from "./controls";
 import { ProjectBasics } from "./ProjectBasics";
@@ -89,11 +90,14 @@ export function ProjectSettings(p: {
     section = p.section,
     collapsed = signal<string[]>([]);
   const compact = () =>
-    windowSize().width < 675 || w.preferences()["compact-ui"] === "true";
+    (windowSize().width < 675 && section() !== "import") ||
+    w.preferences()["compact-ui"] === "true";
   const sidebar = () =>
     windowSize().width >= 901
       ? 280
-      : Math.max(155, Math.min(230, windowSize().width * 0.245));
+      : windowSize().width <= 650
+        ? Math.min(155, windowSize().width * 0.42)
+        : 210;
   const smallPadding = () => (windowSize().width < 610 ? 14 : 24);
   const navStyle = () => ({
     justifyContent: "flex-start" as const,
@@ -151,8 +155,8 @@ export function ProjectSettings(p: {
               style={{
                 flex: 1,
                 minHeight: 0,
-                paddingHorizontal: 12,
-                paddingVertical: 20,
+                paddingHorizontal: windowSize().width <= 650 ? 8 : 12,
+                paddingVertical: windowSize().width <= 650 ? 16 : 20,
               }}
             >
               <View style={{ gap: 3 }}>
@@ -166,6 +170,9 @@ export function ProjectSettings(p: {
                         icon={g().icon}
                         style={{
                           ...navStyle(),
+                          ...(windowSize().width <= 650
+                            ? { height: "auto", paddingVertical: 5 }
+                            : {}),
                           backgroundColor:
                             section() === g().id
                               ? colors().hover
@@ -188,7 +195,8 @@ export function ProjectSettings(p: {
                               : colors().secondary
                           }
                           bold={section() === g().id}
-                          style={{ flex: 1 }}
+                          wrap={windowSize().width <= 650}
+                          style={{ flex: 1, minWidth: 0 }}
                         >
                           {caption(g().name)}
                         </Label>
@@ -273,8 +281,9 @@ export function ProjectSettings(p: {
               minWidth: 0,
               minHeight: 0,
               backgroundColor: colors().bg,
-              paddingHorizontal: smallPadding(),
-              paddingVertical: section() === "basic" ? 26 : 22,
+              paddingHorizontal: section() === "import" ? 25 : smallPadding(),
+              paddingVertical:
+                section() === "import" ? 25 : section() === "basic" ? 26 : 22,
             }}
           >
             <If when={section() === "basic"}>
@@ -288,11 +297,20 @@ export function ProjectSettings(p: {
                     flexWrap: "wrap",
                     gap: 8,
                     justifyContent: "space-between",
-                    marginBottom: 18,
+                    marginBottom: section() === "import" ? 7 : 18,
                   }}
                 >
                   <View style={{ gap: 4 }}>
-                    <Label id="project-section-heading" size={20} bold>
+                    <Label
+                      id="project-section-heading"
+                      size={section() === "import" ? 23 : 20}
+                      style={
+                        section() === "import"
+                          ? { lineHeight: points(34) }
+                          : undefined
+                      }
+                      bold
+                    >
                       {caption(title())}
                     </Label>
                     <If when={!["mcp", "import"].includes(section())}>

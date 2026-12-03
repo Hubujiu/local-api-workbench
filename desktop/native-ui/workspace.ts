@@ -423,7 +423,7 @@ export function createWorkspace(session: string, desktop?: any) {
     else delete drafts[id];
     graphqlDrafts.set(drafts);
   }
-  function select(id: string) {
+  function select(id: string, keepPane = false) {
     const request = requests().find((r) => r.id === id);
     if (!request) return;
     if (request.graphqlEditorVersion === 1 && parameter() === "body")
@@ -439,7 +439,7 @@ export function createWorkspace(session: string, desktop?: any) {
           : "调试",
       );
     }
-    pane.set("apis");
+    if (!keepPane) pane.set("apis");
     if (project())
       void Storage.setItem("native.request." + project()!.id, id).catch(
         () => {},
@@ -1830,7 +1830,7 @@ export function createWorkspace(session: string, desktop?: any) {
       lifecycle.set(false);
     }
   }
-  async function importText(text: string, folder: string) {
+  async function importText(text: string, folder: string, owns = () => true) {
     const value = text.trim(),
       target = project(),
       epoch = generation;
@@ -1839,7 +1839,8 @@ export function createWorkspace(session: string, desktop?: any) {
       const draft = await api(projectPath() + "/curl-draft", "POST", {
         document: value,
       });
-      if (epoch === generation && target === project()) addDraft(draft, folder);
+      if (epoch === generation && target === project() && owns())
+        addDraft(draft, folder);
       return;
     }
     if (/^https?:\/\//i.test(value)) {

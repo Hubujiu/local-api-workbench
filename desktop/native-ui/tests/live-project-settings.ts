@@ -55,7 +55,7 @@ export async function exerciseProjectSettings(app: App) {
   ]);
   await app.press("id:manual-import-file");
   await app.waitFor("text:native.json");
-  await app.press("id:manual-import-submit");
+  await app.press("id:manual-preview-openapi");
   await app.waitFor("label:Native B", { timeout: 7000 });
   await app.press("label:Native B");
   expect(app.enabled("id:project-form-submit")).toBe(false);

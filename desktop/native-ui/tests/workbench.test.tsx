@@ -4139,3 +4139,106 @@ test("manual import discards a delayed file preview when the user replaces its s
       .map((r) => r.url),
   ).toEqual([endpoint, endpoint]);
 });
+
+test("settings file import matches the blue source grid and keeps preview separate from an explicit OpenAPI import", async () => {
+  const endpoint = origin + "/api/projects/demo/import";
+  const file = JSON.stringify({
+    openapi: "3.0.3",
+    info: { title: "test", version: "1" },
+    paths: {},
+  });
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + endpoint]: {
+        body: fixtureProject({
+          requests: [request, { ...request, id: "imported", name: "独立导入" }],
+        }),
+      },
+    },
+  });
+  await app.waitFor("id:url");
+  await app.press("id:page-settings");
+  await app.press("id:settings-nav-import");
+  await app.waitFor("id:manual-import-file");
+  const bounds = (id: string) => {
+    const b = app.layout("id:" + id)!;
+    return [b.x, b.y, b.width, b.height].map(Math.round);
+  };
+  expect(bounds("import-source-grid")).toEqual([355, 143, 983, 114]);
+  expect(bounds("import-source-interfaces")).toEqual([355, 143, 192, 52]);
+  expect(bounds("import-source-apipost-directory")).toEqual([
+    771, 205, 192, 52,
+  ]);
+  expect(bounds("import-destination")).toEqual([355, 273, 983, 45]);
+  expect(bounds("manual-import-file")).toEqual([355, 397, 983, 220]);
+  expect(bounds("manual-import-submit")).toEqual([1286, 677, 52, 35]);
+  await app.press("id:manual-import-submit");
+  await app.waitFor("text:请先选择导入文件");
+  expect(app.shows("id:manual-import-text")).toBe(false);
+  app.onPick(() => [
+    {
+      name: "spec.json",
+      type: "application/json",
+      data: new TextEncoder().encode(file),
+    },
+  ]);
+  await app.press("id:manual-import-file");
+  await app.waitFor("id:manual-preview-openapi");
+  await app.press("id:import-source-apipost-file");
+  await app.waitFor("label:预览 Apipost");
+  expect(app.shows("id:manual-preview-openapi")).toBe(false);
+  await app.press("id:import-source-interfaces");
+  await app.waitFor("id:manual-preview-openapi");
+  expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
+  await app.press("id:manual-import-submit");
+  await app.waitFor("text:导入完成");
+  expect(app.shows("id:settings-file-import")).toBe(true);
+  expect(
+    app
+      .requests()
+      .filter((r) => r.method !== "GET")
+      .map((r) => [r.url, JSON.parse(r.body!)]),
+  ).toEqual([[endpoint, { document: file }]]);
+  await app.press("id:page-apis");
+  await app.waitFor("label:独立导入");
+});
+
+test("settings file sources keep the system folder independent of the file and open Markdown as a local draft", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 760,
+    platform: "linux",
+    network: server(),
+  });
+  await app.waitFor("id:url");
+  await app.press("id:page-settings");
+  await app.press("id:settings-navigation");
+  await app.press("text:导入项目（手动）");
+  await app.waitFor("id:settings-file-import");
+  const pick = app.layout("id:manual-import-file")!;
+  expect(pick.height).toBe(145);
+  expect(pick.x).toBe(224);
+  await app.press("id:import-source-markdown-file");
+  const doc = "## 收藏 😀";
+  app.onPick(() => [
+    {
+      name: "新文档.md",
+      type: "text/markdown",
+      data: new TextEncoder().encode(doc),
+    },
+  ]);
+  await app.press("id:manual-import-file");
+  await app.waitFor("text:新文档.md");
+  await app.press("id:import-source-apipost-directory");
+  await app.waitFor("text:未选择目录");
+  await app.press("id:import-source-markdown-file");
+  await app.waitFor("text:新文档.md");
+  await app.press("id:manual-import-submit");
+  await app.waitFor("id:workspace-document-text");
+  expect(app.value("id:workspace-document-text")).toBe(doc);
+  expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
+});

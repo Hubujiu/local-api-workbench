@@ -1,16 +1,8 @@
 import { cleanup, keymap, reduceMotion, Scroll, View, windowSize } from "nsh";
 import { Dialog } from "nsh/base";
 import { localImportModes } from "../../public/local-import-modes.js";
-import {
-  Button,
-  Field,
-  Glyph,
-  Label,
-  caption,
-  colors,
-  points,
-  row,
-} from "./controls";
+import { Button, Field, Label, caption, colors, points, row } from "./controls";
+import { ImportSources, ImportChooser } from "./ImportSources";
 import { mountProjectDialog } from "./ProjectDialog";
 
 export function ManualImportForm(p: {
@@ -46,29 +38,10 @@ export function ManualImportForm(p: {
         (mayPreview() ? 41 : 0) +
         (p.error ? 32 : 0),
     );
-  const refs = new Map<string, any>();
-  let picker: any;
+  let focusSource: (() => void) | undefined;
   const close = () => {
     if (!p.busy) p.close();
   };
-  function step(key: string, from: string) {
-    const i = localImportModes.findIndex((item) => item.value === from);
-    const n = localImportModes.length;
-    const target =
-      key === "Home"
-        ? 0
-        : key === "End"
-          ? n - 1
-          : ["ArrowRight", "ArrowDown"].includes(key)
-            ? (i + 1) % n
-            : ["ArrowLeft", "ArrowUp"].includes(key)
-              ? (i + n - 1) % n
-              : -1;
-    if (target < 0 || p.busy) return;
-    const next = localImportModes[target].value;
-    p.chooseMode(next);
-    refs.get(next)?.focus();
-  }
   mountProjectDialog();
   cleanup(
     keymap.bind(
@@ -86,7 +59,7 @@ export function ManualImportForm(p: {
       onOpenChange={(e) => {
         if (!e.open) close();
       }}
-      onOpen={() => setTimeout(() => refs.get(p.mode)?.focus(), 0)}
+      onOpen={() => setTimeout(() => focusSource?.(), 0)}
       backdropStyle={{
         backgroundColor:
           colors().bg === "#ffffff"
@@ -140,218 +113,21 @@ export function ManualImportForm(p: {
         }}
       >
         <View>
-          <Label style={{ lineHeight: points(19) }}>
-            {caption("数据来源")}
-          </Label>
-          <View
-            role="radiogroup"
-            accessibilityLabel={caption("数据来源")}
-            style={{
-              flexDirection: narrow() ? "column" : "row",
-              gap: narrow() ? 21 : 16,
-              marginTop: 24,
-              marginBottom: 21,
-            }}
-          >
-            <Each of={localImportModes} key={(v) => v.value}>
-              {(item) => (
-                <View
-                  ref={(v) => {
-                    if (v) refs.set(item().value, v);
-                    else refs.delete(item().value);
-                  }}
-                  testID={"import-source-" + item().value}
-                  role="radio"
-                  accessibilityLabel={caption(item().title)}
-                  accessibilityState={{ checked: p.mode === item().value }}
-                  focusable={!p.busy && p.mode === item().value}
-                  disabled={p.busy}
-                  onPress={() => p.chooseMode(item().value)}
-                  captureKeys={[
-                    "ArrowLeft",
-                    "ArrowRight",
-                    "ArrowDown",
-                    "ArrowUp",
-                    "Home",
-                    "End",
-                  ]}
-                  onKeyDown={(e) => step(e.key, item().value)}
-                  style={{
-                    width: narrow() ? "100%" : 178,
-                    minHeight: narrow() ? 92 : 52,
-                    paddingHorizontal: narrow() ? 12 : 9,
-                    paddingVertical: narrow() ? 6 : 5,
-                    flexDirection: narrow() ? "column" : "row",
-                    alignItems: narrow() ? "flex-start" : "center",
-                    justifyContent: "center",
-                    gap: narrow() ? 0 : 6,
-                    borderWidth: 1,
-                    borderRadius: 4,
-                    borderColor:
-                      p.mode === item().value ? colors().blue : colors().line,
-                    cursor: "pointer",
-                    transitionProperty: "background-color",
-                    transitionDuration: reduceMotion() ? 0 : 110,
-                  }}
-                  hoverStyle={{ backgroundColor: colors().subtle }}
-                  activeStyle={{ backgroundColor: colors().soft }}
-                  focusVisibleStyle={{
-                    outlineWidth: 2,
-                    outlineOffset: 2,
-                    outlineColor: colors().blue,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: narrow() ? 24 : 20,
-                      height: narrow() ? 24 : 20,
-                      borderRadius: 6,
-                      backgroundColor: colors().hover,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Glyph
-                      name={item().glyph}
-                      color={colors().text}
-                      size={16}
-                    />
-                  </View>
-                  <View style={{ minWidth: 0, flex: narrow() ? undefined : 1 }}>
-                    <Label
-                      bold
-                      style={{ lineHeight: points(narrow() ? 19 : 16) }}
-                    >
-                      {caption(item().title)}
-                    </Label>
-                    <Label
-                      size={narrow() ? 12 : 11}
-                      style={{ lineHeight: points(narrow() ? 16 : 14) }}
-                      color={colors().muted}
-                    >
-                      {caption(item().hint)}
-                    </Label>
-                  </View>
-                  <View
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 7,
-                      alignSelf: "center",
-                      marginTop: 1,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderWidth: 1,
-                      borderColor:
-                        p.mode === item().value
-                          ? colors().blue
-                          : colors().muted,
-                      backgroundColor: colors().bg,
-                    }}
-                  >
-                    <If when={p.mode === item().value}>
-                      {() => (
-                        <View
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: 4,
-                            backgroundColor: colors().blue,
-                          }}
-                        />
-                      )}
-                    </If>
-                  </View>
-                </View>
-              )}
-            </Each>
-          </View>
-          <View
-            style={{
-              ...row,
-              minHeight: 45,
-              flexWrap: "wrap",
-              gap: 16,
-              borderTopWidth: 1,
-              borderBottomWidth: 1,
-              borderColor: colors().line,
-            }}
-          >
-            <Label>{caption("导入位置")}</Label>
-            <Label bold wrap>
-              {caption(source().target)}
-            </Label>
-          </View>
-          <Label
-            id="manual-import-help"
-            wrap
-            color={colors().muted}
-            style={{ marginVertical: 12, lineHeight: points(20) }}
-          >
-            {caption(source().help)}
-          </Label>
-          <Button
-            id="manual-import-file"
-            title={caption(
-              directory() ? "选择本地项目目录" : source().fileLabel!,
-            )}
-            disabled={p.busy}
-            style={{
-              height: tallUpload() ? 219 : narrow() ? 132 : 168,
-              flexDirection: "column",
-              gap: 9,
-              backgroundColor: colors().panel,
-              borderWidth: 1,
-              borderColor: colors().line,
-              borderStyle: "dashed",
-              borderRadius: 4,
-            }}
-            bind={(v) => (picker = v)}
-            onPress={async () => {
-              await p.pick();
-              setTimeout(() => picker?.focus(), 0);
-            }}
-          >
-            <View
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 10,
-                backgroundColor: colors().hover,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Glyph
-                name={directory() ? "▧" : "upload-body"}
-                size={16}
-                color={colors().text}
-              />
-            </View>
-            <View
-              style={{
-                ...row,
-                flexWrap: "wrap",
-                justifyContent: "center",
-                gap: 4,
-              }}
-            >
-              <Label bold>
-                {caption(
-                  directory() ? "选择本地项目目录" : source().fileLabel!,
-                )}
-              </Label>
-              <Label
-                id="manual-import-filename"
-                wrap
-                size={12}
-                color={colors().muted}
-              >
-                {(directory() ? p.directory : p.file) ||
-                  caption(directory() ? "未选择目录" : "未选择文件")}
-              </Label>
-            </View>
-          </Button>
+          <ImportSources
+            items={localImportModes}
+            mode={p.mode}
+            choose={p.chooseMode}
+            busy={p.busy}
+            bindFocus={(focus) => (focusSource = focus)}
+          />
+          <ImportChooser
+            label={directory() ? "选择本地项目目录" : source().fileLabel!}
+            filename={directory() ? p.directory : p.file}
+            height={tallUpload() ? 219 : narrow() ? 132 : 168}
+            directory={directory()}
+            busy={p.busy}
+            pick={p.pick}
+          />
           <If when={mayPreview()}>
             {() => (
               <View style={{ ...row, flexWrap: "wrap", gap: 8, marginTop: 8 }}>

@@ -1,6 +1,8 @@
-import { Picker, View, cleanup, signal } from "nsh";
-import { Button, Glyph, Label, caption, colors, row } from "./controls";
+import { Picker, View, cleanup, signal, windowSize } from "nsh";
+import { Button, Label, caption, colors, points, row } from "./controls";
 import { ManualImportForm } from "./ManualImportForm";
+import { ImportSources, ImportChooser } from "./ImportSources";
+import { localImportFileModes } from "../../public/local-import-modes.js";
 import { ImportReview } from "./ImportReview";
 import {
   assertOpenAPIReview,
@@ -15,15 +17,6 @@ import {
 } from "../../public/import-selection-model.js";
 import type { Workspace, RecordData } from "./workspace";
 
-const sources = [
-  ["openapi", "Swagger / OpenAPI", "JSON / YAML", "☷", "json,yaml,yml"],
-  ["postman", "Postman", "Collection JSON", "☷", "json"],
-  ["apipost", "Apipost", "项目 JSON", "☷", "json"],
-  ["curl", "cURL", "命令文本", "▤", "txt,curl,sh"],
-  ["markdown", "Markdown", ".md 文档", "protocol-markdown", "md,markdown"],
-  ["restore", "Workbench 备份", "项目 JSON", "▧", "json"],
-  ["directory", "Apipost 原版目录", "实验性 JSON 子集", "⑂", ""],
-];
 type Source = { name: string; file?: File; document?: RecordData };
 export function ProjectImport(p: {
   w: Workspace;
@@ -37,7 +30,7 @@ export function ProjectImport(p: {
   const w = p.w,
     owner = w.project()!.id,
     route = w.projectPath();
-  const mode = signal(p.manual ? "interfaces" : "openapi"),
+  const mode = signal("interfaces"),
     paste = signal(""),
     directorySource = signal<Source | null>(null),
     format = signal("openapi"),
@@ -54,7 +47,8 @@ export function ProjectImport(p: {
     pending: any,
     diskVersion = "",
     previewButton: any,
-    settingsPicker: any;
+    settingsPicker: any,
+    settingsSubmit: any;
   cleanup(() => {
     seq++;
     live = false;
@@ -78,8 +72,10 @@ export function ProjectImport(p: {
     !w.lifecycle() &&
     !Object.keys(w.graphqlDrafts()).length;
   const inputLocked = () => !!busy() && busy() !== "preview";
-  const directory = () => ["directory", "apipost-directory"].includes(mode());
-  const selected = () => sources.find((s) => s[0] === mode())!;
+  const directory = () => mode() === "apipost-directory";
+  const sourceMode = () =>
+    localImportFileModes.find((item) => item.value === mode())!;
+  const source = () => (directory() ? directorySource() : picked());
   function clearReview() {
     seq++;
     review.set(null);
@@ -93,7 +89,6 @@ export function ProjectImport(p: {
     if (inputLocked() || mode() === name) return;
     clearReview();
     mode.set(name);
-    if (!p.manual) picked.set(null);
     problem.set("");
   }
   function editPaste(text: string) {
@@ -118,7 +113,7 @@ export function ProjectImport(p: {
         const limit =
           (mode() === "restore"
             ? 64
-            : ["openapi", "apipost", "curl", "markdown"].includes(mode())
+            : ["apipost-file", "curl-file", "markdown-file"].includes(mode())
               ? 1
               : 12) *
           1024 *
@@ -136,14 +131,19 @@ export function ProjectImport(p: {
                       ? ["json"]
                       : ["json", "yaml", "yml", "txt"],
                 }
-              : { name: selected()[1], extensions: selected()[4].split(",") },
+              : {
+                  name: sourceMode().title,
+                  extensions: (sourceMode().accept || ".json")
+                    .split(",")
+                    .map((v) => v.slice(1)),
+                },
           ],
         });
         if (chosen && !chosen.file) throw Error("所选文件超过可导入大小");
         if (chosen?.file) next = { name: chosen.name, file: chosen.file };
       }
       if (own(ticket) && next)
-        (p.manual && directory() ? directorySource : picked).set(next);
+        (directory() ? directorySource : picked).set(next);
     } catch (e) {
       if (own(ticket)) problem.set((e as Error).message);
     } finally {
@@ -230,7 +230,17 @@ export function ProjectImport(p: {
     clearReview();
     problem.set("");
     if (p.manual) p.manual.close();
-    else setTimeout(() => previewButton?.focus(), 0);
+    else
+      setTimeout(
+        () =>
+          (picked()
+            ? format() === "apipost"
+              ? settingsSubmit
+              : previewButton
+            : settingsPicker
+          )?.focus(),
+        0,
+      );
   }
   async function applyReview() {
     const ticket = seq,
@@ -282,14 +292,18 @@ export function ProjectImport(p: {
   }
   async function importFile() {
     if (busy()) return;
-    const source = p.manual && directory() ? directorySource() : picked();
-    if (!source && (!p.manual || directory() || !paste().trim())) {
+    const inputSource = source();
+    if (!inputSource && (!p.manual || directory() || !paste().trim())) {
       problem.set(
-        directory() ? "请选择本地项目目录" : "请选择本地文件或粘贴内容",
+        directory()
+          ? "请先选择项目目录"
+          : p.manual
+            ? "请选择本地文件或粘贴内容"
+            : "请先选择导入文件",
       );
       return;
     }
-    if (["openapi", "apipost"].includes(mode())) return preview();
+    if (mode() === "apipost-file") return preview(false, "apipost");
     const ticket = ++seq,
       restore = mode() === "restore";
     let operation: ReturnType<typeof w.importGuard.begin> | undefined;
@@ -297,7 +311,9 @@ export function ProjectImport(p: {
     busy.set("import");
     problem.set("");
     try {
-      const local = ["curl", "markdown"].includes(mode());
+      const local = ["curl-file", "markdown-file"].includes(mode());
+      if (local && (!inputSource?.file || inputSource.file.size > 1024 * 1024))
+        throw Error("请选择不超过 1 MiB 的本地文本文件");
       if (!local) {
         operation = w.importGuard.begin(
           owner,
@@ -306,24 +322,24 @@ export function ProjectImport(p: {
         if (!(await operation.saveDraft(p.prepare)) || !own(ticket)) return;
       }
       diskVersion = fingerprint();
-      const content = source?.file
-        ? await source.file.text()
-        : (source?.document ?? paste());
+      const content = inputSource?.file
+        ? await inputSource.file.text()
+        : (inputSource?.document ?? paste());
       if (!own(ticket)) return;
-      if (mode() === "curl") {
+      if (mode() === "curl-file") {
         if (
           typeof content !== "string" ||
           !/^curl(?:\s|$)/i.test(content.trim())
         )
           throw Error("请选择包含 cURL 命令的文本文件");
-        await w.importText(content, "");
+        await w.importText(content, "", () => own(ticket));
         return;
       }
-      if (mode() === "markdown") {
+      if (mode() === "markdown-file") {
         if (typeof content !== "string") throw Error("Markdown 内容无效");
         w.newDocument(
           "",
-          source!.name.replace(/\.(md|markdown)$/i, ""),
+          inputSource!.name.replace(/\.(md|markdown)$/i, ""),
           content,
         );
         return;
@@ -360,14 +376,19 @@ export function ProjectImport(p: {
       } else {
         w.project.set(saved);
         picked.set(null);
+        const last = saved.requests
+          .filter((r: RecordData) => !r.deletedAt)
+          .at(-1);
         if (p.manual) {
-          const last = saved.requests
-            .filter((r: RecordData) => !r.deletedAt)
-            .at(-1);
           p.manual.close(false);
           if (last) p.manual.reveal(last.id);
+        } else if (last) {
+          w.select(last.id, !last.importNotes?.length);
+          if (last.importNotes?.length) w.mode.set("设计");
         }
-        w.say("导入完成");
+        w.say(
+          last?.importNotes?.length ? "导入完成，请确认导入提示" : "导入完成",
+        );
       }
     } catch (e) {
       let message = (e as Error).message;
@@ -389,99 +410,93 @@ export function ProjectImport(p: {
       <If
         when={!!p.manual}
         else={
-          <View style={{ gap: 15 }}>
-            <Label bold>{caption("数据来源")}</Label>
-            <View style={{ ...row, flexWrap: "wrap", gap: 7 }}>
-              <Each of={sources} key={(s) => s[0]}>
-                {(s) => (
-                  <Button
-                    title={s()[1]}
-                    selected={mode() === s()[0]}
-                    outline
-                    disabled={inputLocked()}
-                    style={{
-                      ...row,
-                      minWidth: 133,
-                      height: 58,
-                      gap: 8,
-                      justifyContent: "flex-start",
-                    }}
-                    onPress={() => changeMode(s()[0])}
-                  >
-                    <Glyph
-                      name={s()[3]}
-                      color={mode() === s()[0] ? colors().blue : colors().muted}
-                    />
-                    <View style={{ gap: 2 }}>
-                      <Label bold>{s()[1]}</Label>
-                      <Label size={11} color={colors().muted}>
-                        {s()[2]}
-                      </Label>
-                    </View>
-                  </Button>
-                )}
-              </Each>
-            </View>
-            <View style={{ ...row, gap: 12 }}>
-              <Label color={colors().muted}>导入位置</Label>
-              <Label bold>
-                {mode() === "restore"
-                  ? "恢复为新的项目副本"
-                  : mode() === "curl"
-                    ? "打开接口草稿"
-                    : mode() === "markdown"
-                      ? "打开 Markdown 草稿"
-                      : "导入当前项目"}
-              </Label>
-            </View>
-            <Label bold>{caption("上传文件")}</Label>
-            <Button
-              id="manual-import-file"
-              outline
-              icon="upload-body"
-              title="选择本地文件或目录"
-              style={{ height: 85 }}
-              disabled={inputLocked()}
-              bind={(v) => (settingsPicker = v)}
-              onPress={async () => {
-                await pick();
-                setTimeout(() => {
-                  if (live) settingsPicker?.focus();
-                }, 0);
-              }}
-            >
-              <View style={{ gap: 3 }}>
-                <Label bold>
-                  {mode() === "directory" ? "选择本地项目目录" : "选择本地文件"}
-                </Label>
-                <Label color={colors().muted} size={12}>
-                  {picked()?.name || "未选择文件"}
-                </Label>
-              </View>
-            </Button>
-            <Label size={12} color={colors().muted}>
-              仅从本机选择内容，导入时不会发送其中的请求。
-            </Label>
-            <If when={problem() && !review()}>
+          <View testID="settings-file-import">
+            <ImportSources
+              items={localImportFileModes}
+              mode={mode()}
+              choose={changeMode}
+              busy={inputLocked()}
+              settings
+            />
+            <If when={!directory()}>
               {() => (
-                <Label wrap color={colors().red}>
-                  {problem()}
+                <Label
+                  style={{
+                    marginTop: 4,
+                    marginBottom: 12,
+                    lineHeight: points(19),
+                  }}
+                >
+                  {caption("上传文件")}
                 </Label>
               )}
             </If>
-            <Button
-              id="manual-import-submit"
-              primary
+            <ImportChooser
               label={
-                ["openapi", "apipost"].includes(mode()) ? "预览并导入" : "导入"
+                directory()
+                  ? "选择本地项目目录"
+                  : sourceMode().fileLabel || "选择本地文件"
               }
-              bind={(v) => {
-                previewButton = v;
-              }}
-              style={{ alignSelf: "flex-end" }}
-              disabled={!picked() || !!busy()}
-              onPress={() => void importFile()}
+              filename={source()?.name || ""}
+              height={windowSize().width <= 640 ? 145 : 220}
+              directory={directory()}
+              busy={inputLocked()}
+              pick={pick}
+              bind={(v) => (settingsPicker = v)}
+              settings
             />
+            <If when={mode() === "interfaces" && picked()}>
+              {() => (
+                <Button
+                  id="manual-preview-openapi"
+                  outline
+                  label={caption("预览 Swagger / OpenAPI")}
+                  style={{ alignSelf: "flex-start", marginTop: 8, height: 32 }}
+                  disabled={!!busy()}
+                  bind={(v) => (previewButton = v)}
+                  onPress={() => void preview(false, "openapi")}
+                />
+              )}
+            </If>
+            <Label
+              wrap
+              size={12}
+              color={colors().muted}
+              style={{ marginTop: 14, lineHeight: points(16) }}
+            >
+              {caption("仅从本机选择或粘贴内容，不发送其中的请求。")}
+            </Label>
+            <If when={problem() && !review()}>
+              {() => (
+                <View accessibilityLiveRegion="polite" style={{ marginTop: 6 }}>
+                  <Label id="settings-import-error" wrap color={colors().red}>
+                    {problem()}
+                  </Label>
+                </View>
+              )}
+            </If>
+            <View
+              style={{
+                ...row,
+                justifyContent: "flex-end",
+                marginTop: 17,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderColor: colors().line,
+              }}
+            >
+              <Button
+                id="manual-import-submit"
+                primary
+                label={caption(
+                  mode() === "apipost-file" ? "预览 Apipost" : "导入",
+                )}
+                bind={(v) => (settingsSubmit = v)}
+                style={{ height: 35, minWidth: 52, paddingHorizontal: 13 }}
+                disabled={!!busy()}
+                onPress={() => void importFile()}
+              />
+            </View>
           </View>
         }
       >

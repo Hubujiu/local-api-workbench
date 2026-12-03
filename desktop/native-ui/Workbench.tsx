@@ -227,7 +227,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.pane() === "apis" && !!w.project() && !w.current() && !activeWire();
   const documentOrWelcome = () => w.pane() === "docs" || welcome();
   const narrowWorkspace = () => documentOrWelcome() && width() <= 680;
-  const railWidth = () => (narrowWorkspace() ? 44 : 50);
+  const railWidth = () =>
+    narrowWorkspace() || (w.pane() === "settings" && width() <= 650) ? 44 : 50;
   const visibleSide = () => width() >= 610 || documentOrWelcome();
   const narrowChrome = () => width() < (610 * textScale()) / 100;
   const sideLimit = () =>
