@@ -33,6 +33,8 @@ import { addWelcomeRequest, createRequest } from "./request-data";
 import { newGraphQLEditorRequest } from "../../public/graphql-editor.js";
 import { activeGraphQLRequest } from "../../public/graphql-named-queries.js";
 import type { DirectoryListState } from "./directory-list-state";
+import { directoryParameterBasis } from "../../public/directory-parameter-model.js";
+import type { DirectoryScopeDraft } from "./directory-scopes";
 import type { readLocalGraphQLSchema } from "../../public/graphql-schema-model.js";
 import { readWorkbenchSettings } from "../../public/workbench-preference-model.js";
 import {
@@ -66,6 +68,38 @@ export function createWorkspace(session: string, desktop?: any) {
   const tabs = signal<string[]>([]);
   const unlistedRequests = signal<string[]>([]);
   const directoryLists = new Map<string, DirectoryListState>();
+  const directoryScopeDrafts = signal<Record<string, DirectoryScopeDraft>>({});
+  const savingDirectoryScopes = signal(false);
+  function editDirectoryScope(
+    path: string,
+    patch: Partial<DirectoryScopeDraft>,
+  ) {
+    if (
+      !project() ||
+      savingDirectoryScopes() ||
+      !activeFolderPaths(project()).has(path)
+    )
+      return;
+    directoryScopeDrafts.set({
+      ...directoryScopeDrafts(),
+      [path]: {
+        ...(directoryScopeDrafts()[path] || {
+          parameters: {},
+          basis: directoryParameterBasis(project()!.settings, path),
+        }),
+        ...patch,
+      },
+    });
+  }
+  function clearDirectoryScope(
+    path: string,
+    draft = directoryScopeDrafts()[path],
+  ) {
+    if (!draft || directoryScopeDrafts()[path] !== draft) return;
+    const next = { ...directoryScopeDrafts() };
+    delete next[path];
+    directoryScopeDrafts.set(next);
+  }
   const folderTabs = signal<string[]>([]),
     activeFolder = signal("");
   const shareEditor = signal<RecordData | null>(null);
@@ -497,6 +531,7 @@ export function createWorkspace(session: string, desktop?: any) {
   }
   function closeFolder(path: string) {
     directoryLists.delete(path);
+    clearDirectoryScope(path);
     const rest = folderTabs().filter((entry) => entry !== path);
     folderTabs.set(rest);
     if (activeFolder() !== path) return;
@@ -664,6 +699,7 @@ export function createWorkspace(session: string, desktop?: any) {
     unlistedRequests.set([]);
     folderTabs.set([]);
     directoryLists.clear();
+    directoryScopeDrafts.set({});
     activeFolder.set("");
     pane.set("apis");
     results.set({});
@@ -1254,6 +1290,13 @@ export function createWorkspace(session: string, desktop?: any) {
           : destination + value.slice(root.length)
         : value;
     };
+    directoryScopeDrafts.set(
+      Object.fromEntries(
+        Object.entries(directoryScopeDrafts())
+          .map(([path, draft]) => [rename(path), draft])
+          .filter(([key]) => !!key),
+      ),
+    );
     const views = [...directoryLists].filter(([path]) => scope(path));
     for (const [path] of views) directoryLists.delete(path);
     for (const [path, view] of views) {
@@ -2032,6 +2075,10 @@ export function createWorkspace(session: string, desktop?: any) {
     selected,
     tabs,
     directoryLists,
+    directoryScopeDrafts,
+    editDirectoryScope,
+    clearDirectoryScope,
+    savingDirectoryScopes,
     folderTabs,
     activeFolder,
     openFolder,

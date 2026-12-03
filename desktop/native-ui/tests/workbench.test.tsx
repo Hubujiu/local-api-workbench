@@ -4999,3 +4999,177 @@ test("native directory pagination clamps when search shrinks the collection", as
   expect(app.enabled("id:directory-page-next")).toBe(false);
   expect(app.shows("id:directory-row-http:entry-20")).toBe(false);
 });
+
+test("native directory parameters keep scoped drafts across sections and persist Header, Query and script together", async () => {
+  const fixture = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...fixture,
+      settings: {
+        folderParameters: {
+          归档: { headers: [{ key: "thru", value: "stay", enabled: false }] },
+        },
+      },
+    }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-parameters-tab");
+  await app.type("id:directory-param-key-0", "X-Fixture");
+  await app.type("id:directory-param-value-0", "directory");
+  await app.waitFor("label:Header 参数名 2");
+  await app.press("id:directory-parameter-tab-query");
+  await app.type("id:directory-param-key-0", "page");
+  await app.type("id:directory-param-value-0", "2");
+  await app.press("id:directory-param-type-0");
+  await app.press("id:directory-param-type-0-integer");
+  await app.press("id:directory-parameter-tab-beforeScript");
+  await app.press("id:directory-scripts-enabled");
+  await app.type("id:directory-beforeScript", "// owned directory");
+  await app.press("id:directory-parameter-tab-auth");
+  await app.press("id:directory-auth-enabled");
+  await app.press("id:directory-parameter-tab-headers");
+  expect(app.value("id:directory-param-value-0")).toBe("directory");
+  await app.press("id:http-tab-read");
+  await app.press("id:folder-tab-业务");
+  expect(app.value("id:directory-param-value-0")).toBe("directory");
+  expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("text:已保存到本地");
+  const saved = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  );
+  expect(saved.settings.folderParameters["业务"].headers).toEqual([
+    { key: "X-Fixture", value: "directory", enabled: true },
+  ]);
+  expect(saved.settings.folderParameters["业务"].query).toEqual([
+    { key: "page", value: "2", enabled: true, schema: { type: "integer" } },
+  ]);
+  expect(saved.settings.folderParameters["归档"].headers).toEqual([
+    { key: "thru", value: "stay", enabled: false },
+  ]);
+  expect(saved.settings.folderAuth["业务"]).toEqual({ type: "none" });
+  expect(saved.settings.folderScripts["业务"]).toEqual({
+    enabled: true,
+    beforeScript: "// owned directory",
+    afterScript: "",
+  });
+});
+
+test("native directory parameters use the retained folder identity and never replace the inherited graph with a project PUT", async () => {
+  const fixture = directoryListFixture(origin);
+  const source = {
+    path: "业务",
+    sourceId: "40",
+    parentId: "0",
+    name: "业务",
+    layer: { headers: [{ key: "X-Source", value: "before", enabled: true }] },
+  };
+  const owner = fixtureProject({
+    ...fixture,
+    configRevision: 2,
+    _diskFingerprint: "a".repeat(64),
+    settings: { nativeInheritance: { folders: [source] } },
+  });
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server(owner),
+      ["POST " + origin + "/api/projects/demo/native-inheritance-edit"]: (
+        write: any,
+      ) => ({
+        body: {
+          ...owner,
+          revision: 3,
+          configRevision: 3,
+          _diskFingerprint: "b".repeat(64),
+          settings: {
+            nativeInheritance: {
+              folders: [
+                { ...source, layer: JSON.parse(write.body).operation.layer },
+              ],
+            },
+          },
+        },
+      }),
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-parameters-tab");
+  expect(app.value("id:directory-param-value-0")).toBe("before");
+  await app.clear("id:directory-param-value-0");
+  await app.type("id:directory-param-value-0", "after");
+  await app.press("id:directory-save");
+  await app.waitFor("text:已保存到本地");
+  const writes = app.requests().filter((r) => r.method !== "GET");
+  expect(writes.map((r) => [r.method, r.url])).toEqual([
+    ["POST", origin + "/api/projects/demo/native-inheritance-edit"],
+  ]);
+  expect(JSON.parse(writes[0].body!)).toEqual({
+    configRevision: 2,
+    operation: {
+      type: "edit-folder",
+      sourceId: "40",
+      parentId: "0",
+      name: "业务",
+      layer: { headers: [{ key: "X-Source", value: "after", enabled: true }] },
+    },
+  });
+  expect(app.value("id:directory-param-value-0")).toBe("after");
+});
+
+test("a native directory parameter draft cannot overwrite a scope refreshed from another window", async () => {
+  const fixture = directoryListFixture(origin);
+  const before = fixtureProject({
+    ...fixture,
+    configRevision: 3,
+    settings: {
+      folderParameters: {
+        业务: { headers: [{ key: "X-Scope", value: "old", enabled: true }] },
+      },
+    },
+  });
+  const stored = {
+    ...before,
+    configRevision: 4,
+    settings: {
+      folderParameters: {
+        业务: {
+          headers: [{ key: "X-Scope", value: "external", enabled: true }],
+        },
+      },
+    },
+  };
+  let changed = false;
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server(before),
+      ["GET " + origin + "/api/projects/demo"]: () => ({
+        body: changed ? stored : before,
+      }),
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-parameters-tab");
+  await app.clear("id:directory-param-value-0");
+  await app.type("id:directory-param-value-0", "local draft");
+  changed = true;
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-refresh");
+  await app.waitFor("text:已刷新接口列表");
+  await app.press("id:directory-parameters-tab");
+  await app.press("id:directory-save");
+  await app.waitFor("text:目录参数已在其他位置修改，请重新打开项目核对草稿");
+  expect(app.value("id:directory-param-value-0")).toBe("local draft");
+  expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
+});

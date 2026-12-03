@@ -15,10 +15,14 @@ import { workspaceMarkdownIcon } from "./workspace-markdown-icons.js";
 import { bindWorkspaceDocumentScroll } from "./workspace-document-scroll.js";
 import { bindLocalDocumentImage } from "./document-local-image.js";
 import { authPanel } from "./auth-view.js";
+import { directoryParameterTypes } from "./global-parameters.js";
 import {
-  directoryParameterTypes,
-  validateGlobalParameters,
-} from "./global-parameters.js";
+  parameterTabs,
+  readAuth,
+  readScripts,
+  readParameters,
+} from "./directory-parameter-model.js";
+export { applyDirectoryChanges } from "./directory-parameter-model.js";
 import { renderMarkdown } from "./vendor/markdown-renderer.js";
 import { icon } from "./icons.js";
 
@@ -656,45 +660,7 @@ export function directoryExportHTML(httpCount, selectedCount, copyToApipost) {
   </section>`;
 }
 
-const parameterTabs = [
-  ["headers", "Header"],
-  ["form", "Body"],
-  ["query", "Query"],
-  ["auth", "认证"],
-  ["cookies", "Cookie"],
-  ["beforeScript", "预执行操作"],
-  ["afterScript", "后执行操作"],
-];
 const parameterNames = new Map(parameterTabs);
-const folderSetting = (project, tab, map) =>
-  tab.path && Object.hasOwn(project.settings?.[map] || {}, tab.path)
-    ? project.settings[map][tab.path]
-    : undefined;
-const nativeFolderLayer = (settings, path) =>
-  settings?.nativeInheritance?.folders.find((item) => item.path === path)
-    ?.layer;
-const nativeFolderAuth = (settings, path) => {
-  const auth = nativeFolderLayer(settings, path)?.auth;
-  return auth?.mode === "none" ? { type: "none" } : auth?.value;
-};
-const readAuth = (project, tab) =>
-  Object.hasOwn(tab.directoryChanges || {}, "auth")
-    ? tab.directoryChanges.auth
-    : nativeFolderAuth(project.settings, tab.path) ||
-      folderSetting(project, tab, "folderAuth");
-const readScripts = (project, tab) =>
-  tab.directoryChanges?.scripts ||
-  nativeFolderLayer(project.settings, tab.path)?.scripts ||
-  folderSetting(project, tab, "folderScripts") || {
-    enabled: false,
-    beforeScript: "",
-    afterScript: "",
-  };
-const readParameters = (project, tab, section) =>
-  tab.directoryChanges?.parameters[section] ||
-  nativeFolderLayer(project.settings, tab.path)?.[section] ||
-  folderSetting(project, tab, "folderParameters")?.[section] ||
-  [];
 
 function directoryParamRow(row, index, section) {
   const prefix = parameterNames.get(section);
@@ -856,39 +822,4 @@ export function bindDirectoryParameters(
     }
   });
   syncCheckAll();
-}
-
-export function applyDirectoryChanges(settings, path, edits) {
-  if (!edits) return;
-  const layer = nativeFolderLayer(settings, path);
-  if (layer) {
-    if (edits.scripts) {
-      if (edits.scripts.beforeScript || edits.scripts.afterScript)
-        layer.scripts = structuredClone(edits.scripts);
-      else delete layer.scripts;
-    }
-    for (const [kind, rows] of Object.entries(edits.parameters))
-      layer[kind] = rows.filter((row) => row.key.trim() || row.value);
-    if (Object.hasOwn(edits, "auth"))
-      layer.auth = edits.auth
-        ? edits.auth.type === "none"
-          ? { mode: "none" }
-          : { mode: "own", value: structuredClone(edits.auth) }
-        : { mode: "inherit" };
-    return;
-  }
-  if (Object.keys(edits.parameters).length) {
-    const paths = (settings.folderParameters ??= {});
-    const current = { ...paths[path] };
-    for (const [kind, rows] of Object.entries(edits.parameters))
-      current[kind] = rows.filter((row) => row.key.trim() || row.value);
-    paths[path] = validateGlobalParameters(current, { folder: true });
-  }
-  if (Object.hasOwn(edits, "auth")) {
-    const paths = (settings.folderAuth ??= {});
-    if (edits.auth) paths[path] = structuredClone(edits.auth);
-    else delete paths[path];
-  }
-  if (edits.scripts)
-    (settings.folderScripts ??= {})[path] = structuredClone(edits.scripts);
 }

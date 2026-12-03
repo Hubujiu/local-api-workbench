@@ -1,4 +1,5 @@
 import { WorkspaceTree } from "./WorkspaceTree";
+import { saveDirectoryScopes } from "./directory-scopes";
 import { ScopedExport } from "./ScopedExport";
 import { workspaceTreeTypes } from "../../public/workspace-tree-items.js";
 import {
@@ -611,7 +612,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 ? plans().act(() => plans().save())
                 : activeWire()
                   ? wireActions?.save()
-                  : w.act(w.save),
+                  : w.pane() === "directory"
+                    ? w.act(async () => {
+                        if (!(await saveDirectoryScopes(w, [w.activeFolder()])))
+                          await w.save();
+                      })
+                    : w.act(w.save),
           },
           { when: "always", scope: "app", overFocused: true },
         ),
@@ -649,6 +655,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     wires().filter((t) => t.project === w.project()?.id);
   const unsaved = () =>
     w.dirty() ||
+    Object.keys(w.directoryScopeDrafts()).length > 0 ||
     !!planState()?.changed() ||
     !!w.modelState.draft()?.changed ||
     Boolean(Object.keys(w.graphqlDrafts()).length) ||
@@ -658,7 +665,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   async function saveAll() {
     const id = w.project()?.id;
     if (w.modelState.draft()?.changed) w.modelState.apply(w);
-    await w.save();
+    if (!(await saveDirectoryScopes(w))) await w.save();
     for (const t of projectWires())
       if (t.dirty() && id === w.project()?.id) await saveWire(w, t);
     const state = planState();
@@ -691,6 +698,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       keys.has("wire/" + t.tabId),
     );
     const changed = wiresToClose.filter((t) => t.dirty());
+    const changedDirectories = targets
+      .filter(
+        (tab) => tab.kind === "folder" && !!w.directoryScopeDrafts()[tab.id],
+      )
+      .map((tab) => tab.id);
+    if (changedDirectories.length && w.savingDirectoryScopes())
+      throw Error("请等待当前目录保存完成");
     const unlisted = targets.filter(
       (t) => t.draft && (t.kind === "doc" || t.kind === "http"),
     );
@@ -711,7 +725,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     );
     if (bulk && sessions.length)
       throw Error("请先断开连接并核对结果，再关闭涉及的标签");
-    if (sessions.length || (!force && (unlisted.length || changed.length))) {
+    if (
+      sessions.length ||
+      (!force &&
+        (unlisted.length || changed.length || changedDirectories.length))
+    ) {
       const choice = await AlertDialog.show({
         title: "关闭标签",
         description: [
@@ -723,17 +741,20 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 : "关闭并丢弃此接口草稿？"
             : "",
           changed.length ? "选中的标签有未保存的协议修改。" : "",
+          changedDirectories.length ? "选中的目录有未保存的参数。" : "",
           sessions.length ? "关闭标签将断开正在使用的连接。" : "",
         ].join(""),
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
-          ...(!bulk && changed.length
+          ...(!bulk && (changed.length || changedDirectories.length)
             ? [{ id: "save", label: "保存并关闭" }]
             : []),
           {
             id: "close",
             label:
-              changed.length || unlisted.length ? "放弃并关闭" : "关闭连接",
+              changed.length || unlisted.length || changedDirectories.length
+                ? "放弃并关闭"
+                : "关闭连接",
             role: "destructive",
           },
         ],
@@ -744,8 +765,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         owner !== w.project()?.id
       )
         return;
-      if (choice.action === "save")
+      if (choice.action === "save") {
+        if (changedDirectories.length)
+          await saveDirectoryScopes(w, changedDirectories);
         for (const t of changed) await saveWire(w, t);
+      }
     }
     if (owner !== w.project()?.id || w.saving()) return;
     await disconnect(sessions);
@@ -830,7 +854,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         t.dirty(),
       );
     for (const id of w.folderTabs())
-      add("folder", id, folderDisplayName(id, project?.settings), "目录");
+      add(
+        "folder",
+        id,
+        folderDisplayName(id, project?.settings),
+        "目录",
+        !!w.directoryScopeDrafts()[id],
+      );
     previousOrder = [
       ...new Set([...previousOrder.filter((k) => live.has(k)), ...live.keys()]),
     ];
@@ -1010,7 +1040,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   async function allowLeave() {
     if (planState()?.activeRun() || planState()?.pending())
       throw Error("请先结束计划操作");
-    if (w.lifecycle()) throw Error("请等待当前项目操作完成");
+    if (w.lifecycle() || w.savingDirectoryScopes())
+      throw Error("请等待当前项目操作完成");
     if (unsaved()) {
       const decision = await AlertDialog.show({
         title: "切换项目",
@@ -1543,6 +1574,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             style={
               width() < 1000 ? { width: 28, paddingHorizontal: 0 } : undefined
             }
+            disabled={!w.project()}
             onPress={() => enterPage("plans")}
           />
           <If when={width() >= 860}>

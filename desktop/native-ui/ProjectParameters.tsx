@@ -314,6 +314,7 @@ export const authChoices: Record<string, [string, string, string[]][]> = {
 };
 export function AuthScope(p: {
   value: RecordData;
+  disabled?: boolean;
   change: (v: RecordData) => void;
 }) {
   const id = () => String(p.value.type || "none");
@@ -323,6 +324,7 @@ export function AuthScope(p: {
     <View style={{ gap: 8 }}>
       <Choice
         label="认证类型"
+        disabled={p.disabled}
         value={id()}
         options={authTypes.map((type) => ({
           value: type,
@@ -335,6 +337,7 @@ export function AuthScope(p: {
           <SettingRow label={f()[1]}>
             <Choice
               label={f()[1]}
+              disabled={p.disabled}
               value={String(p.value[f()[0]] ?? f()[2][0])}
               options={f()[2].map((value) => ({ value, label: value }))}
               change={(v) =>
@@ -360,6 +363,7 @@ export function AuthScope(p: {
             <Label color={colors().secondary}>{key()}</Label>
             <Field
               label={key()}
+              disabled={p.disabled}
               placeholder={(hints as RecordData)[key()] || key()}
               value={
                 typeof p.value[key()] === "object"

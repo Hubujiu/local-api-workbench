@@ -1,6 +1,6 @@
 import { expect, type App } from "nsh/test";
 export async function exercisePlans(app: App) {
-  await app.waitFor("id:top-plans");
+  await app.waitUntil(() => app.enabled("id:top-plans"), { timeout: 7000 });
   await app.press("id:top-plans");
   await app.waitFor("text:请选择或新建一个执行计划");
   await app.press("id:plan-new");
