@@ -1,6 +1,9 @@
 import { expect, open, test } from "nsh/test";
 import { parseDocument } from "../DocumentPreview";
-import { directoryListFixture } from "../../../tests/directory-list-fixture.js";
+import {
+  directoryClipboardFixture,
+  directoryListFixture,
+} from "../../../tests/directory-list-fixture.js";
 import { workspaceTreeFixture } from "../../../tests/workspace-tree-fixture.js";
 const origin = "http://127.0.0.1:4318";
 const request = {
@@ -5689,6 +5692,7 @@ test("native directory export keeps the table selection pinned and only includes
     false,
   );
   expect(app.shows("id:scoped-export-tab-interface")).toBe(false);
+  expect(app.shows("id:scoped-export-format-apipost-clipboard")).toBe(false);
   await app.press("id:scoped-export-format-openapi");
   await app.waitFor("text:/Swagger 将导出 1 个 HTTP 接口/");
   await app.press("id:scoped-export-version");
@@ -5734,6 +5738,119 @@ test("native directory export keeps the table selection pinned and only includes
     expect(bounds.x + bounds.width <= 418).toBe(true);
   }
 });
+
+test("native directory GraphQL clipboard asks before copying and rereads the exact saved node", async () => {
+  let value = JSON.stringify({
+    target_type: "graphql",
+    name: "订单 GraphQL",
+    request: { body: { query_list: [{ query: "query { orders { id } }" }] } },
+  });
+  const app = await open("./binary-response-fixture.tsx", {
+    platform: "linux",
+    width: 430,
+    height: 760,
+    clipboard: "preserve this text",
+    network: {
+      ...server(directoryClipboardFixture(origin)),
+      ["GET " + origin + "/api/projects/demo/directory-clipboard?graphql=order-query"]:
+        () => ({ body: { text: value } }),
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:order-query");
+  const review = async () => {
+    await app.press("id:directory-batch-export");
+    await app.keyboard.press("End");
+    await app.waitFor("id:scoped-export-format-apipost-clipboard");
+    await app.press("id:project-form-submit");
+    await app.waitFor("id:scoped-export-clipboard-review");
+    expect(app.clipboard()).toBe("preserve this text");
+  };
+  await review();
+  value = value.replace("orders", "previousOrders");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:所选定义已经变化，请重新打开导出确认");
+  expect(app.clipboard()).toBe("preserve this text");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:project-form", { state: "gone" });
+  await review();
+  await app.press("id:project-form-submit");
+  await app.waitUntil(() => app.clipboard() === value);
+  expect(app.requests().every((entry) => entry.method === "GET")).toBe(true);
+  expect(app.requests().filter((entry) => entry.url.includes("graphql=order-query")).length).toBe(4);
+  expect(app.storage()["picked-response"]).toBe(undefined);
+  expect(app.shows("text:已选 1")).toBe(true);
+});
+
+for (const [kind, id, name] of [
+  ["grpc", "order-rpc", "订单 gRPC"],
+  ["socketio", "order-socket", "订单 Socket.IO"],
+]) {
+  test(`native directory ${kind} clipboard writes one scoped Apipost node after confirmation`, async () => {
+    const selected = [{ kind, id }];
+    const dependencies = [{ kind: "folder", id: "业务" }];
+    const node = { target_type: kind, name, request: { description: "local fixture" } };
+    const document = {
+      apis: [{ target_type: "folder", name: "业务" }, node],
+      models: [],
+    };
+    const preview = {
+      projectId: "demo",
+      format: "apipost",
+      configRevision: 6,
+      documentBytes: new TextEncoder().encode(JSON.stringify(document)).length,
+      warnings: ["所选定义可能包含认证和变量"],
+      options: { modelNameMode: "namespaced", databaseMode: null },
+      scope: {
+        requested: selected,
+        dependencies,
+        included: [...selected, ...dependencies],
+        omitted: ["history", "runs"],
+        digest: "b".repeat(64),
+      },
+    };
+    const app = await open("./binary-response-fixture.tsx", {
+      platform: "linux",
+      width: 1363,
+      height: 1023,
+      clipboard: "previous clipboard text",
+      network: {
+        ...server({ ...directoryClipboardFixture(origin), configRevision: 6 }),
+        ["POST " + origin + "/api/projects/demo/export-preview"]: { body: preview },
+        ["POST " + origin + "/api/projects/demo/export-selection"]: {
+          body: { ...preview, document },
+        },
+      },
+    });
+    await app.waitFor("id:tree-folder-业务");
+    await app.press("id:tree-folder-业务");
+    await app.press("id:directory-list-tab");
+    await app.press("id:directory-select-" + kind + ":" + id);
+    await app.press("id:directory-batch-export");
+    await app.press("id:scoped-export-format-apipost-clipboard");
+    await app.press("id:project-form-submit");
+    await app.waitFor("id:scoped-export-clipboard-review");
+    expect(app.clipboard()).toBe("previous clipboard text");
+    expect(app.shows("id:scoped-export-accept")).toBe(false);
+    await app.press("id:project-form-submit");
+    await app.waitUntil(() => app.clipboard() === JSON.stringify(node));
+    const writes = app.requests().filter((entry) => entry.method !== "GET");
+    expect(writes.map((entry) => [entry.method, new URL(entry.url).pathname])).toEqual([
+      ["POST", "/api/projects/demo/export-preview"],
+      ["POST", "/api/projects/demo/export-selection"],
+    ]);
+    expect(JSON.parse(writes[1].body!)).toEqual({
+      format: "apipost",
+      selection: { mode: "explicit", resources: selected },
+      configRevision: 6,
+      scopeDigest: "b".repeat(64),
+      acceptedDependencies: dependencies,
+    });
+    expect(app.storage()["picked-response"]).toBe(undefined);
+  });
+}
 
 test("native directory sharing saves exactly the selected typed resources and preserves the HTTP draft", async () => {
   const data = directoryListFixture(origin);

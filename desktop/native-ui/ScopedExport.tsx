@@ -1,4 +1,5 @@
 import {
+  Clipboard,
   List,
   Scroll,
   View,
@@ -22,6 +23,7 @@ import {
   scopedExportResourceGroups,
   scopedExportResources,
 } from "../../public/scoped-export-model.js";
+import { socketIOSchemaHasModels } from "../../public/socketio-example-schema.js";
 import { adjacentTab } from "./DesignTabs";
 import {
   Button,
@@ -38,6 +40,10 @@ import type { RecordData, Workspace } from "./workspace";
 type ExportResource = { kind: string; id: string; name: string };
 type OpenAPIVersion = keyof typeof directoryOpenAPIVersions;
 type ExportFormat = keyof typeof scopedExportFormats | OpenAPIVersion;
+type FormatOption = ExportFormat | "apipost-clipboard";
+type ClipboardResource = Pick<ExportResource, "id" | "name"> & {
+  kind: "graphql" | "grpc" | "socketio";
+};
 type ResourceRef = Pick<ExportResource, "kind" | "id">;
 const formatLabels = { ...scopedExportFormats, ...directoryOpenAPIVersions };
 const formats = Object.entries(scopedExportFormats) as [
@@ -50,6 +56,28 @@ const directoryFormats: [ExportFormat, string, string?][] = [
   ["openapi", "Swagger", "protocol-http"],
   ["postman-collection-v2.1", "Postman 2.1", "protocol-graphql"],
 ];
+const clipboardFormat: [FormatOption, string, string] = [
+  "apipost-clipboard",
+  "Apipost 剪贴板",
+  "copy-request",
+];
+const clipboardLabels = {
+  graphql: {
+    title: "复制 GraphQL 接口",
+    summary: "将 {name} 的查询、变量、响应示例及 Schema 复制到系统剪贴板。",
+  },
+  grpc: {
+    title: "复制 gRPC 接口",
+    summary:
+      "将 {name} 所选方法的 Proto、请求示例及 Metadata 行复制到系统剪贴板。Metadata 值留空。",
+  },
+  socketio: {
+    title: "复制 Socket.IO 接口",
+    summary:
+      "将 {name} 的已保存定义复制到系统剪贴板，包含监听事件、消息与响应示例，以及 Ack 设置。",
+  },
+};
+const clipboardMismatch = "剪贴板内容与所选接口不一致";
 const openAPIVersions = Object.entries(directoryOpenAPIVersions).map(
   ([value, label]) => ({ value, label }),
 );
@@ -194,7 +222,7 @@ export function ScopedExport(p: {
   owner: RecordData;
   ready: () => boolean;
   close: () => void;
-  directory?: { selected: ExportResource[] };
+  directory?: { selected: ExportResource[]; clipboard?: ClipboardResource };
 }) {
   const owner = p.owner,
     w = p.w;
@@ -202,10 +230,15 @@ export function ScopedExport(p: {
   const directory = p.directory;
   const directoryHTTP =
     directory?.selected.filter((item) => item.kind === "api") || [];
-  const available = directory ? directoryFormats : formats;
-  const enabled = (format: ExportFormat) =>
+  const available: [FormatOption, string, string?][] = directory?.clipboard
+    ? [...directoryFormats, clipboardFormat]
+    : directory
+      ? directoryFormats
+      : formats;
+  const enabled = (format: FormatOption) =>
     !directory ||
     format === "apipost" ||
+    (format === "apipost-clipboard" && !!directory.clipboard) ||
     (format === "openapi" && directoryHTTP.length > 0);
   const formatKeys = available.map(([id]) => id).filter(enabled);
   const names = new Map(
@@ -223,9 +256,10 @@ export function ScopedExport(p: {
   const extra = resources.filter(
     (item) => !groups.some(([, , kinds]) => kinds.includes(item.kind)),
   );
-  const format = signal<ExportFormat>("apipost"),
+  const format = signal<FormatOption>("apipost"),
     openAPIVersion = signal<OpenAPIVersion>("openapi"),
     directoryBodyHeight = signal(0),
+    clipboardBodyHeight = signal(0),
     group = signal("interface");
   const checked = signal(new Set<string>()),
     rebind = signal(false),
@@ -236,6 +270,7 @@ export function ScopedExport(p: {
     input: ReturnType<typeof makeScopedExportInput>;
     preview: RecordData;
   } | null>(null);
+  const graphPreview = signal<string | null>(null);
   const uncertain = signal(false);
   const formatRefs = new Map<string, any>(),
     tabRefs = new Map<string, any>();
@@ -243,13 +278,44 @@ export function ScopedExport(p: {
   let reviewSummary: any;
   let acceptance: ViewRef | undefined;
   let scrollToTop: (() => void) | undefined;
+  const clipboardItem = () =>
+    format() === "apipost-clipboard" ? directory?.clipboard : undefined;
+  const reviewing = () => approval() !== null || graphPreview() !== null;
+  const clipboardReview = () => reviewing() && !!clipboardItem();
+  const clipboardNotices = () => {
+    const item = clipboardItem();
+    if (item?.kind === "grpc") {
+      const definition = owner.settings?.grpcDefinitions?.find(
+        (entry: RecordData) => entry.id === item.id,
+      );
+      return Object.keys(definition?.files || {}).length
+        ? ["支持把同包、同语法的本地依赖合并为一个 Proto。"]
+        : [];
+    }
+    if (item?.kind !== "socketio") return [];
+    const messages = owner.settings?.wireTabEditors?.[item.id]?.messages || [];
+    const schemas = messages.flatMap((message: RecordData) => [
+      message.requestSchema,
+      message.response?.schema,
+    ]);
+    const notices: string[] = [];
+    if (schemas.some((schema: RecordData) => socketIOSchemaHasModels(schema)))
+      notices.push("剪贴板只携带模型引用。目标项目需要同 ID 的模型。");
+    if (schemas.some((schema: RecordData) => socketIOSchemaHasModels(schema, true)))
+      notices.push("Apipost 2.0.1 重新粘贴后可能隐藏有覆盖设置的字段。定义仍保留覆盖数据。");
+    return notices;
+  };
   const compact = () => windowSize().width < 640;
+  const fourFormats = () => !!directory?.clipboard && !compact();
   const directoryHeight = () =>
     directoryBodyHeight()
       ? directoryBodyHeight() + 159
-      : (compact() ? 428 : 286) + (format() === "openapi" ? 90 : 0);
+      : (compact() ? 428 + (directory?.clipboard ? 64 : 0) : 286) +
+        (format() === "openapi" ? 90 : 0);
+  const clipboardHeight = () =>
+    (clipboardBodyHeight() || (compact() ? 124 : 92)) + 159;
   const records = () => sections.get(group()) || [];
-  const activeFormat = (key: ExportFormat) => {
+  const activeFormat = (key: FormatOption) => {
     if (pending() || !enabled(key)) return;
     format.set(key);
     requestAnimationFrame(() => formatRefs.get(key)?.focus());
@@ -277,17 +343,67 @@ export function ScopedExport(p: {
     if (!p.ready() || w.project() !== owner)
       throw Error("项目已变化或有未保存修改。请保存后重新打开导出。");
   }
+  function focusReview() {
+    requestAnimationFrame(() => {
+      if (!reviewing() || controller.signal.aborted) return;
+      scrollToTop?.();
+      reviewSummary?.focus();
+    });
+  }
+  async function readGraphQLClipboard(item: ClipboardResource) {
+    const data = await w.api(
+      w.projectPath() + "/directory-clipboard?graphql=" + encodeURIComponent(item.id),
+      "GET",
+      undefined,
+      controller.signal,
+    );
+    requireOwner();
+    const text: unknown = data?.text;
+    if (typeof text !== "string") throw Error(clipboardMismatch);
+    let node: RecordData;
+    try {
+      node = JSON.parse(text);
+    } catch {
+      throw Error(clipboardMismatch);
+    }
+    if (node?.target_type !== "graphql" || node.name !== item.name)
+      throw Error(clipboardMismatch);
+    return text;
+  }
+  async function copyClipboard(text: string) {
+    requireOwner();
+    await Clipboard.write({ text });
+    w.say(caption("复制成功"));
+  }
   async function submit() {
     requireOwner();
+    const copy = clipboardItem();
+    if (copy?.kind === "graphql") {
+      const previous = graphPreview();
+      const current = await readGraphQLClipboard(copy);
+      if (previous === null) {
+        graphPreview.set(current);
+        focusReview();
+        return false;
+      }
+      if (previous !== current)
+        throw Error("所选定义已经变化，请重新打开导出确认");
+      return copyClipboard(current);
+    }
     const review = approval();
     if (!review) {
+      const chosenFormat = format();
       const chosen = directory
-        ? format() === "openapi"
+        ? chosenFormat === "openapi"
           ? directoryHTTP
           : directory.selected
         : resources.filter((item) => checked().has(scopedExportKey(item)));
       const input = makeScopedExportInput(
-        format() === "openapi" ? openAPIVersion() : format(),
+        chosenFormat === "apipost-clipboard"
+          ? "apipost"
+          : chosenFormat === "openapi"
+            ? openAPIVersion()
+            : chosenFormat,
         chosen,
         rebind(),
       );
@@ -301,13 +417,10 @@ export function ScopedExport(p: {
       assertScopedExportPreview(preview, input, owner);
       accepted.set(false);
       approval.set({ input, preview });
-      requestAnimationFrame(() => {
-        scrollToTop?.();
-        reviewSummary?.focus();
-      });
+      focusReview();
       return false;
     }
-    if (!accepted()) {
+    if (!copy && !accepted()) {
       requestAnimationFrame(() => {
         if (approval() !== review) return;
         acceptance?.reveal({
@@ -320,7 +433,8 @@ export function ScopedExport(p: {
       throw Error("请先明确接受范围、依赖及敏感信息警告");
     }
     if (uncertain()) throw Error("本次下载结果尚未确认，请取消并重新预览");
-    if (!w.desktop?.saveFile) throw Error("当前窗口无法打开系统保存对话框");
+    if (!copy && !w.desktop?.saveFile)
+      throw Error("当前窗口无法打开系统保存对话框");
     const result = await w.api(
       w.projectPath() + "/export-selection",
       "POST",
@@ -328,11 +442,19 @@ export function ScopedExport(p: {
     );
     requireOwner();
     const document = assertScopedExportResult(result, review.preview);
+    if (copy) {
+      const nodes = Array.isArray(document.apis)
+        ? document.apis.filter((node: RecordData) => node?.target_type === copy.kind)
+        : [];
+      if (nodes.length !== 1 || nodes[0].name !== copy.name)
+        throw Error(clipboardMismatch);
+      return copyClipboard(JSON.stringify(nodes[0]));
+    }
     uncertain.set(true);
     const file = new Blob([JSON.stringify(document, null, 2) + "\n"], {
       type: "application/json",
     });
-    const saved = await w.desktop.saveFile(
+    const saved = await w.desktop!.saveFile!(
       owner.name + ".selected." + review.input.format + ".json",
       file,
     );
@@ -382,14 +504,24 @@ export function ScopedExport(p: {
   return (
     <ProjectDialog
       title={
-        approval()
-          ? "确认导出范围与依赖"
-          : directory
-            ? "导出"
-            : "选择定义导出（不是完整备份）"
+        clipboardReview()
+          ? clipboardLabels[clipboardItem()!.kind].title
+          : approval()
+            ? "确认导出范围与依赖"
+            : directory
+              ? "导出"
+              : "选择定义导出（不是完整备份）"
       }
-      width={approval() ? 640 : directory ? 620 : 972}
-      height={approval() ? 674 : directory ? directoryHeight() : 767}
+      width={clipboardReview() ? 520 : approval() ? 640 : directory ? 620 : 972}
+      height={
+        clipboardReview()
+          ? clipboardHeight()
+          : approval()
+            ? 674
+            : directory
+              ? directoryHeight()
+              : 767
+      }
       titleSize={14}
       footerHeight={66}
       padding={20}
@@ -398,11 +530,13 @@ export function ScopedExport(p: {
       focus={() => formatRefs.get(format())?.focus()}
       bindPending={(fn) => (pending = fn)}
       bindScrollTop={(fn) => (scrollToTop = fn)}
-      submitLabel={approval() ? "下载所选定义" : "预览范围"}
+      submitLabel={
+        clipboardReview() ? "确定复制" : approval() ? "下载所选定义" : "预览范围"
+      }
       canSave={!uncertain()}
-      cancelDuringSubmit={!approval()}
+      cancelDuringSubmit={!reviewing()}
       errorKey={
-        approval()
+        reviewing()
           ? accepted()
           : JSON.stringify([
               format(),
@@ -412,7 +546,44 @@ export function ScopedExport(p: {
             ])
       }
     >
-      <If when={approval()}>
+      <If when={clipboardReview()}>
+        {() => (
+          <View
+            testID="scoped-export-clipboard-review"
+            ref={(view) => (reviewSummary = view)}
+            role="group"
+            focusable
+            accessibilityLabel={caption(clipboardLabels[clipboardItem()!.kind].title)}
+            style={{ gap: 10 }}
+            focusVisibleStyle={{
+              outlineColor: colors().blue,
+              outlineWidth: 2,
+              outlineOffset: 2,
+            }}
+            onLayout={(event) => {
+              const height = Math.ceil(event.bounds.size.height);
+              if (height && height !== clipboardBodyHeight())
+                clipboardBodyHeight.set(height);
+            }}
+          >
+            <Label wrap>
+              {caption(clipboardLabels[clipboardItem()!.kind].summary).replace(
+                "{name}",
+                () => clipboardItem()!.name,
+              )}
+            </Label>
+            <Label wrap color={colors().muted}>
+              {caption("在 Apipost 中打开目标目录，选择「粘贴接口/文本」。")}
+            </Label>
+            <Each of={clipboardNotices()} key={(message) => message}>
+              {(message) => (
+                <Label wrap color={colors().muted}>{caption(message())}</Label>
+              )}
+            </Each>
+          </View>
+        )}
+      </If>
+      <If when={approval() && !clipboardItem()}>
         {() => (
           <View style={{ gap: 15 }} testID="scoped-export-confirmation">
             <View
@@ -523,7 +694,7 @@ export function ScopedExport(p: {
           </View>
         )}
       </If>
-      <If when={!approval()}>
+      <If when={!reviewing()}>
         {() => (
           <View
             style={{ gap: 11, paddingTop: 12 }}
@@ -585,17 +756,22 @@ export function ScopedExport(p: {
                             ? "ArrowLeft"
                             : event.key;
                       const next = adjacentTab(formatKeys, option()[0], key) as
-                        | ExportFormat
+                        | FormatOption
                         | undefined;
                       if (next) activeFormat(next);
                     }}
                     style={{
                       ...row,
-                      flex: 1,
+                      flex:
+                        fourFormats() &&
+                        (option()[0] === "postman-collection-v2.1" ||
+                          option()[0] === "apipost-clipboard")
+                          ? 1.25
+                          : 1,
                       minHeight: 52,
                       minWidth: 0,
-                      padding: 11,
-                      gap: 8,
+                      padding: fourFormats() ? 8 : 11,
+                      gap: fourFormats() ? 5 : 8,
                       borderWidth: 1,
                       borderRadius: 6,
                       borderColor:

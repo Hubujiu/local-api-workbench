@@ -403,13 +403,21 @@ export function DirectoryList(p: {
               ),
             close: () => closeBatch(intent),
           };
-          if (action === "export")
+          if (action === "export") {
+            const only = intent.items.length === 1 ? intent.items[0] : undefined;
+            const clipboardKind =
+              only?.kind === "http" && only.graphqlEditorVersion === 1
+                ? "graphql"
+                : only?.kind === "grpc" || only?.kind === "socketio"
+                  ? only.kind
+                  : undefined;
             return (
               <ScopedExport
                 w={w}
                 owner={intent.owner}
                 ready={() =>
                   dialog.current() &&
+                  selected().length === intent.items.length &&
                   !w.dirty() &&
                   !w.running() &&
                   !w.lifecycle() &&
@@ -417,6 +425,9 @@ export function DirectoryList(p: {
                 }
                 close={dialog.close}
                 directory={{
+                  clipboard: only && clipboardKind
+                    ? { id: only.id, name: only.name, kind: clipboardKind }
+                    : undefined,
                   selected: intent.items.map(({ id, kind, name }) => ({
                     id,
                     kind:
@@ -430,6 +441,7 @@ export function DirectoryList(p: {
                 }}
               />
             );
+          }
           return action === "move" || action === "trash" ? (
             <DirectoryStructureDialog
               {...dialog}

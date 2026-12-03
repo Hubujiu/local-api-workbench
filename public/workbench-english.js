@@ -1442,6 +1442,7 @@ export const english = {
   "将 {name} 所选方法的 Proto、请求示例及 Metadata 行复制到系统剪贴板。Metadata 值留空。":
     "Copy the Proto, request examples, and metadata rows for the selected method in {name}. Metadata values are left blank.",
   剪贴板内容与所选接口不一致: "Clipboard data does not match the selected request",
+  "所选定义已经变化，请重新打开导出确认": "The selected definition changed. Reopen the export to confirm it again.",
   确定导出: "Confirm export",
   确定复制: "Confirm copy",
   "复制 Socket.IO 接口": "Copy Socket.IO API",
