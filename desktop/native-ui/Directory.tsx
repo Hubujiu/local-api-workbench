@@ -1,4 +1,4 @@
-import { Scroll, View, signal, windowSize } from "nsh";
+import { Scroll, View, signal, windowSize, type InputRef } from "nsh";
 import { openSavedShare } from "./share-data";
 import { DirectoryList } from "./DirectoryList";
 import type { DirectoryResourceControls } from "./DirectoryStructureDialog";
@@ -25,7 +25,15 @@ export function Directory(p: {
 }) {
   const { w, path } = p;
   const owner = () => w.project()!;
-  const state = w.directoryLists.get(path) || createDirectoryListState();
+  const draft = () => w.directoryScopeDrafts()[path];
+  const creating = () => !!draft()?.creating;
+  const details = () => directoryDetails(owner(), path, draft());
+  const existingView = w.directoryLists.get(path);
+  const state = existingView || createDirectoryListState();
+  const currentDraft = () =>
+    creating() && w.pane() === "directory" && w.activeFolder() === path;
+  let focusName = creating() && !existingView;
+  let nameField: InputRef | undefined;
   w.directoryLists.set(path, state);
   const tab = state.activePanel;
   const frame = signal(650);
@@ -83,13 +91,32 @@ export function Directory(p: {
             <Field
               id="directory-heading"
               label={caption("名称")}
-              value={
-                directoryDetails(owner(), path, w.directoryScopeDrafts()[path])
-                  .name
-              }
+              value={details().name}
               change={(name) => editDirectoryDetails(w, path, { name })}
               disabled={busy()}
-              revealStart
+              bind={(field) => {
+                nameField = field;
+                if (!focusName || !field) return;
+                requestAnimationFrame(() => {
+                  if (focusName && currentDraft() && nameField === field)
+                    field.focus();
+                });
+              }}
+              focus={() => {
+                if (!focusName) return;
+                focusName = false;
+                const field = nameField;
+                const initialName = details().name;
+                requestAnimationFrame(() => {
+                  if (
+                    currentDraft() &&
+                    initialName === details().name &&
+                    nameField === field
+                  )
+                    field?.setSelection(0, initialName.length);
+                });
+              }}
+              revealStart={!creating()}
               maxLength={500}
               style={{
                 width: stacked() ? undefined : 312,
@@ -111,33 +138,38 @@ export function Directory(p: {
               gap: 8,
             }}
           >
-            <Button
-              title={caption("分享")}
-              label={caption("分享")}
-              outline
-              bind={(v) => (shareButton = v)}
-              style={{ height: 35, minWidth: 52, borderColor: colors().line }}
-              disabled={busy()}
-              onPress={() => {
-                const projectId = owner().id;
-                w.act(() =>
-                  openSavedShare(
-                    w,
-                    "folder",
-                    path,
-                    () => w.pane() === "directory" && w.activeFolder() === path,
-                    () =>
-                      requestAnimationFrame(() => {
-                        if (
-                          w.project()?.id === projectId &&
-                          w.activeFolder() === path
-                        )
-                          shareButton?.focus();
-                      }),
-                  ),
-                );
-              }}
-            />
+            <If when={!creating()}>
+              {() => (
+                <Button
+                  id="directory-share"
+                  title={caption("分享")}
+                  label={caption("分享")}
+                  outline
+                  bind={(v) => (shareButton = v)}
+                  style={{ height: 35, minWidth: 52, borderColor: colors().line }}
+                  disabled={busy()}
+                  onPress={() => {
+                    const projectId = owner().id;
+                    w.act(() =>
+                      openSavedShare(
+                        w,
+                        "folder",
+                        path,
+                        () => w.pane() === "directory" && w.activeFolder() === path,
+                        () =>
+                          requestAnimationFrame(() => {
+                            if (
+                              w.project()?.id === projectId &&
+                              w.activeFolder() === path
+                            )
+                              shareButton?.focus();
+                          }),
+                      ),
+                    );
+                  }}
+                />
+              )}
+            </If>
             <Button
               id="directory-save"
               label={caption("保存")}

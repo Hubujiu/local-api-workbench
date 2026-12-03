@@ -5179,6 +5179,97 @@ test("a native directory parameter draft cannot overwrite a scope refreshed from
   expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
 });
 
+test("native directory creation opens a focused tab and saves its name, settings and parameters together", async () => {
+  const fixture = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...fixture,
+      servers: [{ id: "orders", name: "订单服务" }],
+    }),
+  });
+  const name = "订单目录草稿";
+  const path = "归档/" + name;
+  await app.waitFor("id:http-tab-read");
+  await app.press("label:新建接口标签页");
+  await app.press("id:new-folder");
+  await app.waitFor("id:directory-heading");
+  expect(app.value("id:directory-heading")).toBe("未命名目录");
+  expect(app.shows("id:directory-share")).toBe(false);
+  await app.keyboard.press("BackSpace");
+  expect(app.value("id:directory-heading")).not.toBe("未命名目录");
+  await app.clear("id:directory-heading");
+  await app.type("id:directory-heading", name);
+  expect(app.value("id:directory-heading")).toBe(name);
+  await app.press("id:directory-settings-parent");
+  await app.press("id:directory-settings-parent-归档");
+  await app.press("id:directory-settings-service");
+  await app.press("id:directory-settings-service-orders");
+  await app.type("id:directory-description-text", "目录草稿说明");
+  await app.press("id:directory-parameters-tab");
+  await app.type("id:directory-param-key-0", "X-Directory");
+  await app.type("id:directory-param-value-0", "scope");
+  await app.press("id:http-tab-read");
+  await app.press("label:" + name);
+  expect(app.value("id:directory-param-value-0")).toBe("scope");
+  expect(app.shows("id:tree-folder-" + path)).toBe(false);
+  expect(app.requests().every((entry) => entry.method === "GET")).toBe(true);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:folder-tab-" + path);
+  await app.waitFor("id:directory-share");
+  expect(app.value("id:directory-param-key-0")).toBe("X-Directory");
+  const writes = app.requests().filter((entry) => entry.method !== "GET");
+  expect(writes.length).toBe(1);
+  const saved = JSON.parse(writes[0].body!);
+  expect(saved.folders).toEqual([...fixture.folders, path]);
+  expect(saved.requests.map((row: any) => row.id)).toEqual(fixture.requests.map((row) => row.id));
+  expect(saved.settings.folderDescriptions).toEqual({ [path]: "目录草稿说明" });
+  expect(saved.settings.folderServices).toEqual({ [path]: "orders" });
+  expect(saved.settings.folderParameters[path].headers).toEqual([
+    { key: "X-Directory", value: "scope", enabled: true },
+  ]);
+});
+
+test("native directory drafts can be discarded or saved together without colliding with existing names", async () => {
+  const fixture = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server(fixture),
+  });
+  const add = async (name: string) => {
+    await app.press("label:新建接口标签页");
+    await app.press("id:new-folder");
+    await app.waitFor("id:directory-heading");
+    await app.clear("id:directory-heading");
+    await app.type("id:directory-heading", name);
+  };
+  await app.waitFor("id:http-tab-read");
+  await add("待放弃目录");
+  await app.press("id:http-tab-read");
+  app.onDialog(() => "取消");
+  await app.press("label:关闭 待放弃目录");
+  expect(app.shows("label:待放弃目录")).toBe(true);
+  app.onDialog(() => "放弃并关闭");
+  await app.press("label:关闭 待放弃目录");
+  await app.waitFor("label:待放弃目录", { state: "gone" });
+  expect(app.requests().every((entry) => entry.method === "GET")).toBe(true);
+  await add("业务");
+  await add("新归档");
+  await app.press("id:tab-actions");
+  await app.press("id:workspace-action-save");
+  await app.waitFor("text:已保存打开的标签");
+  const writes = app.requests().filter((entry) => entry.method === "PUT");
+  expect(writes.length).toBe(1);
+  const saved = JSON.parse(writes[0].body!);
+  expect(saved.folders).toEqual([...fixture.folders, "业务 (2)", "新归档"]);
+  expect(saved.settings.folderDisplayNames).toEqual({ "业务 (2)": "业务" });
+  expect(app.layout("id:folder-tab-业务 (2)")!.x).toBeLessThan(app.layout("id:folder-tab-新归档")!.x);
+});
+
 test("native directory settings preserve the blue editor and save the selected folder fields and scope together", async () => {
   const app = await open("./workbench-fixture.tsx", {
     platform: "linux",
@@ -5329,7 +5420,7 @@ test("saving native directory settings rebases open child drafts and keeps the o
   await app.clear("id:directory-heading");
   await app.type("id:directory-heading", "子目录新名");
   await app.onDialog(() => "保存并关闭");
-  await app.press("label:关闭 订单");
+  await app.press("label:关闭 子目录新名");
   await app.waitFor("id:tree-folder-交易/子目录新名");
   expect(app.shows("id:folder-tab-交易/子目录新名")).toBe(false);
   const writes = app.requests().filter((r) => r.method === "PUT");

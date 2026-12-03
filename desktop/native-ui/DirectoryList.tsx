@@ -338,7 +338,7 @@ export function DirectoryList(p: {
             title={caption("刷新接口列表")}
             icon="restart"
             size={15}
-            disabled={refreshing()}
+            disabled={refreshing() || !!w.directoryScopeDrafts()[p.path]?.creating}
             bind={(v) => (refreshButton = v)}
             onPress={() => w.act(refresh)}
             style={{ width: 31, height: 33, paddingHorizontal: 0 }}

@@ -49,13 +49,14 @@ export function DirectorySettings(p: {
   const { w, path, state } = p;
   const ownerId = w.project()?.id;
   const owner = () => w.project()!;
+  const draft = () => w.directoryScopeDrafts()[path];
   const details = computed(() =>
-    directoryDetails(owner(), path, w.directoryScopeDrafts()[path]),
+    directoryDetails(owner(), path, draft()),
   );
   const selectedService = computed(() => details().serviceId);
   const retained = computed(() => owner().settings?.nativeInheritance);
   const applicable = () =>
-    !retained() ||
+    !retained() || draft()?.creating ||
     retained().folders.some((node: RecordData) => node.path === path);
   const busy = () => w.savingDirectoryScopes() || w.saving() || w.lifecycle();
   const parentOptions = computed(() =>

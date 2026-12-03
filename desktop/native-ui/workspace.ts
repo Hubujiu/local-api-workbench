@@ -85,7 +85,8 @@ export function createWorkspace(session: string, desktop?: any) {
     if (
       !project() ||
       savingDirectoryScopes() ||
-      !activeFolderPaths(project()).has(path)
+      (!directoryScopeDrafts()[path]?.creating &&
+        !activeFolderPaths(project()).has(path))
     )
       return;
     directoryScopeDrafts.set({
@@ -532,10 +533,29 @@ export function createWorkspace(session: string, desktop?: any) {
   }
   function openFolder(path: string) {
     const owner = project();
-    if (!owner || !path || !activeFolderPaths(owner).has(path)) return;
+    if (
+      !owner ||
+      !path ||
+      (!directoryScopeDrafts()[path]?.creating && !activeFolderPaths(owner).has(path))
+    )
+      return;
     if (!folderTabs().includes(path)) folderTabs.set([...folderTabs(), path]);
     activeFolder.set(path);
     pane.set("directory");
+  }
+  function newFolder(parent: string, name: string) {
+    const owner = project();
+    if (!owner || savingDirectoryScopes() || saving() || lifecycle()) return;
+    if (parent && !activeFolderPaths(owner).has(parent))
+      throw Error("上级目录已变化，请重新选择");
+    const path = "./" + crypto.randomUUID();
+    const draft: DirectoryScopeDraft = {
+      creating: true,
+      details: { name, parent, serviceId: "", description: "" },
+      parameters: {},
+    };
+    directoryScopeDrafts.set({ ...directoryScopeDrafts(), [path]: draft });
+    openFolder(path);
   }
   function closeFolder(path: string) {
     directoryLists.delete(path);
@@ -2157,6 +2177,7 @@ export function createWorkspace(session: string, desktop?: any) {
     folderTabs,
     activeFolder,
     openFolder,
+    newFolder,
     closeFolder,
     pane,
     parameter,

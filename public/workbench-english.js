@@ -73,6 +73,7 @@ export const english = {
   环境设置: "Environment settings",
   上层目录: "Parent folder",
   新建目录: "New folder",
+  未命名目录: "Untitled folder",
   新建接口: "New request",
   新建: "Create",
   目录: "Folder",

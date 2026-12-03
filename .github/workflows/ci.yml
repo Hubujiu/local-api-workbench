@@ -640,6 +640,11 @@ jobs:
       - name: Verify selected GraphQL, gRPC and Socket.IO through the native clipboard
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --directory-clipboard --reduced-motion --evidence dist/native-desktop-evidence/directory-clipboard
+      - name: Verify native directory creation for ordinary and retained projects
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --directory-creation --reduced-motion --evidence dist/native-desktop-evidence/directory-creation
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --retained-directory-creation --reduced-motion --evidence dist/native-desktop-evidence/retained-directory-creation
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

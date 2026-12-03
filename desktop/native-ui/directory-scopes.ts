@@ -14,6 +14,11 @@ import {
   moveFolderTree,
   setFolderDisplayName,
 } from "../../public/folder-tree.js";
+import {
+  directoryClipboardFields,
+  directoryClipboardFormat,
+} from "../../public/directory-clipboard.js";
+import { wireTabTitles } from "../../public/protocol-tab-model.js";
 import type { RecordData, Workspace } from "./workspace";
 
 type DirectoryDetails = {
@@ -25,7 +30,8 @@ type DirectoryDetails = {
 
 export type DirectoryScopeDraft = {
   parameters: Record<string, RecordData[]>;
-  basis: RecordData;
+  creating?: true;
+  basis?: RecordData;
   auth?: RecordData | null;
   scripts?: RecordData;
   details?: Partial<DirectoryDetails>;
@@ -78,6 +84,10 @@ export function editDirectoryDetails(
   const owner = w.project();
   if (!owner || w.savingDirectoryScopes() || w.lifecycle()) return;
   const draft = w.directoryScopeDrafts()[path];
+  if (draft?.creating) {
+    w.editDirectoryScope(path, { details: { ...draft.details, ...patch } });
+    return;
+  }
   const saved = directoryDetails(owner, path);
   const details = { ...draft?.details, ...patch };
   for (const key of Object.keys(details) as (keyof DirectoryDetails)[])
@@ -110,7 +120,10 @@ function validateBasis(
   path: string,
   draft: DirectoryScopeDraft,
 ) {
-  if (!sameProjectData(directoryScopeBasis(owner, path), draft.basis))
+  if (
+    !draft.creating &&
+    !sameProjectData(directoryScopeBasis(owner, path), draft.basis)
+  )
     throw Error(
       draft.details
         ? "目录设置已在其他位置修改，请重新打开项目核对草稿"
@@ -125,11 +138,14 @@ function prepare(
   canRebase: DirectoryHooks["canRebase"],
 ): DirectoryChange {
   const active = activeFolderPaths(owner);
-  if (!active.has(path)) throw Error("目录已变化，请重新打开项目核对");
+  if (!draft.creating && !active.has(path))
+    throw Error("目录已变化，请重新打开项目核对");
   validateBasis(owner, path, draft);
   const details = directoryDetails(owner, path, draft);
   const { parent, serviceId } = details;
-  details.name = details.name.trim() || folderDisplayName(path, owner.settings);
+  details.name =
+    details.name.trim() ||
+    (draft.creating ? wireTabTitles.folder : folderDisplayName(path, owner.settings));
   if (parent === path || parent.startsWith(path + "/"))
     throw Error("不能移入自己的子目录");
   if (parent && !active.has(parent)) throw Error("上级目录已变化，请重新选择");
@@ -139,8 +155,13 @@ function prepare(
     !owner.servers?.some((server: RecordData) => server.id === serviceId)
   )
     throw Error("所选服务已删除，请重新选择");
-  const destination = folderPathForWrite(owner, parent, details.name, path);
-  if (destination !== path && !canRebase(path))
+  const destination = folderPathForWrite(
+    owner,
+    parent,
+    details.name,
+    draft.creating ? undefined : path,
+  );
+  if (!draft.creating && destination !== path && !canRebase(path))
     throw Error("请先保存目录中的协议草稿，并结束该目录的活动连接");
   return { path, destination, draft, details };
 }
@@ -148,7 +169,11 @@ function prepare(
 function applyOrdinary(owner: RecordData, edit: DirectoryChange) {
   const { path, destination, draft, details } = edit;
   const moved =
-    path === destination ? owner : moveFolderTree(owner, path, destination);
+    draft.creating
+      ? { ...owner, folders: [...(owner.folders || []), destination] }
+      : path === destination
+        ? owner
+        : moveFolderTree(owner, path, destination);
   const settings = copyProjectData(moved.settings || {});
   if (draft.details) {
     if (path !== destination || draft.details.name !== undefined)
@@ -175,6 +200,72 @@ function confirmFolder(saved: RecordData, path: string, expected: RecordData) {
       directoryScopeBasis(saved, path),
       directoryScopeBasis(expected, path),
     )
+  );
+}
+
+async function createRetainedFolder(
+  w: Workspace,
+  current: RecordData,
+  edit: DirectoryChange,
+  active: () => boolean,
+) {
+  const { draft, destination, details } = edit;
+  const { name, parent, description, serviceId } = details;
+  const parentId = parent ? retainedFolder(current, parent)?.sourceId : "0";
+  if (!parentId) throw Error("目标目录不属于活动继承图");
+  if (serviceId) throw Error("原生继承目录使用项目服务");
+  const layer = {
+    auth: { mode: "inherit" },
+    headers: [],
+    query: [],
+    cookies: [],
+    form: [],
+  };
+  applyDirectoryChanges(
+    { nativeInheritance: { folders: [{ path: name, layer }] } },
+    name,
+    draft,
+  );
+  const text = JSON.stringify({
+    ...Object.fromEntries(directoryClipboardFields.map((key) => [key, []])),
+    format: directoryClipboardFormat,
+    version: 1,
+    folders: [name],
+    folderSettings: description
+      ? { folderDescriptions: { [name]: description } }
+      : {},
+    nativeFolderLayers: { [name]: layer },
+  });
+  let added: RecordData;
+  await w.commitDirectoryOperation(
+    current,
+    active,
+    async (path, snapshot) => {
+      const receipt = await w.api(path + "/directory-clipboard", "POST", {
+        folder: parent,
+        text,
+        configRevision: snapshot.configRevision ?? snapshot.revision,
+        fingerprint: snapshot._diskFingerprint,
+      });
+      added = receipt.added;
+      return receipt.project;
+    },
+    (saved, before) => {
+      const node = retainedFolder(saved, destination);
+      const stored = directoryDetails(saved, destination);
+      return (
+        sameProjectData(added?.folders, [destination]) &&
+        directoryClipboardFields.every((key) =>
+          sameProjectData(added?.[key], []),
+        ) &&
+        !activeFolderPaths(before).has(destination) &&
+        !!node?.sourceId &&
+        node.parentId === parentId &&
+        stored.name === name &&
+        stored.description === description &&
+        sameProjectData(node.layer, layer)
+      );
+    },
   );
 }
 
@@ -251,9 +342,17 @@ export async function saveDirectoryScopes(
         w.directoryScopeDrafts()[path] === draft;
       if (!current || !active() || !draft)
         throw Error("原生目录或草稿已变化，请重新确认");
+      const change = prepare(current, path, draft, hooks.canRebase);
+      if (draft.creating) {
+        await createRetainedFolder(w, current, change, active);
+        if (w.project()?.id === owner.id) {
+          w.clearDirectoryScope(path, draft);
+          applied(change);
+        }
+        continue;
+      }
       const source = retainedFolder(current, path);
       if (!source) throw Error("当前目录缺少原生继承绑定");
-      const change = prepare(current, path, draft, hooks.canRebase);
       const { destination, details } = change;
       const parentId = details.parent
         ? retainedFolder(current, details.parent)?.sourceId

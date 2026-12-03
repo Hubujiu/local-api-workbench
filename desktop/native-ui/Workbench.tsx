@@ -1,5 +1,5 @@
 import { WorkspaceTree } from "./WorkspaceTree";
-import { saveDirectoryScopes } from "./directory-scopes";
+import { directoryDetails, saveDirectoryScopes } from "./directory-scopes";
 import { directoryResourceList } from "../../public/protocol-organization.js";
 import type { DirectorySelection } from "./directory-batch";
 import type { DirectoryStructureAction } from "./directory-structure";
@@ -24,7 +24,7 @@ import { ProjectTopMenu } from "./ProjectTopMenu";
 import { ProjectImport } from "./ProjectImport";
 import { WorkspaceWelcome } from "./WorkspaceWelcome";
 import { adjacentTab } from "./DesignTabs";
-import { wireTabBadges } from "../../public/protocol-tab-model.js";
+import { wireTabBadges, wireTabTitles } from "../../public/protocol-tab-model.js";
 import {
   Clipboard,
   Scroll,
@@ -75,13 +75,7 @@ import { mcpTopStatus } from "../../public/mcp-activity-model.js";
 import { ProjectSettings } from "./ProjectSettings";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
-import {
-  activeFolderPaths,
-  allocateFolderPath,
-  folderDisplayName,
-  reservedFolderPaths,
-  setFolderDisplayName,
-} from "../../public/folder-tree.js";
+import { activeFolderPaths } from "../../public/folder-tree.js";
 
 const pages: [Pane, string, string][] = [
   ["recent", "最近", "◷"],
@@ -127,7 +121,13 @@ function CreateTile(p: {
             : colors().blue;
   return (
     <Button
-      id={p.name === "HTTP" ? "new-request" : undefined}
+      id={
+        p.name === "HTTP"
+          ? "new-request"
+          : p.name === "目录"
+            ? "new-folder"
+            : undefined
+      }
       title={p.name}
       outline
       bind={p.bind}
@@ -589,7 +589,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       return;
     }
     if (name === "目录") {
-      show("folder");
+      protocol.set("");
+      expanded.set(false);
+      w.act(() => w.newFolder(folderTarget(), caption(wireTabTitles.folder)));
       return;
     }
     openProtocol(name);
@@ -879,14 +881,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         (wireTabBadges as Record<string, string>)[t.type],
         t.dirty(),
       );
-    for (const id of w.folderTabs())
-      add(
-        "folder",
-        id,
-        folderDisplayName(id, project?.settings),
-        "目录",
-        !!w.directoryScopeDrafts()[id],
-      );
+    if (project)
+      for (const id of w.folderTabs()) {
+        const draft = w.directoryScopeDrafts()[id];
+        const name = directoryDetails(project, id, draft).name.trim();
+        add("folder", id, name || caption(wireTabTitles.folder), "目录", !!draft);
+      }
     previousOrder = [
       ...new Set([...previousOrder.filter((k) => live.has(k)), ...live.keys()]),
     ];
@@ -960,12 +960,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             : "http/" + w.selected()
           : "";
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
-  let stripWidth = 0,
-    tabContentWidth = 0;
+  const stripWidth = signal(0);
+  let tabContentWidth = 0;
   function revealTab() {
     if (revealTimer) clearTimeout(revealTimer);
     revealTimer = setTimeout(() => {
-      if (tabContentWidth > 0 && tabContentWidth <= stripWidth) {
+      if (tabContentWidth > 0 && tabContentWidth <= stripWidth()) {
         refStrip?.scrollTo({ x: 0, animated: false });
         return;
       }
@@ -1280,23 +1280,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       }
     });
   }
-  function createFolder() {
-    const owner = w.project();
-    if (!owner) return;
-    const path = allocateFolderPath(
-      reservedFolderPaths(owner),
-      folderTarget(),
-      input().trim(),
-    );
-    const settings = {
-      ...owner.settings,
-      folderDisplayNames: { ...owner.settings?.folderDisplayNames },
-    };
-    setFolderDisplayName(settings, path, input().trim());
-    w.updateProject({ folders: [...(owner.folders || []), path], settings });
-    setClosed(closed().filter((f) => f !== folderTarget()));
-    dismiss();
-  }
   w.desktop?.onCloseRequested?.(async ({ quit = false } = {}) => {
     if (
       !unsaved() &&
@@ -1486,7 +1469,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const popupTitle = () =>
     (
       ({
-        folder: "新建目录",
         share: "分享接口",
         trash: "回收站",
         "design-preview": "接口预览",
@@ -2016,7 +1998,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 <Scroll
                   testID="workspace-tab-strip"
                   onLayout={(event) => {
-                    stripWidth = event.bounds.size.width;
+                    stripWidth.set(event.bounds.size.width);
                     revealTab();
                   }}
                   horizontal
@@ -2052,6 +2034,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         <WorkspaceTabItem
                           tab={tab()}
                           active={selectedTabKey() === tab().key}
+                          availableWidth={stripWidth()}
                           bind={(v) => bindTab(tab().key, v)}
                           bindSwitch={(v) =>
                             v
@@ -2476,24 +2459,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 </Each>
                               </View>
                             </Scroll>
-                          )}
-                        </If>
-                        <If when={popup() === "folder"}>
-                          {() => (
-                            <View style={{ gap: 8 }}>
-                              <Field
-                                label={caption("名称")}
-                                placeholder={caption("名称")}
-                                value={input()}
-                                change={input.set}
-                              />
-                              <Button
-                                label="创建"
-                                primary
-                                disabled={!input().trim()}
-                                onPress={() => w.act(createFolder)}
-                              />
-                            </View>
                           )}
                         </If>
                         <If when={popup() === "share"}>

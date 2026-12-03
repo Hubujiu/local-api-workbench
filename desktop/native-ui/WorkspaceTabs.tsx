@@ -32,6 +32,7 @@ function badgeColor(method: string) {
 export function WorkspaceTabItem(p: {
   tab: WorkspaceTab;
   active: boolean;
+  availableWidth: number;
   bind: (node: any) => void;
   bindSwitch: (node: any) => void;
   select: () => void;
@@ -52,7 +53,7 @@ export function WorkspaceTabItem(p: {
         ...row,
         height: 32,
         minWidth: 0,
-        maxWidth: 240,
+        maxWidth: Math.min(240, p.availableWidth || 240),
         borderWidth: 1,
         borderTopWidth: 2,
         borderBottomWidth: 0,
@@ -89,7 +90,7 @@ export function WorkspaceTabItem(p: {
           {t().badge}
         </Label>
         <Label
-          style={{ flexShrink: 1, fontWeight: p.active ? "600" : "400" }}
+          style={{ minWidth: 0, flexShrink: 1, fontWeight: p.active ? "600" : "400" }}
           color={p.active ? colors().text : colors().secondary}
         >
           {t().name}
