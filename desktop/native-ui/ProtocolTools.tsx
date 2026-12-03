@@ -1,14 +1,7 @@
-import {
-  Scroll,
-  View,
-  cleanup,
-  computed,
-  reduceMotion,
-  signal,
-  windowSize,
-} from "nsh";
+import { Scroll, View, cleanup, reduceMotion, signal, windowSize } from "nsh";
 import { Menu, MenuItem } from "nsh/base";
 import { protocolStatus } from "../../public/protocol-history-model.js";
+import { wireHTTPHeaders } from "../../public/wire-http-model.js";
 import {
   Button,
   Field,
@@ -20,6 +13,8 @@ import {
   row,
 } from "./controls";
 import { WireResponseCode } from "./WireResponseCode";
+import { GlobalWireSessionResponse } from "./GlobalWireSessionResponse";
+import { sseScripts } from "./sse-request";
 import {
   ProtocolManagerSessions,
   type KnownProtocolSession,
@@ -37,6 +32,7 @@ export function protocolCaptureDraft(initial?: RecordData) {
     port: signal(String(initial?.port || 8080)),
     duration: signal(String(initial?.duration || 3000)),
     message: signal(""),
+    headers: signal(""),
   };
 }
 export type ProtocolCaptureDraft = ReturnType<typeof protocolCaptureDraft>;
@@ -190,7 +186,8 @@ function CaptureWorkbench(p: {
       (entry: RecordData) =>
         !entry.deletedAt && types.some(({ value }) => value === entry.type),
     );
-  const { source, type, address, port, duration, message } = p.draft;
+  const { source, type, address, port, duration, message, headers } = p.draft;
+  const showHeaders = signal(false);
   const stored = () =>
     definitions().find((entry: RecordData) => entry.id === source());
   const linked = () => {
@@ -224,21 +221,18 @@ function CaptureWorkbench(p: {
     snapshot()?.state === "connecting" && phase() === "active"
       ? "正在连接"
       : sessionNames[phase()] || phase();
-  const events = computed(() =>
-    (snapshot()?.events || [])
-      .map((event: RecordData) =>
-        [
-          event.at,
-          event.direction === "sent"
-            ? "发送"
-            : event.direction === "received"
-              ? "接收"
-              : event.direction,
-          event.data,
-        ].join("  "),
-      )
-      .join("\n"),
-  );
+  const notice = () => {
+    const state = session.view();
+    const confirmed =
+      state?.phase === "closed" &&
+      snapshot()?.state === "closed" &&
+      !state.uncertainDelivery;
+    return (
+      session.storageError() ||
+      snapshot()?.error ||
+      (confirmed ? "" : state?.warning)
+    );
+  };
   const wide = () => windowSize().width > 780;
   const control = () => ({
     borderWidth: 1,
@@ -248,6 +242,7 @@ function CaptureWorkbench(p: {
 
   function choose(id: string) {
     source.set(id);
+    headers.set("");
     const entry = stored();
     if (!entry) return;
     type.set(entry.type);
@@ -258,6 +253,7 @@ function CaptureWorkbench(p: {
   }
   function edited(set: (value: string) => void, value: string) {
     source.set("");
+    headers.set("");
     set(value);
   }
   function endpoint() {
@@ -290,6 +286,24 @@ function CaptureWorkbench(p: {
       throw Error("协议 URL 无效");
     return { type: entry.type, url: entry.address };
   }
+  function runtime(saved?: RecordData) {
+    if (type() === "tcp") return {};
+    const values = wireHTTPHeaders({ headers: headers() }, saved?.handshake);
+    const script =
+      type() === "sse" &&
+      saved &&
+      w.project()?.settings?.wireTabEditors?.[saved.id];
+    const protocolScripts = script
+      ? sseScripts({
+          before: typeof script.before === "string" ? script.before : "",
+          after: typeof script.after === "string" ? script.after : "",
+        })
+      : undefined;
+    return {
+      ...(Object.keys(values).length ? { headers: values } : {}),
+      ...(protocolScripts ? { protocolScripts } : {}),
+    };
+  }
   async function runCapture() {
     const durationMs = Number(duration());
     if (!Number.isInteger(durationMs) || durationMs < 100 || durationMs > 30000)
@@ -301,6 +315,7 @@ function CaptureWorkbench(p: {
       await capture.capture(entry, {
         definitionId: saved.id,
         duration: durationMs,
+        ...runtime(saved),
         ...(saved.templateMode === "variables"
           ? { environmentId: w.environment() }
           : {}),
@@ -310,6 +325,7 @@ function CaptureWorkbench(p: {
       await capture.capture(entry, {
         ...request,
         duration: durationMs,
+        ...runtime(),
         ...(entry.type === "sse" ? {} : { message: message() }),
       });
     }
@@ -320,6 +336,7 @@ function CaptureWorkbench(p: {
       throw Error("此连接使用项目变量，请在接口标签执行");
     return session.connect({
       ...endpoint(),
+      ...runtime(saved),
       ...(saved?.type === "sse"
         ? { method: saved.method, body: saved.body, bodyType: saved.bodyType }
         : {}),
@@ -398,6 +415,7 @@ function CaptureWorkbench(p: {
             </Label>
             <Field
               id="capture-address"
+              revealStart
               label={caption(type() === "tcp" ? "TCP 地址" : "URL")}
               value={address()}
               placeholder={
@@ -441,6 +459,37 @@ function CaptureWorkbench(p: {
             />
           </View>
         </View>
+        <If when={type() !== "tcp"}>
+          {() => (
+            <View style={{ gap: 6, minWidth: 0 }}>
+              <Button
+                id="capture-runtime-headers"
+                label={caption("请求头")}
+                icon={showHeaders() ? "chevron-down" : "chevron-right"}
+                expanded={showHeaders()}
+                style={{ alignSelf: "flex-start" }}
+                onPress={() => showHeaders.set(!showHeaders())}
+              />
+              <If when={showHeaders()}>
+                {() => (
+                  <Field
+                    id="capture-header-values"
+                    label={caption("请求头（每行名称: 值）")}
+                    value={headers()}
+                    multiline
+                    change={headers.set}
+                    disabled={captureBusy() || connected()}
+                    style={{
+                      ...control(),
+                      height: 76,
+                      fontFamily: "monospace",
+                    }}
+                  />
+                )}
+              </If>
+            </View>
+          )}
+        </If>
         <If
           when={type() !== "sse" || (connected() && snapshot()?.type !== "sse")}
         >
@@ -581,13 +630,7 @@ function CaptureWorkbench(p: {
             onPress={() => w.act(exportEvents)}
           />
         </View>
-        <If
-          when={
-            session.storageError() ||
-            session.view()?.warning ||
-            snapshot()?.error
-          }
-        >
+        <If when={notice()}>
           {(message) => (
             <Label color={colors().amber} wrap>
               {message()}
@@ -595,17 +638,10 @@ function CaptureWorkbench(p: {
           )}
         </If>
         <If
-          when={events()}
+          when={snapshot()}
           else={<Label color={colors().muted}>{caption("暂无会话消息")}</Label>}
         >
-          {(data) => (
-            <WireResponseCode
-              id="global-session-events"
-              label="会话消息"
-              text={data()}
-              height={194}
-            />
-          )}
+          {(data) => <GlobalWireSessionResponse snapshot={data()} />}
         </If>
       </View>
     </View>

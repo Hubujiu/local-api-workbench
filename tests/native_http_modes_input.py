@@ -112,7 +112,7 @@ def exercise_http_modes(win, keys, paste, capture, project, pixel, command, unti
         key("ctrl+s")
         until(lambda: any(v["name"] == "Native Order" for v in project()["cases"]), "the frozen case")
         assert not hits
-        click(1015, 198)
+        named_click("运行用例", roles.PUSH_BUTTON)
         until(lambda: hits and urlsplit(hits[0]).path == "/case", "one case snapshot to reach the loopback peer")
         until(lambda: len(project()["history"]) == len(original["history"]) + 2, "the case response history")
         capture(win, "case-result")

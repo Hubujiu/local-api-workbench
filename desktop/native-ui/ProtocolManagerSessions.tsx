@@ -198,6 +198,7 @@ export function ProtocolManagerSessions(p: {
       <View style={{ ...row, gap: 7, flexWrap: "wrap" }}>
         <Field
           id="manager-session-id"
+          revealStart
           label={caption("会话 ID")}
           placeholder={caption("输入会话 ID")}
           value={selected()}

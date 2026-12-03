@@ -85,7 +85,7 @@ export function sseDefinition(
   };
 }
 
-export function sseScripts(fields: SSEFields) {
+export function sseScripts(fields: Pick<SSEFields, "before" | "after">) {
   const { before, after } = fields;
   if (before.length > 100000 || after.length > 100000)
     throw Error("协议脚本最多支持 100000 字符");

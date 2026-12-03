@@ -7,6 +7,7 @@ import socketserver
 import subprocess
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from native_scoped_export_input import save_export_path
 from native_window_input import window_controls
@@ -224,3 +225,99 @@ def exercise_protocol_managers(win, keys, paste, capture, project, api, until, p
             raise
         finally:
             peers.terminate()
+
+
+def exercise_global_sse(win, keys, paste, capture, project, api, command, until, destination):
+    roles, inputs, locate, click, key, fill = window_controls(win, keys, paste, until)
+    button = roles.PUSH_BUTTON
+    menu = (roles.MENU_ITEM, roles.RADIO_MENU_ITEM)
+    seen = []
+    selected = "全局事件核对"
+    body = '{"channel":"alerts","limit":2}'
+    before = 'console.log("before-global", wire.request.method);'
+    after = 'console.log("after-global", wire.result.result.events.length);'
+
+    class Peer(BaseHTTPRequestHandler):
+        def do_POST(self):
+            data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            seen.append((self.path, self.headers.get("x-global-proof"), data))
+            payload = b'id: first\ndata: alpha\n\nid: second\ndata: beta\n\n'
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("X-Global-Fixture", "verified-sse")
+            self.send_header("Set-Cookie", "local-one=first; Path=/")
+            self.send_header("Set-Cookie", "local-two=second; Path=/; HttpOnly")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_):
+            pass
+
+    def shot(name):
+        keys("mousemove", "--window", win, "13", "19")
+        time.sleep(.24)
+        capture(win, name)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Peer) as fixture:
+        worker = threading.Thread(target=fixture.serve_forever, daemon=True)
+        worker.start()
+        try:
+            saved = project()
+            target = f"http://127.0.0.1:{fixture.server_port}/global-events?fixture=one"
+            definition = {
+                "id": "global-sse-fixture", "type": "sse", "name": selected, "url": target,
+                "method": "POST", "bodyType": "json", "body": body,
+                "handshake": {"requiredHeaders": ["x-global-proof"]},
+            }
+            saved["protocols"].append(definition)
+            saved["settings"]["wireTabEditors"] = {definition["id"]: {"before": before, "after": after}}
+            api("/projects/" + saved["id"], saved, "PUT")
+            keys("windowsize", "--sync", win, "1363", "1023")
+            click("重新加载项目", button)
+            click("协议工具", button)
+            click("单次采集与会话核对", menu)
+            click("连接定义", button)
+            click(selected, menu)
+            click("请求头", button)
+            fill("请求头（每行名称: 值）", "X-Global-Proof: current-session", inputs)
+            assert not seen
+            click("建立交互会话", button)
+            until(lambda: locate("已结束", roles.LABEL), "ending the global SSE stream after both events")
+            assert seen == [("/global-events?fixture=one", "current-session", body.encode())]
+
+            click("响应头", roles.PAGE_TAB, "会话响应")
+            until(lambda: locate("响应头", inputs), "the actual native SSE response headers")
+            shot("global-sse-headers")
+            click("Cookie", roles.PAGE_TAB, "会话响应")
+            until(lambda: locate("Cookie", inputs), "the actual native SSE response cookies")
+            shot("global-sse-cookies")
+            click("控制台", roles.PAGE_TAB, "会话响应")
+            until(lambda: locate("控制台", inputs), "the native SSE before and after logs")
+            shot("global-sse-console")
+            click("导出消息", button)
+            evidence = save_export_path(command, keys, key, paste, until, destination)
+            assert evidence["status"] == 200 and evidence["type"] == "sse"
+            assert [event["sse"]["id"] for event in evidence["events"]] == ["first", "second"]
+            assert ["x-global-fixture", "verified-sse"] in evidence["responseHeaders"]
+            assert [entry for entry in evidence["responseHeaders"] if entry[0] == "set-cookie"] == [
+                ["set-cookie", "local-one=first; Path=/"],
+                ["set-cookie", "local-two=second; Path=/; HttpOnly"],
+            ]
+            assert evidence["scriptLogs"] == ["before-global POST", "after-global 2"]
+            persisted = next(item for item in project()["protocols"] if item["id"] == definition["id"])
+            assert "current-session" not in json.dumps(persisted)
+            assert len(seen) == 1 and not project().get("protocolRuns")
+
+            click("切换主题", button)
+            keys("windowsize", "--sync", win, "430", "760")
+            tab = until(lambda: locate("控制台", roles.PAGE_TAB, "会话响应"), "the selected console tab at 430 pixels")
+            assert 55 < tab[0] < 417
+            until(lambda: not locate("会话记录已导出", roles.LABEL), "the native export notification clearing")
+            shot("global-sse-dark-430")
+        except Exception:
+            shot("global-sse-failure")
+            raise
+        finally:
+            fixture.shutdown()
+            worker.join(timeout=5)
