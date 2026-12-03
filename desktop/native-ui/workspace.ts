@@ -1284,8 +1284,9 @@ export function createWorkspace(session: string, desktop?: any) {
   async function commitDirectoryOperation(
     owner: RecordData,
     ready: () => boolean,
-    submit: (path: string, snapshot: RecordData) => Promise<RecordData>,
+    submit: (path: string, snapshot: RecordData) => Promise<RecordData> | null,
     verify: (saved: RecordData, snapshot: RecordData) => boolean,
+    adopt?: (live: RecordData, saved: RecordData) => RecordData,
   ) {
     const epoch = generation,
       version = change;
@@ -1294,11 +1295,11 @@ export function createWorkspace(session: string, desktop?: any) {
       epoch === generation &&
       version === change &&
       !disposed &&
-      !dirty() &&
+      (adopt !== undefined || !dirty()) &&
       ready();
     if (lifecycle() || saving() || running() || !current())
       throw Error("请先保存当前项目草稿，并等待其他操作完成");
-    checkDraft();
+    if (!adopt) checkDraft();
     const operation = importGuard.beginSave(owner.id),
       path = projectPath();
     let submitted = false;
@@ -1313,12 +1314,17 @@ export function createWorkspace(session: string, desktop?: any) {
         snapshot._diskFingerprint !== owner._diskFingerprint
       )
         throw Error("项目已变化，请刷新后重新选择目录");
+      const pending = submit(path, snapshot);
+      if (!pending) {
+        if (adopt) project.set(adopt(owner, snapshot));
+        return snapshot;
+      }
       submitted = true;
-      const saved = await submit(path, snapshot);
+      const saved = await pending;
       checkReceipt(saved, snapshot);
       if (!current() || !verify(saved, snapshot))
         throw Error("未收到所选目录的完整回执");
-      project.set(saved);
+      project.set(adopt ? adopt(owner, saved) : saved);
       return saved;
     } catch (error) {
       verifyDirectoryFailure(

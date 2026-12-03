@@ -956,17 +956,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             : "http/" + w.selected()
           : "";
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
+  let stripWidth = 0,
+    tabContentWidth = 0;
   function revealTab() {
     if (revealTimer) clearTimeout(revealTimer);
-    revealTimer = setTimeout(
-      () =>
-        tabNodes.get(selectedTabKey())?.reveal({
-          horizontal: "nearest",
-          vertical: "nearest",
-          animated: !reduceMotion(),
-        }),
-      0,
-    );
+    revealTimer = setTimeout(() => {
+      if (tabContentWidth > 0 && tabContentWidth <= stripWidth) {
+        refStrip?.scrollTo({ x: 0, animated: false });
+        return;
+      }
+      tabNodes.get(selectedTabKey())?.reveal({
+        horizontal: "nearest",
+        vertical: "nearest",
+        animated: !reduceMotion(),
+      });
+    }, 0);
   }
   effect(() => {
     void selectedTabKey();
@@ -1976,7 +1980,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               >
                 <Scroll
                   testID="workspace-tab-strip"
-                  onLayout={revealTab}
+                  onLayout={(event) => {
+                    stripWidth = event.bounds.size.width;
+                    revealTab();
+                  }}
                   horizontal
                   ref={(s) => {
                     refStrip = s;
@@ -1994,6 +2001,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <View
                     role="tablist"
                     accessibilityLabel="工作区标签"
+                    onLayout={(event) => {
+                      tabContentWidth = event.bounds.size.width;
+                      revealTab();
+                    }}
                     style={{
                       ...row,
                       height: activeWire() || documentOrWelcome() ? 42 : 37,

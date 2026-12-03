@@ -5335,3 +5335,119 @@ test("saving native directory settings rebases open child drafts and keeps the o
     "交易/子目录新名": "子目录草稿",
   });
 });
+
+test("native directory batch metadata preserves unsaved HTTP edits and updates only typed selected rows", async () => {
+  const data = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...data,
+      requests: data.requests.map((r) =>
+        r.id === "write" ? { ...r, tags: ["原标签"] } : r,
+      ),
+      protocols: [
+        {
+          ...data.protocols[0],
+          id: "write",
+          folder: "业务/订单",
+          tags: ["协议标签"],
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:url");
+  const draftURL = origin + "/unsaved-route";
+  await app.clear("id:url");
+  await app.type("id:url", draftURL);
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+
+  async function select(action: string) {
+    await app.press("id:directory-select-http:write");
+    await app.press("id:directory-select-sse:write");
+    await app.press("id:directory-batch-" + action);
+    await app.waitFor("id:directory-batch-search");
+  }
+
+  await select("status");
+  expect(app.enabled("id:project-form-submit")).toBe(false);
+  await app.type("id:directory-batch-search", "完成");
+  await app.waitFor("id:directory-batch-option-ready");
+  expect(app.shows("id:directory-batch-option-deprecated")).toBe(false);
+  await app.keyboard.press("Escape");
+  expect(app.shows("id:project-form")).toBe(true);
+  expect(app.shows("id:directory-batch-options")).toBe(false);
+  await app.press("id:directory-batch-search");
+  await app.press("id:directory-batch-option-ready");
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已修改状态");
+  expect(app.shows("id:directory-batch-status")).toBe(false);
+
+  await select("tag-add");
+  await app.type("id:directory-batch-search", "新标签");
+  await app.press("id:directory-batch-create");
+  expect(app.shows("id:directory-batch-remove-新标签")).toBe(true);
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已增加标签");
+
+  await select("tag-remove");
+  await app.type("id:directory-batch-search", "原");
+  await app.press("id:directory-batch-option-原标签");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已删除标签");
+  const writes = app
+    .requests()
+    .filter((r) => r.method === "PUT")
+    .map((r) => JSON.parse(r.body!));
+  expect(writes.length).toBe(3);
+  const last = writes.at(-1)!;
+  expect(last.requests.find((r: any) => r.id === "read").url).toBe(
+    data.requests[0].url,
+  );
+  expect(last.requests.find((r: any) => r.id === "read").statusId).toBe(
+    undefined,
+  );
+  expect(last.requests.find((r: any) => r.id === "write").statusId).toBe(
+    "ready",
+  );
+  expect(last.requests.find((r: any) => r.id === "write").tags).toEqual([
+    "新标签",
+  ]);
+  expect(last.protocols[0].statusId).toBe("ready");
+  expect(last.protocols[0].tags).toEqual(["协议标签", "新标签"]);
+  await app.press("id:http-tab-read");
+  expect(app.value("id:url")).toBe(draftURL);
+});
+
+test("native directory batch metadata keeps a canceled selection and refuses an unconfirmed repeat write", async () => {
+  const owner = fixtureProject(directoryListFixture(origin));
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server(owner),
+      ["PUT " + origin + "/api/projects/demo"]: () => ({ body: owner }),
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-page");
+  await app.press("id:directory-batch-status");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:project-form", { state: "gone" });
+  expect(app.shows("text:已选 2")).toBe(true);
+  await app.press("id:directory-batch-tag-add");
+  await app.type("id:directory-batch-search", "待确认");
+  await app.press("id:directory-batch-create");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/目录操作结果未确认/");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/请重新加载原项目核对保存结果/");
+  expect(app.shows("id:directory-batch-remove-待确认")).toBe(true);
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(1);
+});

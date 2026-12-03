@@ -21,6 +21,10 @@ import { createNativeSocketIO } from "./socketio";
 import { SocketIOEditor } from "./SocketIOEditor";
 
 import { wireTabTitles } from "../../public/protocol-tab-model.js";
+import {
+  directoryResourceList,
+  protocolOrganization,
+} from "../../public/protocol-organization.js";
 
 export const protocolNames: Record<string, string> = {
   sse: "Event Stream Request",
@@ -87,8 +91,17 @@ export type Wire = ReturnType<typeof createWireTab>;
 
 export async function saveWire(w: Workspace, t: Wire) {
   if (t.pending()) throw Error("请等待协议操作完成");
-  const fields = t.def();
-  if (w.project()?.id !== t.project) throw Error("协议项目已变化");
+  const draft = t.def(),
+    project = w.project();
+  if (project?.id !== t.project) throw Error("协议项目已变化");
+  const saved = directoryResourceList(project, t.type).find(
+    (item: RecordData) => item.id === t.id && !item.deletedAt,
+  );
+  const { folder, statusId, tags, ...editable } = draft;
+  const fields = {
+    ...editable,
+    ...protocolOrganization(saved || { folder, statusId, tags }),
+  };
   t.pending.set(true);
   try {
     if (t.socket) {
@@ -120,7 +133,7 @@ export async function saveWire(w: Workspace, t: Wire) {
       const saved = w
         .project()
         ?.settings?.socketioDefinitions?.find((d: RecordData) => d.id === t.id);
-      if (w.project()?.id !== t.project || !saved || t.def() !== fields)
+      if (w.project()?.id !== t.project || !saved || t.def() !== draft)
         throw Error("协议草稿已经变化，请核对保存结果");
       t.def.set(saved);
       t.socket.acceptSaved(saved);
@@ -137,20 +150,24 @@ export async function saveWire(w: Workspace, t: Wire) {
         fields,
       );
       if (w.project()?.id !== t.project) return;
-      if (t.def() === fields) {
+      if (t.def() === draft) {
         t.def.set(out.definition || fields);
         t.dirty.set(false);
       }
       await w.refresh();
     } else {
       const list: RecordData[] = w.project()!.protocols || [];
-      const next = list.some((x) => x.id === t.id)
-        ? list.map((x) => (x.id === t.id ? fields : x))
+      const matches = (item: RecordData) =>
+        item.id === t.id && item.type === t.type;
+      const next = list.some(matches)
+        ? list.map((x) => (matches(x) ? fields : x))
         : [...list, fields];
       w.updateProject({ protocols: next });
       await w.save();
-      if (w.project()?.id === t.project && t.def() === fields && !w.dirty())
+      if (w.project()?.id === t.project && t.def() === draft && !w.dirty()) {
+        t.def.set(fields);
         t.dirty.set(false);
+      }
     }
     w.say("已保存到本地");
   } finally {

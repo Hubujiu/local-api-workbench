@@ -22,6 +22,13 @@ import {
   DirectoryFiltersMenu,
 } from "./DirectoryListMenus";
 import type { DirectoryListState } from "./directory-list-state";
+import { DirectoryBatchMetadata } from "./DirectoryBatchMetadata";
+import {
+  directoryMetadataActions,
+  type DirectoryBatchIntent,
+  type DirectoryMetadataAction,
+  type DirectorySelection,
+} from "./directory-batch";
 import type { RecordData, Workspace } from "./workspace";
 
 const widths: Record<string, number> = {
@@ -58,6 +65,12 @@ export function DirectoryList(p: {
   const { w, state } = p;
   const viewport = signal(0),
     refreshing = signal(false);
+  const metadata = signal<DirectoryBatchIntent | null>(null);
+  const batchOptions = Object.entries(directoryMetadataActions) as [
+    DirectoryMetadataAction,
+    (typeof directoryMetadataActions)[DirectoryMetadataAction],
+  ][];
+  let batchTrigger: any, refreshButton: any;
   const records = computed(() => {
     const owner = w.project()!;
     return directoryRows(p.path, {
@@ -124,6 +137,21 @@ export function DirectoryList(p: {
       selected().map((record) => record.rowKey),
       false,
     );
+  function openMetadata(action: DirectoryMetadataAction, opener: any) {
+    const owner = w.project();
+    const items = selected() as DirectorySelection[];
+    if (!owner || !items.length || w.saving() || w.lifecycle()) return;
+    batchTrigger = opener;
+    metadata.set({ action, owner, items });
+  }
+  function closeMetadata() {
+    const intent = metadata();
+    metadata.set(null);
+    requestAnimationFrame(() => {
+      if (w.project()?.id === intent?.owner.id && w.activeFolder() === p.path)
+        (selected().length ? batchTrigger : refreshButton)?.focus();
+    });
+  }
   effect(() => {
     const present = new Set(records().map((record) => record.rowKey));
     const previous = state.selected();
@@ -212,37 +240,92 @@ export function DirectoryList(p: {
           remove={state.removeFilter}
           clear={state.clearFilters}
         />
-        <View style={{ ...row, gap: 4, marginLeft: "auto" }}>
-          <If when={selected().length}>
-            {() => (
-              <>
-                <Label color={colors().muted}>
-                  {caption("已选")} {selected().length}
-                </Label>
-                <Button
-                  title={caption("取消选择")}
-                  icon="close"
-                  style={{ width: 29, paddingHorizontal: 0 }}
-                  onPress={dismissSelection}
-                />
-              </>
-            )}
-          </If>
+        <View
+          style={{
+            ...row,
+            gap: 3,
+            flexWrap: "wrap",
+            justifyContent: "flex-end",
+            minWidth: 0,
+            marginLeft: "auto",
+          }}
+        >
           <Button
             id="directory-refresh"
             title={caption("刷新接口列表")}
             icon="restart"
             size={15}
             disabled={refreshing()}
+            bind={(v) => (refreshButton = v)}
             onPress={() => w.act(refresh)}
             style={{ width: 31, height: 33, paddingHorizontal: 0 }}
           />
+          <If when={selected().length}>
+            {() => (
+              <>
+                <Button
+                  id="directory-clear-selection"
+                  title={caption("取消选择")}
+                  style={{ paddingHorizontal: 6, height: 33 }}
+                  onPress={dismissSelection}
+                >
+                  <Label color={colors().muted}>
+                    {caption("已选")} {selected().length}
+                  </Label>
+                </Button>
+                <Each of={batchOptions} key={(option) => option[0]}>
+                  {(option) => {
+                    let opener: any;
+                    return (
+                      <Button
+                        id={"directory-batch-" + option()[0]}
+                        title={caption(option()[1].title)}
+                        icon={option()[1].icon}
+                        size={15}
+                        disabled={w.saving() || w.lifecycle()}
+                        bind={(v) => (opener = v)}
+                        style={{ width: 31, height: 33, paddingHorizontal: 0 }}
+                        onPress={() => openMetadata(option()[0], opener)}
+                      />
+                    );
+                  }}
+                </Each>
+              </>
+            )}
+          </If>
           <DirectoryColumnsMenu
             hidden={state.hidden()}
             change={state.showColumn}
           />
         </View>
       </View>
+      <If when={metadata()}>
+        {() => {
+          const intent = metadata()!;
+          return (
+            <DirectoryBatchMetadata
+              w={w}
+              intent={intent}
+              current={() =>
+                metadata() === intent &&
+                w.project() === intent.owner &&
+                w.pane() === "directory" &&
+                w.activeFolder() === p.path &&
+                intent.items.every((record) =>
+                  state.selected().has(record.rowKey),
+                )
+              }
+              applied={() =>
+                state.chooseRows(
+                  intent.items.map((record) => record.rowKey),
+                  false,
+                )
+              }
+              close={closeMetadata}
+            />
+          );
+        }}
+      </If>
       <View
         testID="directory-grid"
         onLayout={(event) => viewport.set(event.bounds.size.width - 2)}

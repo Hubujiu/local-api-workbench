@@ -36,6 +36,7 @@ export function ProjectDialog(p: {
   canSave?: boolean;
   errorKey?: unknown;
   cancelDuringSubmit?: boolean;
+  onEscape?: () => boolean;
   cancelFocus?: boolean;
   padding?: number;
   footerHeight?: number;
@@ -71,7 +72,7 @@ export function ProjectDialog(p: {
       {
         "mod+s": () => void submit(),
         escape: () => {
-          if (canClose()) p.close();
+          if (canClose() && !p.onEscape?.()) p.close();
         },
       },
       { scope: "app", when: "always", overFocused: true },
@@ -92,7 +93,7 @@ export function ProjectDialog(p: {
       testID="project-form"
       accessibilityLabel={caption(p.title)}
       animation={reduceMotion() ? "none" : "fade"}
-      closeOnEscape={canClose()}
+      closeOnEscape={canClose() && !p.onEscape}
       closeOnBackdropPress={canClose()}
       onOpen={() => {
         if (p.cancelFocus) cancel?.focus();
