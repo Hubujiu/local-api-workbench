@@ -1,5 +1,8 @@
 import { WorkspaceTree } from "./WorkspaceTree";
 import { saveDirectoryScopes } from "./directory-scopes";
+import { directoryResourceList } from "../../public/protocol-organization.js";
+import type { DirectorySelection } from "./directory-batch";
+import type { DirectoryStructureAction } from "./directory-structure";
 import { ScopedExport } from "./ScopedExport";
 import { workspaceTreeTypes } from "../../public/workspace-tree-items.js";
 import {
@@ -932,6 +935,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             throw Error("已切换项目，停止保存其他标签");
           if (t.dirty()) await saveWire(w, t);
         }
+        await saveDirectories(w.folderTabs());
         w.say("已保存打开的标签");
         return;
       }
@@ -1106,15 +1110,46 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       dismiss();
     }
   }
+  const wireBusy = (tab: Wire) =>
+    tab.dirty() ||
+    tab.pending() ||
+    tab.session() ||
+    (tab.stream || tab.socket)?.needsClosure();
   const canRebaseFolder = (path: string) =>
     !projectWires().some(
-      (tab) =>
-        insideFolder(tab.def().folder, path) &&
-        (tab.dirty() ||
-          tab.pending() ||
-          tab.session() ||
-          (tab.stream || tab.socket)?.needsClosure()),
+      (tab) => insideFolder(tab.def().folder, path) && wireBusy(tab),
     );
+  const wiresForDirectoryRows = (items: DirectorySelection[]) => {
+    const keys = new Set(items.map((item) => item.rowKey));
+    return projectWires().filter((tab) => keys.has(tab.type + ":" + tab.id));
+  };
+  const directoryControls = {
+    canChange: (items: DirectorySelection[]) =>
+      !wiresForDirectoryRows(items).some(wireBusy),
+    changed: (
+      action: DirectoryStructureAction,
+      items: DirectorySelection[],
+    ) => {
+      const tabs = wiresForDirectoryRows(items);
+      if (action === "trash") {
+        for (const item of items)
+          if (item.kind === "http") w.closeTab(item.id, true, false);
+        wires.set(wires().filter((tab) => !tabs.includes(tab)));
+        if (tabs.some((tab) => tab.tabId === protocol())) protocol.set("");
+        return;
+      }
+      const saved = w.project()!;
+      for (const tab of tabs) {
+        const definition = directoryResourceList(saved, tab.type).find(
+          (item: RecordData) => item.id === tab.id && !item.deletedAt,
+        );
+        if (!definition) continue;
+        const next = { ...tab.def(), folder: definition.folder };
+        tab.def.set(next);
+        tab.socket?.acceptSaved(next);
+      }
+    },
+  };
   function revealFolder(path: string) {
     setClosed(closed().filter((item) => !insideFolder(path, item)));
   }
@@ -2064,15 +2099,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           <Resources
                             w={w}
                             saveDirectory={saveActiveDirectory}
+                            directoryControls={directoryControls}
                             openProtocol={(kind, item) => {
                               const owner = w.project()!;
-                              const pool =
-                                kind === "grpc"
-                                  ? owner.settings?.grpcDefinitions
-                                  : kind === "socketio"
-                                    ? owner.settings?.socketioDefinitions
-                                    : owner.protocols;
-                              const saved = pool?.find(
+                              const saved = directoryResourceList(
+                                owner,
+                                kind,
+                              ).find(
                                 (entry: RecordData) =>
                                   entry.id === item.id && !entry.deletedAt,
                               );

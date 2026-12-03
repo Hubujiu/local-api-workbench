@@ -5,12 +5,12 @@ import time
 from native_window_input import window_controls
 
 
-def seed_workspace_tree(package, projects, command, folder_actions=False, directory_list=False, directory_settings=False):
+def seed_workspace_tree(package, projects, command, folder_actions=False, directory_list=False, directory_settings=False, directory_structure=False):
     resources = package.resolve() / "resources"
     fixture = Path(__file__).with_name("directory-list-fixture.js" if directory_list else "workspace-tree-fixture.js").resolve()
     command([str(resources / "node"), "--input-type=module", "-e", """
 import { pathToFileURL } from 'node:url';
-const [src, root, fixture, folders, settings] = process.argv.slice(1);
+const [src, root, fixture, folders, settings, structure] = process.argv.slice(1);
 const load = (file) => import(pathToFileURL(file).href);
 const { Store } = await load(src + '/runtime.mjs');
 const { normalizeRequest } = await load(src + '/core.mjs');
@@ -25,6 +25,7 @@ if (settings) {
   (owner.servers ??= []).push({ id: 'orders', name: '订单服务' });
   (owner.environments[0].serverUrls ??= {}).orders = 'http://127.0.0.1:1';
 }
+if (structure) data.protocols[0].folder = '业务/订单';
 if (folders) {
   owner.folders.push('示例接口', '归档', '交换目录');
   data.protocols[0].folder = '交换目录';
@@ -33,7 +34,7 @@ owner.requests.push(...data.requests.map((r) => normalizeRequest(r)));
 owner.documents.push(...(data.documents || []));
 owner.protocols.push(...data.protocols.map((r) => normalizeProtocol(r)));
 await store.save(owner);
-""", str(resources / "app/src"), str(projects), str(fixture), "folders" if folder_actions else "", "settings" if directory_settings else ""])
+""", str(resources / "app/src"), str(projects), str(fixture), "folders" if folder_actions else "", "settings" if directory_settings else "", "structure" if directory_structure else ""])
 
 
 def exercise_workspace_tree(win, keys, paste, capture, project, until):

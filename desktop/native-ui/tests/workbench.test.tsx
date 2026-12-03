@@ -5451,3 +5451,188 @@ test("native directory batch metadata keeps a canceled selection and refuses an 
   expect(app.shows("id:directory-batch-remove-待确认")).toBe(true);
   expect(app.requests().filter((r) => r.method === "PUT").length).toBe(1);
 });
+
+test("native directory batch moving retains HTTP drafts and sends only the chosen saved rows", async () => {
+  const data = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server(data),
+  });
+  await app.waitFor("id:url");
+  const draft = origin + "/not-saved-with-move";
+  await app.clear("id:url");
+  await app.type("id:url", draft);
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:read");
+  await app.press("id:directory-select-http:write");
+  await app.press("id:directory-batch-move");
+  await app.press("id:directory-move-destination");
+  await app.press("id:directory-move-destination-归档");
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已移动接口");
+  const writes = app.requests().filter((r) => r.method === "PUT");
+  expect(writes.length).toBe(1);
+  const saved = JSON.parse(writes[0].body!);
+  expect(saved.requests.find((r: any) => r.id === "read").url).toBe(
+    data.requests[0].url,
+  );
+  expect(saved.requests.map((r: any) => r.folder)).toEqual([
+    "归档",
+    "归档",
+    "",
+    "归档/推送",
+  ]);
+  expect(app.shows("id:directory-row-http:read")).toBe(false);
+  await app.press("id:http-tab-read");
+  expect(app.value("id:url")).toBe(draft);
+});
+
+test("native directory batch recycling rejects an ID collision before submitting a mutation", async () => {
+  const data = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...data,
+      protocols: [{ ...data.protocols[0], id: "write" }],
+    }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:write");
+  await app.press("id:directory-batch-trash");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/所选接口 ID 与其他资源重复/");
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+  await app.keyboard.press("Escape");
+  expect(app.shows("id:directory-row-http:write")).toBe(true);
+  expect(app.shows("text:已选 1")).toBe(true);
+});
+
+test("native directory batch moving guards an edited protocol before changing the folder", async () => {
+  const data = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...data,
+      protocols: [{ ...data.protocols[0], folder: "业务/订单" }],
+    }),
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-sse-request-stream");
+  await app.clear("id:protocol-url");
+  await app.type("id:protocol-url", origin + "/stream-draft");
+  await app.press("id:folder-tab-业务");
+  await app.press("id:directory-select-sse:stream");
+  await app.press("id:directory-batch-move");
+  await app.waitFor("text:请先保存协议草稿并结束相关连接");
+  expect(app.enabled("id:project-form-submit")).toBe(false);
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+});
+
+test("native directory batch moving and recycling follow the retained HTTP binding", async () => {
+  const data = directoryListFixture(origin);
+  const folders = [
+    { sourceId: "20", path: "业务", parentId: "0", name: "业务" },
+    { sourceId: "30", path: "业务/订单", parentId: "20", name: "订单" },
+    { sourceId: "40", path: "归档", parentId: "0", name: "归档" },
+  ];
+  let project: any = fixtureProject({
+    ...data,
+    configRevision: 2,
+    _diskFingerprint: "a".repeat(64),
+    settings: {
+      nativeInheritance: {
+        folders,
+        bindings: [{ requestId: "read", sourceId: "50", parentId: "30" }],
+      },
+    },
+    requests: data.requests.map((r) =>
+      r.id === "read" ? { ...r, nativeInheritance: { sourceId: "50" } } : r,
+    ),
+  });
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server(project),
+      ["GET " + origin + "/api/projects/demo"]: () => ({ body: project }),
+      ["POST " + origin + "/api/projects/demo/native-inheritance-edit"]: (
+        write: any,
+      ) => {
+        const { operation } = JSON.parse(write.body);
+        const moved = operation.type === "move-request";
+        const record = project.requests.find((r: any) => r.id === "read");
+        project = {
+          ...project,
+          revision: project.configRevision + 1,
+          configRevision: project.configRevision + 1,
+          _diskFingerprint: (moved ? "b" : "c").repeat(64),
+          requests: project.requests.map((r: any) =>
+            r === record
+              ? {
+                  ...r,
+                  ...(moved
+                    ? { folder: "归档" }
+                    : { deletedAt: "2026-01-01T00:00:00Z" }),
+                }
+              : r,
+          ),
+          settings: {
+            nativeInheritance: {
+              folders,
+              bindings: [{ requestId: "read", sourceId: "50", parentId: "40" }],
+            },
+          },
+        };
+        return { body: project };
+      },
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-page");
+  await app.press("id:directory-batch-move");
+  await app.waitFor("text:请一次移动一个保留原生继承的接口");
+  expect(app.enabled("id:project-form-submit")).toBe(false);
+  await app.keyboard.press("Escape");
+  await app.press("id:directory-select-http:write");
+  await app.press("id:directory-batch-move");
+  await app.press("id:directory-move-destination");
+  await app.press("id:directory-move-destination-归档");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已移动接口");
+  await app.press("id:tree-folder-归档");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:read");
+  await app.press("id:directory-batch-trash");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:已移到回收站");
+  expect(app.shows("id:http-tab-read")).toBe(false);
+  const writes = app.requests().filter((r) => r.method !== "GET");
+  expect(writes.every((r) => r.url.endsWith("/native-inheritance-edit"))).toBe(
+    true,
+  );
+  expect(writes.map((r) => JSON.parse(r.body!))).toEqual([
+    {
+      configRevision: 2,
+      operation: { type: "move-request", requestId: "read", parentId: "40" },
+    },
+    {
+      configRevision: 3,
+      operation: { type: "recycle-requests", requestIds: ["read"] },
+    },
+  ]);
+});

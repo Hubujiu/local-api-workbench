@@ -4,12 +4,14 @@ import { DocumentShares } from "./DocumentShares";
 import { colors } from "./controls";
 import { DictionaryWorkspace } from "./DictionaryWorkspace";
 import { Directory } from "./Directory";
+import type { DirectoryResourceControls } from "./DirectoryStructureDialog";
 import { Recent } from "./Recent";
 import type { RecordData, Workspace } from "./workspace";
 
 type Props = {
   w: Workspace;
   saveDirectory: () => Promise<void>;
+  directoryControls: DirectoryResourceControls;
   protocolBusy?: () => boolean;
   openProtocol?: (name: string, item: RecordData) => void;
 };
@@ -76,6 +78,7 @@ export function Resources(p: Props) {
               w={w}
               path={path()}
               save={p.saveDirectory}
+              controls={p.directoryControls}
               openProtocol={p.openProtocol}
             />
           )}

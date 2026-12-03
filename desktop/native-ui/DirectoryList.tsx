@@ -24,12 +24,33 @@ import {
 import type { DirectoryListState } from "./directory-list-state";
 import { DirectoryBatchMetadata } from "./DirectoryBatchMetadata";
 import {
+  DirectoryStructureDialog,
+  type DirectoryResourceControls,
+} from "./DirectoryStructureDialog";
+import {
+  directoryStructureActions,
+  type DirectoryStructureAction,
+} from "./directory-structure";
+import {
   directoryMetadataActions,
-  type DirectoryBatchIntent,
   type DirectoryMetadataAction,
   type DirectorySelection,
 } from "./directory-batch";
 import type { RecordData, Workspace } from "./workspace";
+
+type DirectoryAction = DirectoryMetadataAction | DirectoryStructureAction;
+type DirectoryActionIntent = {
+  action: DirectoryAction;
+  owner: RecordData;
+  items: DirectorySelection[];
+};
+const batchOptions: [DirectoryAction, { title: string; icon: string }][] = [
+  ["trash", directoryStructureActions.trash],
+  ["status", directoryMetadataActions.status],
+  ["tag-add", directoryMetadataActions["tag-add"]],
+  ["tag-remove", directoryMetadataActions["tag-remove"]],
+  ["move", directoryStructureActions.move],
+];
 
 const widths: Record<string, number> = {
   name: 125,
@@ -60,16 +81,13 @@ export function DirectoryList(p: {
   w: Workspace;
   path: string;
   state: DirectoryListState;
+  controls: DirectoryResourceControls;
   openProtocol?: (kind: string, row: RecordData) => void;
 }) {
   const { w, state } = p;
   const viewport = signal(0),
     refreshing = signal(false);
-  const metadata = signal<DirectoryBatchIntent | null>(null);
-  const batchOptions = Object.entries(directoryMetadataActions) as [
-    DirectoryMetadataAction,
-    (typeof directoryMetadataActions)[DirectoryMetadataAction],
-  ][];
+  const batch = signal<DirectoryActionIntent | null>(null);
   let batchTrigger: any, refreshButton: any;
   const records = computed(() => {
     const owner = w.project()!;
@@ -137,19 +155,25 @@ export function DirectoryList(p: {
       selected().map((record) => record.rowKey),
       false,
     );
-  function openMetadata(action: DirectoryMetadataAction, opener: any) {
+  function openBatch(action: DirectoryAction, opener: any) {
     const owner = w.project();
     const items = selected() as DirectorySelection[];
-    if (!owner || !items.length || w.saving() || w.lifecycle()) return;
+    if (!owner || !items.length || batch() || w.saving() || w.lifecycle())
+      return;
     batchTrigger = opener;
-    metadata.set({ action, owner, items });
+    batch.set({ action, owner, items });
   }
-  function closeMetadata() {
-    const intent = metadata();
-    metadata.set(null);
+  function closeBatch(intent: DirectoryActionIntent) {
+    if (batch() !== intent) return;
+    const opener = batchTrigger;
+    batch.set(null);
     requestAnimationFrame(() => {
-      if (w.project()?.id === intent?.owner.id && w.activeFolder() === p.path)
-        (selected().length ? batchTrigger : refreshButton)?.focus();
+      if (
+        !batch() &&
+        w.project()?.id === intent.owner.id &&
+        w.activeFolder() === p.path
+      )
+        (selected().length ? opener : refreshButton)?.focus();
     });
   }
   effect(() => {
@@ -285,7 +309,7 @@ export function DirectoryList(p: {
                         disabled={w.saving() || w.lifecycle()}
                         bind={(v) => (opener = v)}
                         style={{ width: 31, height: 33, paddingHorizontal: 0 }}
-                        onPress={() => openMetadata(option()[0], opener)}
+                        onPress={() => openBatch(option()[0], opener)}
                       />
                     );
                   }}
@@ -299,29 +323,37 @@ export function DirectoryList(p: {
           />
         </View>
       </View>
-      <If when={metadata()}>
+      <If when={batch()}>
         {() => {
-          const intent = metadata()!;
-          return (
+          const intent = batch()!,
+            { action } = intent;
+          const dialog = {
+            w,
+            current: () =>
+              batch() === intent &&
+              w.project() === intent.owner &&
+              w.pane() === "directory" &&
+              w.activeFolder() === p.path &&
+              intent.items.every((record) =>
+                state.selected().has(record.rowKey),
+              ),
+            applied: () =>
+              state.chooseRows(
+                intent.items.map((record) => record.rowKey),
+                false,
+              ),
+            close: () => closeBatch(intent),
+          };
+          return action === "move" || action === "trash" ? (
+            <DirectoryStructureDialog
+              {...dialog}
+              intent={{ ...intent, action }}
+              controls={p.controls}
+            />
+          ) : (
             <DirectoryBatchMetadata
-              w={w}
-              intent={intent}
-              current={() =>
-                metadata() === intent &&
-                w.project() === intent.owner &&
-                w.pane() === "directory" &&
-                w.activeFolder() === p.path &&
-                intent.items.every((record) =>
-                  state.selected().has(record.rowKey),
-                )
-              }
-              applied={() =>
-                state.chooseRows(
-                  intent.items.map((record) => record.rowKey),
-                  false,
-                )
-              }
-              close={closeMetadata}
+              {...dialog}
+              intent={{ ...intent, action }}
             />
           );
         }}
@@ -510,7 +542,14 @@ export function DirectoryList(p: {
                         >
                           {() => (
                             <Button
-                              id={"directory-request-" + record().id}
+                              id={
+                                "directory-" +
+                                (record().kind === "http"
+                                  ? ""
+                                  : record().kind + "-") +
+                                "request-" +
+                                record().id
+                              }
                               title={record().name}
                               onPress={() => open(record())}
                               style={{

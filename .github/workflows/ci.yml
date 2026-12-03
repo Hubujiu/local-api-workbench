@@ -628,6 +628,9 @@ jobs:
       - name: Verify native directory status and tag changes preserve other drafts
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --directory-batch-metadata --reduced-motion --evidence dist/native-desktop-evidence/directory-batch-metadata
+      - name: Verify directory moves, recycle and restore across HTTP and SSE
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --directory-structure --reduced-motion --evidence dist/native-desktop-evidence/directory-structure
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

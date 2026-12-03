@@ -1,6 +1,7 @@
 import { Scroll, View, signal, windowSize } from "nsh";
 import { openSavedShare } from "./share-data";
 import { DirectoryList } from "./DirectoryList";
+import type { DirectoryResourceControls } from "./DirectoryStructureDialog";
 import { DirectoryParameters } from "./DirectoryParameters";
 import { DirectorySettings } from "./DirectorySettings";
 import { directoryDetails, editDirectoryDetails } from "./directory-scopes";
@@ -19,6 +20,7 @@ export function Directory(p: {
   w: Workspace;
   path: string;
   save: () => Promise<void>;
+  controls: DirectoryResourceControls;
   openProtocol?: (name: string, item: RecordData) => void;
 }) {
   const { w, path } = p;
@@ -228,6 +230,7 @@ export function Directory(p: {
               path={path}
               openProtocol={p.openProtocol}
               state={state}
+              controls={p.controls}
             />
           )}
         </If>

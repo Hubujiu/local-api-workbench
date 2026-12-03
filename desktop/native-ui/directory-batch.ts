@@ -25,6 +25,8 @@ export type DirectorySelection = {
   folder: string;
   name: string;
   tags: string[];
+  nativeInheritance?: RecordData;
+  graphqlEditorVersion?: number;
 };
 export type DirectoryBatchIntent = {
   action: DirectoryMetadataAction;
@@ -63,13 +65,33 @@ export function batchMetadataChoices(
     .map((value) => ({ value, label: value, color: undefined }));
 }
 
-function batchResource(owner: RecordData, row: DirectorySelection) {
+export function batchResource(owner: RecordData, row: DirectorySelection) {
   const item = directoryResourceList(owner, row.kind).find(
     (entry: RecordData) => entry.id === row.id && !entry.deletedAt,
   );
   if (!item || (item.folder || "") !== (row.folder || ""))
     throw Error("勾选的接口已变化，请重新选择");
   return item as RecordData;
+}
+
+export function updateBatchResources(
+  project: RecordData,
+  changed: Map<RecordData, RecordData>,
+) {
+  if (!changed.size) return project;
+  const update = (records: RecordData[] | undefined) =>
+    records?.map((item) => changed.get(item) || item);
+  const settings = { ...project.settings };
+  if (settings.grpcDefinitions)
+    settings.grpcDefinitions = update(settings.grpcDefinitions);
+  if (settings.socketioDefinitions)
+    settings.socketioDefinitions = update(settings.socketioDefinitions);
+  return {
+    ...project,
+    requests: update(project.requests),
+    protocols: update(project.protocols),
+    settings,
+  };
 }
 
 export async function saveDirectoryMetadata(
@@ -104,25 +126,16 @@ export async function saveDirectoryMetadata(
       if (!sameProjectData(item[field], value))
         changed.set(item, { ...item, [field]: value });
     }
-    if (!changed.size) return { updated: project, expected };
-    const update = (records: RecordData[] | undefined) =>
-      records?.map((item) => changed.get(item) || item);
-    const settings = { ...project.settings };
-    if (status && settings.statuses === undefined)
-      settings.statuses = copyProjectData(interfaceStatuses(settings));
-    if (settings.grpcDefinitions)
-      settings.grpcDefinitions = update(settings.grpcDefinitions);
-    if (settings.socketioDefinitions)
-      settings.socketioDefinitions = update(settings.socketioDefinitions);
-    return {
-      updated: {
-        ...project,
-        requests: update(project.requests),
-        protocols: update(project.protocols),
-        settings,
-      },
-      expected,
-    };
+    const updated = updateBatchResources(project, changed);
+    if (
+      status &&
+      updated !== project &&
+      updated.settings.statuses === undefined
+    )
+      updated.settings.statuses = copyProjectData(
+        interfaceStatuses(updated.settings),
+      );
+    return { updated, expected };
   };
   const staged = patch(owner).updated;
   let expected: Map<string, unknown>;

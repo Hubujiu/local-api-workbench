@@ -1,4 +1,4 @@
-import { computed, Scroll, signal, View } from "nsh";
+import { cleanup, computed, Scroll, signal, View } from "nsh";
 import { Input } from "nsh/base";
 import { ProjectDialog } from "./ProjectDialog";
 import {
@@ -29,7 +29,16 @@ export function DirectoryBatchMetadata(p: {
   const chipHeight = signal(26);
   const refs = new Map<string, any>();
   let field: any;
+  let mounted = true,
+    interacted = false;
   let pending = () => false;
+  cleanup(() => {
+    mounted = false;
+  });
+  const refocus = () =>
+    requestAnimationFrame(() => {
+      if (mounted) field?.focus();
+    });
   const matches = computed(() => {
     const text = query().trim().toLocaleLowerCase();
     return choices.filter(
@@ -59,20 +68,23 @@ export function DirectoryBatchMetadata(p: {
       choices.find((choice) => choice.value === selected()[0])?.label || "",
     );
   const edit = (text: string) => {
+    interacted = true;
     if (status && selected().length) selected.set([]);
     query.set(text);
     open.set(true);
   };
   function pick(value: string) {
     if (pending()) return;
+    interacted = true;
     selected.set(status ? [value] : [...new Set([...selected(), value])]);
     query.set("");
     open.set(false);
-    requestAnimationFrame(() => field?.focus());
+    refocus();
   }
   function focusChoice(key: string, value?: string) {
     if (pending() || !["ArrowDown", "ArrowUp", "Home", "End"].includes(key))
       return;
+    interacted = true;
     open.set(true);
     const values = order();
     const index = value === undefined ? -1 : values.indexOf(value);
@@ -85,11 +97,13 @@ export function DirectoryBatchMetadata(p: {
             ? values[index + 1]
             : values[index < 0 ? values.length - 1 : index - 1];
     requestAnimationFrame(() => {
+      if (!mounted) return;
       if (target === undefined) field?.focus();
       else refs.get(target)?.focus();
     });
   }
   function pickFirst() {
+    interacted = true;
     if (!open()) {
       open.set(true);
       return;
@@ -100,7 +114,7 @@ export function DirectoryBatchMetadata(p: {
   function dismissPicker() {
     if (!open()) return false;
     open.set(false);
-    requestAnimationFrame(() => field?.focus());
+    refocus();
     return true;
   }
   const styles = () =>
@@ -122,7 +136,9 @@ export function DirectoryBatchMetadata(p: {
       }
       close={p.close}
       onEscape={dismissPicker}
-      focus={() => field?.focus()}
+      focus={() => {
+        if (!interacted && mounted) field?.focus();
+      }}
       bindPending={(value) => (pending = value)}
       canSave={!!selected().length && p.current()}
       save={async () => {
@@ -161,7 +177,7 @@ export function DirectoryBatchMetadata(p: {
                       selected.set(
                         selected().filter((item) => item !== value()),
                       );
-                      requestAnimationFrame(() => field?.focus());
+                      refocus();
                     }}
                   />
                 )}
@@ -182,6 +198,7 @@ export function DirectoryBatchMetadata(p: {
           onKeyDown={(event) => focusChoice(event.key)}
           onPress={() => {
             if (!pending()) {
+              interacted = true;
               field?.focus();
               open.set(true);
             }
