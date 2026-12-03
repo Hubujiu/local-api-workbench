@@ -29,7 +29,9 @@ npm start
 
 Git 共享的是定义，不是完整备份。提交前检查 URL、环境、认证等定义是否包含凭据；默认忽略本地历史、历史清单和事务日志，但不会替你取消已有追踪记录。需要恢复历史时，请在应用内导出完整项目备份。新版在成功保存时把旧有文件布局升级为格式 3，保留完整本地历史；旧版程序不能打开格式 3。升级前如需回退，先保留完整备份和旧目录的副本，不用 Git 克隆替代备份。
 
-桌面包装：在 `desktop/` 执行 `npm ci`、`npm start`。安装 Electron 时需要网络，运行时不需要；数据保存在 Electron userData/projects。当前 `main` 整合基线和可试用的三平台包集中在[便携候选下载](docs/PORTABLE-QUICKSTART.md)；交付状态见[验收索引](docs/DELIVERY-STATUS.md)。Windows 需完整解压后运行 `LocalAPI.exe`，无需另装 Node.js。便携包未正式签名，不要绕过系统安全警告。
+桌面包装在 `desktop/` 执行 `npm ci`、`npm start`。Electron 运行时可离线使用，数据保存在应用数据目录的 `projects` 中。三平台便携包见[便携候选下载](docs/PORTABLE-QUICKSTART.md)，交付状态见[验收索引](docs/DELIVERY-STATUS.md)。Windows 便携包需要完整解压后运行 `LocalAPI.exe`，无需另装 Node.js。便携包未正式签名，不要绕过系统安全警告。
+
+NSH 桌面版可在根目录执行 `npm ci`、`npm ci --prefix desktop` 和 `npm run start:nsh --prefix desktop`。构建需要 Rust 1.97 或更高版本，Linux 需要 GTK 4.14 或更高版本的开发包和 libclang。构建会使用匹配的 NSH 0.7.2 工具链，也可用 `NSH_CLI` 指定路径。准备好生产依赖和达梦辅助程序后，`node scripts/build-nsh-desktop.mjs` 生成独立的 `dist/LocalAPI-NSH` 便携包。NSH 默认使用独立的 `local-api-desktop-nsh` 应用数据目录，项目格式与 Electron 相同。`LOCAL_API_DESKTOP_DATA` 可指定测试数据目录。NSH 的全局代理可使用自定义代理或环境变量。
 
 以下两段保留旧阶段记录，不是当前候选结论；最新精确状态以上方验收入口为准。
 

@@ -1,3 +1,4 @@
+import { copyProjectData } from "./project-data-copy.js";
 import {
   graphQLEditorVersion,
   newGraphQLEditorRequest,
@@ -71,7 +72,7 @@ function normalizeNamedResponse(value) {
     JSON.parse(response.body);
   if (Object.hasOwn(response, "schema"))
     validateSocketIOExampleSchema(response.schema);
-  return structuredClone(response);
+  return copyProjectData(response);
 }
 
 // Persistence shape only. The ordinary HTTP runtime does not reinterpret the
@@ -261,4 +262,11 @@ export function prepareGraphQLNamedQueryChange(request, action) {
   // Validate all projected metadata before returning a single atomic patch.
   normalizeGraphQLNamedQueries({ graphqlEditorVersion: 1, ...patch });
   return patch;
+}
+
+export function defaultNamedQuery(items) {
+  const names = new Set(items.map(({ name }) => name));
+  let number = items.length + 1;
+  while (names.has("自定义查询 " + number)) number++;
+  return "自定义查询 " + number;
 }

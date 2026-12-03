@@ -1,3 +1,4 @@
+import { copyProjectData } from "./project-data-copy.js";
 import { authTypes } from "./auth-model.js";
 
 const requestedOrder = [
@@ -45,14 +46,14 @@ export function updateDebugAuthChoice(request, choice, drafts) {
   const before = request.auth?.type || "none";
   const type = choice === "inherit" ? "none" : choice;
   if (before !== type && before !== "none")
-    drafts.set(before, structuredClone(request.auth));
+    drafts.set(before, copyProjectData(request.auth));
   if (type === "none") {
     // A deliberate policy change must never revive stale fields from a legacy
     // none record. An untouched record is not rewritten just by viewing it.
     request.auth = { type: "none" };
     request.inheritAuth = choice === "inherit";
   } else {
-    request.auth = structuredClone(drafts.get(type) || { type });
+    request.auth = copyProjectData(drafts.get(type) || { type });
     request.auth.type = type;
   }
   return true;

@@ -6,7 +6,7 @@ import {
   readNewHTTPRedirect,
 } from "./send-settings.js";
 import { afterSendResponseKey } from "./after-send-settings.js";
-import { readWorkbenchSettings } from "./workbench-settings.js";
+import { readWorkbenchSettings } from "./workbench-preference-model.js";
 import { normalizeSidebarWidth, sidebarWidthKey } from "./sidebar-resize.js";
 
 const choice =

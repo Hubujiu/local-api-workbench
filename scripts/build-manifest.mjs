@@ -1,4 +1,7 @@
-import { desktopLayout } from "../desktop/build-layout.mjs";
+import {
+  desktopLayout,
+  nativeDesktopLayout,
+} from "../desktop/build-layout.mjs";
 import { writeFile } from "node:fs/promises";
 import { portableChecksums } from "./portable-integrity.mjs";
 import path from "node:path";
@@ -6,7 +9,9 @@ import {
   desktopSourceVersion,
   packagedDesktopVersion,
 } from "./desktop-package-version.mjs";
-const layout = desktopLayout();
+const layout = process.argv.includes("--nsh")
+  ? nativeDesktopLayout()
+  : desktopLayout();
 const version = await packagedDesktopVersion(
   layout.app,
   await desktopSourceVersion(),

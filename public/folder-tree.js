@@ -1,3 +1,5 @@
+import { copyProjectData } from "./project-data-copy.js";
+
 export const folderSettingMaps = [
   "folderParameters",
   "folderAuth",
@@ -106,6 +108,28 @@ export function folderDisplayPath(path = "", settings) {
     .join("/");
 }
 
+export function directoryOptions(project) {
+  const options = [...activeFolderPaths(project)].map((path) => [
+    path,
+    folderDisplayPath(path, project.settings),
+  ]);
+  options.sort((a, b) => a[1].localeCompare(b[1]));
+  return [["", "根目录"], ...options];
+}
+
+export function folderPathForWrite(owner, parent, name, previous) {
+  const previousParent = previous?.split("/").slice(0, -1).join("/");
+  if (
+    previous &&
+    parent === previousParent &&
+    name === folderDisplayName(previous, owner.settings)
+  )
+    return previous;
+  const occupied = reservedFolderPaths(owner);
+  occupied.delete(previous);
+  return allocateFolderPath(occupied, parent, name);
+}
+
 export function setFolderDisplayName(settings, path, name) {
   validateFolderDisplayName(name);
   if (name !== path.split("/").at(-1)) {
@@ -151,7 +175,7 @@ export function moveFolderTree(project, previous, next) {
   if (typeof previous !== "string" || !previous || previous.length > 1000)
     throw Error("源目录无效");
   if (next !== null) validateFolderPath(next);
-  if (next === previous) return structuredClone(project);
+  if (next === previous) return copyProjectData(project);
   if (next !== null && within(next, previous))
     throw Error("不能移入自己的子目录");
   const all = [
@@ -172,7 +196,7 @@ export function moveFolderTree(project, previous, next) {
       : path;
   for (const path of all.filter((x) => within(x, previous)))
     if (next !== null) validateFolderPath(change(path));
-  const result = structuredClone(project);
+  const result = copyProjectData(project);
   result.folders = [
     ...new Set((result.folders || []).map(change).filter(Boolean)),
   ];

@@ -2,12 +2,23 @@ import { uiHTML, uiText } from "./workbench-language.js";
 import { highlightJSON } from "./code-format.js";
 import { prettyResponseJSON } from "./http-success-response.js";
 import { icon } from "./icons.js";
-import { activeFolderPaths, folderDisplayPath } from "./folder-tree.js";
+import { directoryOptions } from "./folder-tree.js";
+export { directoryOptions };
 import {
   directoryDescriptionHTML,
   directoryListHTML,
   directoryParametersHTML,
 } from "./directory-workspace.js";
+import {
+  sseBodyHints,
+  sseBodyInput,
+  sseBodyTypes,
+  sseMethods,
+  sseRequestPanels,
+  wireHTTPHeaders,
+  wireHTTPURL,
+} from "./wire-http-model.js";
+export { sseMethods } from "./wire-http-model.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -18,42 +29,19 @@ const esc = (value) =>
       ],
   );
 
-export const sseMethods = [
-  "POST",
-  "GET",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "COPY",
-  "HEAD",
-  "OPTIONS",
-];
-export const wireTabTitles = {
-  sse: "未命名事件流",
-  websocket: "未命名WS连接",
-  tcp: "未命名TCP客户端",
-  "tcp-method": "未命名TCP方法",
-  socketio: "未命名Socket.IO会话",
-  grpc: "新建gRPC",
-  folder: "未命名目录",
-};
-
-export const wireTabBadges = {
-  sse: "SSE",
-  websocket: "WS",
-  tcp: "TCP",
-  "tcp-method": "TCP",
-  socketio: "IO",
-  grpc: "gRPC",
-  folder: "目录",
-};
-
-export function formatProtocolEventTime(value) {
-  const time = new Date(value);
-  return Number.isNaN(time.valueOf())
-    ? ""
-    : time.toLocaleTimeString("zh-CN", { hour12: false });
-}
+import {
+  formatProtocolEventTime,
+  wireEventData,
+  wireEventName,
+  wireMessage,
+  wireTabBadges,
+} from "./protocol-tab-model.js";
+export {
+  formatProtocolEventTime,
+  wireMessage,
+  wireTabBadges,
+  wireTabTitles,
+} from "./protocol-tab-model.js";
 
 const options = (entries, selected) =>
   entries
@@ -70,16 +58,6 @@ const area = (key, label, value, placeholder = "") =>
 const select = (key, label, entries, selected) =>
   `<label>${label}<select data-wire-field="${key}">${options(entries, selected)}</select></label>`;
 
-const sseParams = [
-  ["headers", "Header"],
-  ["query", "Query"],
-  ["path", "Path"],
-  ["body", "Body"],
-  ["auth", "认证"],
-  ["cookies", "Cookie"],
-  ["before", "预执行操作"],
-  ["after", "后执行操作"],
-];
 const wsParams = [
   ["message", "发送消息"],
   ["headers", "请求头"],
@@ -100,15 +78,6 @@ function strip(entries, active, attribute, label) {
   return `<div class="wire-panel-tabs" role="group" aria-label="${label}">${entries.map(([key, name]) => `<button type="button" class="ghost ${active === key ? "active" : ""}" aria-pressed="${active === key}" ${attribute}="${key}">${name}</button>`).join("")}</div>`;
 }
 
-export function directoryOptions(project) {
-  const options = [...activeFolderPaths(project)].map((path) => [
-    path,
-    folderDisplayPath(path, project.settings),
-  ]);
-  options.sort((a, b) => a[1].localeCompare(b[1]));
-  return [["", "根目录"], ...options];
-}
-
 export function renderDirectoryTab(tab, project) {
   const tabs = [
     ["settings", "目录设置"],
@@ -126,8 +95,7 @@ export function renderDirectoryTab(tab, project) {
     "上级目录",
     directoryOptions(project).filter(
       ([path]) =>
-        !tab.path ||
-        (path !== tab.path && !path.startsWith(tab.path + "/")),
+        !tab.path || (path !== tab.path && !path.startsWith(tab.path + "/")),
     ),
     tab.folder,
   )}</div>${directoryDescriptionHTML(tab)}`;
@@ -206,18 +174,9 @@ function requestPanel(tab, target) {
       return `${select(
         "bodyType",
         "Body 类型",
-        [
-          ["none", "none"],
-          ["form-data", "form-data"],
-          ["urlencoded", "urlencoded"],
-          ["binary", "binary"],
-          ["msgpack", "msgpack"],
-          ["text", "raw · Text"],
-          ["json", "raw · JSON"],
-          ["xml", "raw · XML"],
-        ],
+        sseBodyTypes,
         tab.bodyType,
-      )}${tab.bodyType === "none" ? uiHTML('<div class="wire-empty">当前请求未包含 Body</div>') : area("body", "请求正文", tab.body, { "form-data": "name=value", urlencoded: "name=value", binary: "Base64", msgpack: "JSON" }[tab.bodyType] || "")}`;
+      )}${tab.bodyType === "none" ? uiHTML('<div class="wire-empty">当前请求未包含 Body</div>') : area("body", "请求正文", tab.body, sseBodyHints[tab.bodyType] || "")}`;
     case "settings":
       return tab.type === "websocket"
         ? field(
@@ -239,20 +198,6 @@ function requestPanel(tab, target) {
     default:
       return messageEditor(tab);
   }
-}
-
-const wireEventName = (event) =>
-  event.sse?.event ||
-  { sent: "发送", received: "接收", error: "错误" }[event.direction] ||
-  event.direction;
-
-function wireEventData(event) {
-  if (!event.sse) return event.data;
-  return event.data
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.replace(/^data: ?/, ""))
-    .join("\n");
 }
 
 export function wireStatus(tab) {
@@ -387,7 +332,7 @@ export function renderWireTab(tab, target, project) {
       addressBar(tab, tab),
     );
   const tabs = sse
-    ? sseParams
+    ? sseRequestPanels
     : tab.type === "websocket"
       ? wsParams
       : [
@@ -437,35 +382,6 @@ function tcpMessageEditor(message) {
   return `<div class="wire-fields">${select("messageFormat", "请求体格式", tcpFormats, message.format)}</div>${area("message", hint ? "报文配置（JSON）" : "请求正文", message.body, hint)}`;
 }
 
-function pairs(text, separator) {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map((line) => {
-      const delimiter = line.indexOf(separator);
-      if (delimiter < 1 || !line.slice(0, delimiter).trim())
-        throw Error("参数格式无效，每行应包含名称" + separator + "值");
-      return [
-        line.slice(0, delimiter).trim(),
-        line.slice(delimiter + 1).trim(),
-      ];
-    });
-}
-
-export function wireMessage(draft) {
-  if (draft.format === "Hex" || draft.format === "Base64")
-    return { encoding: draft.format.toLowerCase(), data: draft.body };
-  if (["fixed", "delimited", "iso8583"].includes(draft.format)) {
-    const parsed = JSON.parse(draft.body);
-    if (draft.format === "fixed") return { format: "fixed", fields: parsed };
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw Error("报文配置必须是 JSON 对象");
-    return { ...parsed, format: draft.format };
-  }
-  if (draft.format === "JSON") JSON.parse(draft.body);
-  return draft.body;
-}
-
 export function wireTarget(tab, target, forSave = false) {
   if (tab.type.startsWith("tcp")) {
     const match = target.address.trim().match(/^(\[[^\]]+\]|[^:/\s]+):(\d+)$/);
@@ -486,83 +402,14 @@ export function wireTarget(tab, target, forSave = false) {
     };
   }
   const sse = tab.type === "sse";
-  const params = new Map(pairs(tab.path || "", "="));
-  const address = tab.address
-    .trim()
-    .replace(/\{([^{}]+)\}/g, (key, name) =>
-      params.has(name) ? encodeURIComponent(params.get(name)) : key,
-    );
-  let url;
-  try {
-    url = new URL(address);
-    if (
-      !(sse ? ["http:", "https:"] : ["ws:", "wss:"]).includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.hash
-    )
-      throw Error();
-  } catch {
-    throw Error(
-      sse ? "请输入有效的 HTTP/HTTPS URL" : "请输入有效的 ws:// 或 wss:// 地址",
-    );
-  }
-  for (const [name, value] of pairs(tab.query, "="))
-    url.searchParams.append(name, value);
-  const input = { type: tab.type, url: url.href };
-  const headers = new Headers(forSave ? [] : pairs(tab.headers, ":"));
+  const input = { type: tab.type, url: wireHTTPURL(tab, tab.type) };
   if (!forSave) {
-    for (const [name, value] of Object.entries(
-      tab.definition?.handshake?.headers || {},
-    ))
-      if (!headers.has(name)) headers.set(name, value);
-    const cookies = pairs(tab.cookies, "=");
-    if (cookies.length)
-      headers.set(
-        "cookie",
-        cookies
-          .map(
-            ([name, value]) =>
-              encodeURIComponent(name) + "=" + encodeURIComponent(value),
-          )
-          .join("; "),
-      );
-    if (tab.authType === "bearer" && tab.authValue)
-      headers.set("authorization", "Bearer " + tab.authValue);
-    if (tab.authType === "basic" && tab.authValue)
-      headers.set(
-        "authorization",
-        "Basic " +
-          btoa(String.fromCharCode(...new TextEncoder().encode(tab.authValue))),
-      );
-    for (const name of tab.definition?.handshake?.requiredHeaders || [])
-      if (!headers.get(name)?.trim())
-        throw Error("缺少协议运行时 Header: " + name);
+    const headers = wireHTTPHeaders(tab, tab.definition?.handshake);
+    if (Object.keys(headers).length) input.headers = headers;
   }
-  if (sse) {
-    input.method = tab.method;
-    if (!["GET", "HEAD"].includes(tab.method) && tab.bodyType !== "none") {
-      if (["json", "msgpack"].includes(tab.bodyType)) JSON.parse(tab.body);
-      if (
-        tab.bodyType === "binary" &&
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-          tab.body,
-        )
-      )
-        throw Error("请输入有效的 Base64 正文");
-      input.bodyType = tab.bodyType;
-      input.body =
-        tab.bodyType === "urlencoded"
-          ? new URLSearchParams(pairs(tab.body, "=")).toString()
-          : tab.bodyType === "form-data"
-            ? JSON.stringify(pairs(tab.body, "="))
-            : tab.body;
-    }
-  } else if (forSave && tab.messages.some((message) => message.body)) {
+  if (sse) Object.assign(input, sseBodyInput(tab));
+  else if (forSave && tab.messages.some((message) => message.body))
     input.message = wireMessage(tab.messages[0]);
-  }
-  if (!forSave && [...headers].length)
-    input.headers = Object.fromEntries(headers);
   if (!sse && !forSave && tab.subprotocols.trim())
     input.protocols = tab.subprotocols.split(",").map((part) => part.trim());
   return input;

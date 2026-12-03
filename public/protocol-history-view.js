@@ -1,3 +1,10 @@
+import {
+  protocolRecordId as identity,
+  protocolStatus as statusText,
+  storedProtocolRecord,
+  filterProtocolHistory,
+} from "./protocol-history-model.js";
+export { filterProtocolHistory } from "./protocol-history-model.js";
 import { uiHTML } from "./workbench-language.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -7,32 +14,6 @@ const esc = (value) =>
         c
       ],
   );
-const identity = (record) => record.id || record.runId || "";
-const statusText = (record) => {
-  const value = record.status ?? record.result?.status;
-  return typeof value === "string" || typeof value === "number"
-    ? value
-    : value && typeof value.code === "number"
-      ? `gRPC 状态码 ${value.code}`
-      : typeof (record.state ?? record.result?.state) === "string"
-        ? `会话状态 ${record.state ?? record.result.state}`
-        : "未提供状态";
-};
-export function filterProtocolHistory(project, filters = {}) {
-  const records = project.protocolRuns || [];
-  const query = String(filters.query || "")
-    .trim()
-    .toLocaleLowerCase();
-  return records
-    .map((record, index) => ({ record, index }))
-    .filter(
-      ({ record }) =>
-        (!filters.type || (record.type || "未知协议") === filters.type) &&
-        (!filters.status || String(statusText(record)) === filters.status) &&
-        (!query || JSON.stringify(record).toLocaleLowerCase().includes(query)),
-    )
-    .map(({ index }) => index);
-}
 export function applyProtocolHistoryFilters(root, project) {
   if (!root || root.dataset.protocolProject !== project?.id) return false;
   const matching = new Set(
@@ -62,18 +43,8 @@ export function protocolHistoryView(project) {
   <p id="protocol-history-empty" ${records.length ? "hidden" : ""}>暂无符合筛选的已保存协议记录</p></section>`;
 }
 export function protocolHistoryDetail(project, projectId, recordId) {
-  if (
-    !project ||
-    project.id !== projectId ||
-    typeof recordId !== "string" ||
-    !recordId
-  )
-    return null;
-  const matches = (project.protocolRuns || []).filter(
-    (r) => identity(r) === recordId,
-  );
-  if (matches.length !== 1) return null;
-  const record = matches[0];
+  const record = storedProtocolRecord(project, projectId, recordId);
+  if (!record) return null;
   return uiHTML`<p class="notice">已保存的原始记录，仅供查看。正文未脱敏；不会重放网络操作。</p><pre id="protocol-history-detail">${esc(JSON.stringify(record, null, 2))}</pre>`;
 }
 

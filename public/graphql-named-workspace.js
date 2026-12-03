@@ -291,12 +291,7 @@ export function bindGraphQLNamedRail(
   });
 }
 
-export function defaultNamedQuery(items) {
-  const names = new Set(items.map(({ name }) => name));
-  let number = items.length + 1;
-  while (names.has("自定义查询 " + number)) number++;
-  return "自定义查询 " + number;
-}
+export { defaultNamedQuery } from "./graphql-named-queries.js";
 
 export function createGraphQLResponseFence() {
   const epochs = new Map();

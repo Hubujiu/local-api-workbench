@@ -7,13 +7,10 @@ export function escapeCode(value) {
       ],
   );
 }
-export function highlightJSON(source) {
+export function* jsonTokens(source) {
   const expression =
     /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b(?:true|false|null)\b/g;
-  let html = "",
-    offset = 0;
-  for (const match of String(source).matchAll(expression)) {
-    html += escapeCode(source.slice(offset, match.index));
+  for (const match of source.matchAll(expression)) {
     const token = match[0];
     const type = token.startsWith('"')
       ? /^\s*:/.test(source.slice(match.index + token.length))
@@ -22,8 +19,16 @@ export function highlightJSON(source) {
       : /^-?\d/.test(token)
         ? "number"
         : "literal";
-    html += `<span class="syntax-${type}">${escapeCode(token)}</span>`;
-    offset = match.index + token.length;
+    yield { start: match.index, end: match.index + token.length, type };
+  }
+}
+export function highlightJSON(source) {
+  let html = "",
+    offset = 0;
+  for (const { start, end, type } of jsonTokens(source)) {
+    html += escapeCode(source.slice(offset, start));
+    html += `<span class="syntax-${type}">${escapeCode(source.slice(start, end))}</span>`;
+    offset = end;
   }
   return html + escapeCode(source.slice(offset));
 }

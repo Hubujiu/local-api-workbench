@@ -1,4 +1,4 @@
-import { workspaceTreeItems } from "./api-sidebar-tree.js";
+import { workspaceTreeItems } from "./workspace-tree-items.js";
 
 export const documentShareTypes = [
   ["all", "全部"],

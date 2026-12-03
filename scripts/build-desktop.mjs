@@ -1,4 +1,4 @@
-import { cp, mkdir, rename, writeFile, readdir, chmod } from "node:fs/promises";
+import { cp, mkdir, rename, writeFile, chmod } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { desktopLayout } from "../desktop/build-layout.mjs";
@@ -52,12 +52,16 @@ await cp("production/node_modules", path.join(layout.app, "node_modules"), {
   verbatimSymlinks: true,
 });
 await mkdir(path.join(layout.app, "desktop"), { recursive: true });
-for (const file of await readdir("desktop"))
-  if (/\.(mjs|cjs)$/.test(file))
-    await cp(
-      path.join("desktop", file),
-      path.join(layout.app, "desktop", file),
-    );
+for (const file of [
+  "build-layout.mjs",
+  "main.mjs",
+  "preload.cjs",
+  "terminal.mjs",
+  "window-close.mjs",
+  "workbench-preferences.mjs",
+]) {
+  await cp(path.join("desktop", file), path.join(layout.app, "desktop", file));
+}
 await writeFile(
   path.join(layout.app, "package.json"),
   JSON.stringify({

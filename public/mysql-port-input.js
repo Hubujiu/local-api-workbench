@@ -16,3 +16,15 @@ export function mysqlPortInput(raw) {
 export function mongoPortInput(raw) {
   return decimalPortInput(raw, "MongoDB");
 }
+export function optionalDatabasePort(raw) {
+  if (raw === "") return undefined;
+  if (
+    typeof raw !== "string" ||
+    !/^[1-9][0-9]{0,4}$/.test(raw) ||
+    Number(raw) > 65535
+  )
+    throw Error(
+      "数据库端口须留空或为1至65535的十进制整数，不接受空格、零或科学计数法",
+    );
+  return Number(raw);
+}

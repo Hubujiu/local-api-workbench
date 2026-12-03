@@ -5,8 +5,14 @@
   "type": "module",
   "main": "main.mjs",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "start:nsh": "node native-start.mjs",
+    "test": "node --test native-host.test.mjs native-integrity.test.mjs native-live.test.mjs && node native-cli.mjs test",
+    "check": "node native-cli.mjs check"
   },
+  "workspaces": [
+    "native-ui"
+  ],
   "devDependencies": {
     "electron": "44.9.3"
   }

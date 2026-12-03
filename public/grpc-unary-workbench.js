@@ -1,6 +1,11 @@
 import { uiHTML, uiText } from "./workbench-language.js";
 import { protocolMessageListHTML } from "./protocol-message-list.js";
 import {
+  grpcSchemaServices as assertSchema,
+  grpcSchemaSource as sourceOf,
+  grpcSourceKeys as sourceKeys,
+} from "./grpc-schema-model.js";
+import {
   bindGrpcMetadataEditor,
   grpcMetadataEditorHTML,
 } from "./grpc-metadata-editor.js";
@@ -14,7 +19,6 @@ const esc = (x) =>
   );
 const plain = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const clone = (x) => structuredClone(x);
-const sourceKeys = ["proto", "protoName", "files", "schema"];
 const reflectionFailure = "反射未完整成功：";
 const skippedFields = "示例省略递归字段：";
 const unknownOutcome = "调用结果未知，不会自动重发。请核对远端；错误详情：";
@@ -27,14 +31,12 @@ function grpcNoticeText(notice = "") {
     });
   for (const prefix of [reflectionFailure, skippedFields, unknownOutcome]) {
     if (notice.startsWith(prefix))
-      return uiText(prefix + "{detail}", { detail: notice.slice(prefix.length) });
+      return uiText(prefix + "{detail}", {
+        detail: notice.slice(prefix.length),
+      });
   }
   return uiText(notice);
 }
-const sourceOf = (x) =>
-  Object.fromEntries(
-    sourceKeys.filter((k) => x[k] !== undefined).map((k) => [k, clone(x[k])]),
-  );
 export function prepareGrpcProtoSelection(
   main,
   dependencies = [],
@@ -187,27 +189,6 @@ function methodOf(state) {
   return state.services
     .find((s) => s.name === state.definition.service)
     ?.methods?.find((m) => m.name === state.definition.method);
-}
-function assertSchema(value) {
-  if (
-    !value ||
-    !/^[a-f0-9]{64}$/.test(value.sha256 || "") ||
-    !Array.isArray(value.services) ||
-    !value.services.length ||
-    value.services.some(
-      (s) =>
-        typeof s.name !== "string" ||
-        !Array.isArray(s.methods) ||
-        s.methods.some(
-          (m) =>
-            typeof m.name !== "string" ||
-            typeof m.requestStream !== "boolean" ||
-            typeof m.responseStream !== "boolean",
-        ),
-    )
-  )
-    throw Error("gRPC schema回执无效");
-  return value.services;
 }
 function runtime(state) {
   const metadata = state.metadataRows
@@ -506,9 +487,7 @@ export function createGrpcUnaryController(options) {
         state.result = result;
         state.lastRun = { runId, outcome: "receipt" };
         state.notice =
-          (state.pending.cancelRequested
-            ? cancelReceipt
-            : "") +
+          (state.pending.cancelRequested ? cancelReceipt : "") +
           (result.recordSaved
             ? "执行记录已保存（请求/响应可能敏感）。"
             : "调用已返回，但执行记录未保存；不要重发业务调用来补记录。");

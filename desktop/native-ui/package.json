@@ -1,0 +1,9 @@
+{
+  "name": "local-api-native-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../native-cli.mjs test",
+    "check": "node ../native-cli.mjs check"
+  }
+}

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { normalizeRequest } from "../src/core.mjs";
 import { createApp } from "../src/server.mjs";
+import { directoryListFixture } from "./directory-list-fixture.js";
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_PACKAGE || "playwright",
@@ -14,30 +15,10 @@ let app, browser;
 try {
   app = await createApp({ root: fixtureRoot, port: 0 });
   const project = await app.store.create("目录验收");
-  project.folders.push("业务", "业务/订单", "归档", "归档/推送");
-  project.protocols.push({
-    id: "stream",
-    type: "sse",
-    name: "订单推送",
-    url: "http://127.0.0.1:1/stream",
-    folder: "归档/推送",
-  });
-  project.requests.push(
-    ...[
-      ["read", "GET", "查询订单", "/orders", "业务/订单"],
-      ["write", "POST", "保存订单", "/submit", "业务"],
-      ["outside", "GET", "外部资源", "/elsewhere", ""],
-      ["stream-poll", "GET", "推送轮询", "/poll", "归档/推送"],
-    ].map(([id, method, name, url, folder]) =>
-      normalizeRequest({
-        id,
-        method,
-        name,
-        url: "http://127.0.0.1:1" + url,
-        folder,
-      }),
-    ),
-  );
+  const data = directoryListFixture("http://127.0.0.1:1");
+  project.folders.push(...data.folders);
+  project.protocols.push(...data.protocols);
+  project.requests.push(...data.requests.map((item) => normalizeRequest(item)));
   await app.store.save(project);
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,

@@ -59,23 +59,24 @@ export function validateModelFolders(project) {
   }
   return folders;
 }
+export const orderedModelItems = (items, get) =>
+  items
+    .map((item, index) => ({ item, index }))
+    .sort(
+      (a, b) =>
+        (get(a.item) ?? a.index) - (get(b.item) ?? b.index) ||
+        a.index - b.index,
+    )
+    .map((x) => x.item);
+
 export function modelCards(project) {
   const folders = validateModelFolders(project);
   const models = (project.dictionary || []).map((model, index) => ({
     model,
     index,
   }));
-  const ordered = (items, get) =>
-    items
-      .map((item, index) => ({ item, index }))
-      .sort(
-        (a, b) =>
-          (get(a.item) ?? a.index) - (get(b.item) ?? b.index) ||
-          a.index - b.index,
-      )
-      .map((x) => x.item);
   function group(parentId) {
-    const cards = ordered(
+    const cards = orderedModelItems(
       models.filter(({ model }) => (model.folderId || "") === parentId),
       ({ model }) => model.sort,
     )
@@ -84,7 +85,7 @@ export function modelCards(project) {
           uiHTML`<div class="card"><div class="row"><strong class="grow">${esc(model.name)}</strong><button data-edit-dictionary="${index}">编辑</button><button data-use-dictionary="${index}">应用到当前接口</button></div><pre>${esc(JSON.stringify(model.schema, null, 2))}</pre></div>`,
       )
       .join("");
-    const children = ordered(
+    const children = orderedModelItems(
       folders.filter((folder) => (folder.parentId || "") === parentId),
       (folder) => folder.sort,
     )
