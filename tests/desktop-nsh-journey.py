@@ -32,6 +32,7 @@ from native_workspace_tabs_input import exercise_workspace_tabs
 from native_workspace_tree_input import exercise_workspace_tree, seed_workspace_tree
 from native_http_debug_input import exercise_debug
 from native_http_modes_input import exercise_http_modes
+from native_sse_input import exercise_sse_request
 
 
 def until(read, description, timeout=25):
@@ -44,7 +45,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False, folder_actions=False, scoped_export=False, directory_list=False, directory_parameters=False, retained_directory_parameters=False, directory_settings=False, retained_directory_settings=False, directory_batch_metadata=False, directory_structure=False, directory_export=False, directory_share=False, directory_clipboard=False, directory_creation=False, retained_directory_creation=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False, folder_actions=False, scoped_export=False, directory_list=False, directory_parameters=False, retained_directory_parameters=False, directory_settings=False, retained_directory_settings=False, directory_batch_metadata=False, directory_structure=False, directory_export=False, directory_share=False, directory_clipboard=False, directory_creation=False, retained_directory_creation=False, sse_request=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -474,6 +475,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if sse_request:
+            exercise_sse_request(win, keys, paste_text, capture, plan_records, until)
+            return
         if directory_creation or retained_directory_creation:
             exercise_directory_creation(win, keys, paste_text, capture, plan_records, until, retained_directory_creation)
             return
@@ -630,6 +634,7 @@ if __name__ == "__main__":
     parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
     parser.add_argument("--directory-clipboard", action="store_true")
+    parser.add_argument("--sse-request", action="store_true")
     parser.add_argument("--directory-creation", action="store_true")
     parser.add_argument("--retained-directory-creation", action="store_true")
     parser.add_argument("--directory-share", action="store_true")
@@ -654,7 +659,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree, args.folder_actions, args.scoped_export, args.directory_list, args.directory_parameters, args.retained_directory_parameters, args.directory_settings, args.retained_directory_settings, args.directory_batch_metadata, args.directory_structure, args.directory_export, args.directory_share, args.directory_clipboard, args.directory_creation, args.retained_directory_creation)
-    journeys = ("retained_directory_creation", "directory_creation", "directory_clipboard", "directory_share", "directory_export", "directory_structure", "directory_batch_metadata", "retained_directory_settings", "directory_settings", "retained_directory_parameters", "directory_parameters", "directory_list", "scoped_export", "folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree, args.folder_actions, args.scoped_export, args.directory_list, args.directory_parameters, args.retained_directory_parameters, args.directory_settings, args.retained_directory_settings, args.directory_batch_metadata, args.directory_structure, args.directory_export, args.directory_share, args.directory_clipboard, args.directory_creation, args.retained_directory_creation, args.sse_request)
+    journeys = ("sse_request", "retained_directory_creation", "directory_creation", "directory_clipboard", "directory_share", "directory_export", "directory_structure", "directory_batch_metadata", "retained_directory_settings", "directory_settings", "retained_directory_parameters", "directory_parameters", "directory_list", "scoped_export", "folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

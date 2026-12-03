@@ -286,6 +286,110 @@ test("a locally picked GraphQL type directory survives tab switches without cont
   ).toBe(0);
 });
 
+test("native SSE composes edited request fields, persists the definition once and keeps connection credentials temporary", async () => {
+  const app = await launch(1363, 1023);
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:Event Stream Request");
+  await app.waitFor("id:sse-workspace");
+  await app.type("id:protocol-url", origin + "/orders/{id}?existing=yes");
+  await app.press("id:sse-method");
+  await app.press("id:sse-method-PUT");
+  await app.press("id:sse-body-type");
+  await app.press("id:sse-body-type-json");
+  await app.type("id:sse-body", '{"note":"雪"}');
+  await app.press("id:sse-panel-body");
+  await app.keyboard.press("ArrowLeft");
+  await app.type("id:sse-path", "id=east wing");
+  await app.press("id:sse-panel-query");
+  await app.type("id:sse-query", "page=2");
+  await app.press("id:sse-panel-headers");
+  await app.type("id:sse-headers", "X-Fixture: one");
+  await app.press("id:sse-panel-cookies");
+  await app.type("id:sse-cookies", "fixture=temporary cookie");
+  await app.press("id:sse-panel-auth");
+  await app.press("id:sse-auth-type");
+  await app.press("id:sse-auth-type-bearer");
+  await app.type("id:sse-auth-value", "temporary-token");
+  await app.press("id:sse-panel-before");
+  await app.type("id:sse-before", 'console.log("local preflight");');
+  await app.press("id:sse-panel-after");
+  await app.type("id:sse-after", 'console.log("local review");');
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:关闭连接");
+  expect(app.enabled("id:protocol-url")).toBe(false);
+  const posts = () => app.requests().filter((r) => r.method === "POST" && r.url.includes("protocol-sessions"));
+  const address = origin + "/orders/east%20wing?existing=yes&page=2";
+  const scripts = { version: 1, before: 'console.log("local preflight");', after: 'console.log("local review");' };
+  expect(JSON.parse(posts()[0].body!)).toEqual({
+    type: "sse",
+    url: address,
+    method: "PUT",
+    bodyType: "json",
+    body: '{"note":"雪"}',
+    headers: { authorization: "Bearer temporary-token", cookie: "fixture=temporary%20cookie", "x-fixture": "one" },
+    protocolScripts: scripts,
+  });
+  await app.press("id:protocol-connect");
+  await app.waitFor("text:closed");
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+  await app.press("id:sse-save");
+  await app.waitFor("text:项目设置已保存");
+  const saves = app.requests().filter((r) => r.method === "PUT");
+  expect(saves.length).toBe(1);
+  const saved = JSON.parse(saves[0].body!);
+  const definition = saved.protocols[0];
+  expect([definition.url, definition.method, definition.bodyType, definition.body]).toEqual([
+    address, "PUT", "json", '{"note":"雪"}',
+  ]);
+  expect(saved.settings.wireTabEditors[definition.id]).toEqual({ before: scripts.before, after: scripts.after });
+  expect(saves[0].body!.includes("temporary")).toBe(false);
+  expect(saves[0].body!.includes("X-Fixture")).toBe(false);
+  await app.press("id:protocol-connect");
+  await app.waitUntil(() => posts().length === 3);
+  const reopened = JSON.parse(posts()[2].body!);
+  expect(reopened.definitionId).toBe(definition.id);
+  expect(reopened.url).toBe(undefined);
+  expect(reopened.protocolScripts).toEqual(scripts);
+});
+
+test("native SSE preserves a stored form body while changing methods and recovers compact toolbar focus", async () => {
+  const original = "name=first&name=second%0Aline";
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 430,
+    height: 760,
+    network: server({ protocols: [{
+      id: "form-stream",
+      type: "sse",
+      name: "表单流",
+      url: origin + "/events",
+      method: "POST",
+      bodyType: "urlencoded",
+      body: original,
+    }] }),
+  });
+  await app.waitFor("id:tree-sse-form-stream");
+  await app.press("id:tree-sse-form-stream");
+  await app.waitFor("id:sse-body");
+  expect(app.value("id:sse-body")).toBe("name=first\nname=second\nline");
+  const save = app.layout("id:sse-save")!;
+  const send = app.layout("id:protocol-connect")!;
+  expect(save.x + save.width < 430 && !save.clipped).toBe(true);
+  expect(send.x + send.width < 430 && !send.clipped).toBe(true);
+  await app.press("id:sse-method");
+  await app.press("id:sse-method-GET");
+  expect(app.shows("id:sse-body")).toBe(false);
+  await app.press("id:sse-method");
+  await app.press("id:sse-method-POST");
+  expect(app.value("id:sse-body")).toBe("name=first\nname=second\nline");
+  await app.press("id:sse-save");
+  await app.waitFor("text:项目设置已保存");
+  const writes = app.requests().filter((entry) => entry.method === "PUT");
+  expect(JSON.parse(writes[0].body!).protocols[0].body).toBe(original);
+  expect(app.requests().every((entry) => entry.method !== "POST")).toBe(true);
+});
+
 test("WebSocket connects, sends UTF-8 once and stops the chosen native session", async () => {
   const app = await launch();
   await app.waitFor("id:add-request");
@@ -360,8 +464,8 @@ test("opening a saved session uses its stored handshake and selected environment
   });
   await app.waitFor("text:项目事件流");
   await app.press("text:项目事件流");
-  await app.press("text:连接设置");
-  await app.type("label:临时 Headers（JSON 对象）", '{"x-demo":"test"}');
+  await app.press("id:sse-panel-headers");
+  await app.type("id:sse-headers", "x-demo: test");
   await app.press("id:protocol-connect");
   await app.waitFor("text:open");
   const call = app

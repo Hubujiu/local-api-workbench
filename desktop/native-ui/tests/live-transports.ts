@@ -32,6 +32,8 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   await app.type("label:端口", String(peers.tcp));
   await exchange("native-tcp");
   await start("Event Stream Request", peers.sse);
+  await app.press("id:sse-method");
+  await app.press("id:sse-method-GET");
   await exchange();
   await start("Socket.IO", peers.socketio);
   await app.clear("label:定义名称");
@@ -99,11 +101,8 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   await app.keyboard.press("escape");
   await app.press("id:page-apis");
   await app.press("text:带环境的事件流");
-  await app.press("text:连接设置");
-  await app.type(
-    "label:临时 Headers（JSON 对象）",
-    '{"x-local-demo":"fixture"}',
-  );
+  await app.press("id:sse-panel-headers");
+  await app.type("id:sse-headers", "x-local-demo: fixture");
   await exchange();
   await app.press("id:add-request");
   await app.press("text:GraphQL");

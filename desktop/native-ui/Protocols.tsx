@@ -19,6 +19,13 @@ import { createNativeGrpcStream } from "./grpc-stream";
 import { GrpcStream } from "./GrpcStream";
 import { createNativeSocketIO } from "./socketio";
 import { SocketIOEditor } from "./SocketIOEditor";
+import { SSERequestEditor } from "./SSERequestEditor";
+import {
+  createSSERequest,
+  sseDefinition,
+  sseScripts,
+  sseSessionInput,
+} from "./sse-request";
 
 import { wireTabTitles } from "../../public/protocol-tab-model.js";
 import {
@@ -62,7 +69,12 @@ export function createWireTab(
               version: 4,
               transport: "websocket",
             }
-          : { type, url: "", ...(type === "tcp" ? { port: 0 } : {}) }),
+          : {
+              type,
+              url: "",
+              ...(type === "tcp" ? { port: 0 } : {}),
+              ...(type === "sse" ? { method: "POST" } : {}),
+            }),
     },
   );
   return {
@@ -72,6 +84,7 @@ export function createWireTab(
     type,
     focusURL: !saved,
     def,
+    sse: type === "sse" ? createSSERequest(def(), editor) : undefined,
     stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
     socket:
       type === "socketio"
@@ -89,6 +102,56 @@ export function createWireTab(
 }
 export type Wire = ReturnType<typeof createWireTab>;
 
+async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
+  const current = tab.def(),
+    authored = tab.sse!.draft();
+  const definition: RecordData = sseDefinition(fields, authored);
+  definition.name = definition.name.trim() || wireTabTitles.sse;
+  sseScripts(authored);
+  const matches = (item: RecordData) =>
+    item.type === tab.type && item.id === tab.id;
+  await w.commitProjectField(
+    "wireTabEditors",
+    "settings",
+    (previous: RecordData | undefined) => {
+      const editors = { ...previous };
+      const own = { ...editors[tab.id] };
+      for (const key of ["before", "after"] as const) {
+        if (authored[key]) own[key] = authored[key];
+        else delete own[key];
+      }
+      if (Object.keys(own).length) editors[tab.id] = own;
+      else delete editors[tab.id];
+      return editors;
+    },
+    (project, saved) => {
+      const incoming = saved ? saved.protocols?.find(matches) : definition;
+      if (
+        !incoming || incoming.deletedAt ||
+        ["name", "url", "method", "bodyType", "body"].some(
+          (key) => incoming[key] !== definition[key],
+        )
+      )
+        throw Error("定义保存回执不匹配");
+      const protocols: RecordData[] = project.protocols || [];
+      return {
+        ...project,
+        protocols: protocols.some(matches)
+          ? protocols.map((entry) => matches(entry) ? incoming : entry)
+          : [...protocols, incoming],
+      };
+    },
+  );
+  const saved = w.project()?.protocols?.find(matches);
+  if (
+    !saved || w.project()?.id !== tab.project ||
+    tab.def() !== current || tab.sse!.draft() !== authored
+  )
+    throw Error("协议草稿已经变化，请核对保存结果");
+  tab.def.set({ ...saved, url: current.url });
+  tab.dirty.set(false);
+}
+
 export async function saveWire(w: Workspace, t: Wire) {
   if (t.pending()) throw Error("请等待协议操作完成");
   const draft = t.def(),
@@ -104,6 +167,7 @@ export async function saveWire(w: Workspace, t: Wire) {
   };
   t.pending.set(true);
   try {
+    if (t.sse) return await saveSSE(w, t, fields);
     if (t.socket) {
       const editor = t.socket.editorData();
       await w.commitProjectField(
@@ -301,6 +365,20 @@ export function ProtocolEditor(p: {
     }
     const fields = def();
     const saved = !t.dirty();
+    if (t.sse) {
+      const input = sseSessionInput(fields, t.sse.draft(), saved, w.environment());
+      const snapshot = await w.api(routes(), "POST", input);
+      if (
+        typeof snapshot?.id !== "string" || !snapshot.id ||
+        (snapshot.type && snapshot.type !== "sse") ||
+        (snapshot.projectId && snapshot.projectId !== t.project)
+      )
+        throw Error("事件流连接回执不匹配");
+      t.session.set(snapshot.id);
+      t.status.set(snapshot.state || "连接中");
+      t.output.set(snapshot);
+      return;
+    }
     let snapshot;
     if (t.type === "grpc") {
       const msg = JSON.parse(t.text() || "{}");
@@ -364,10 +442,11 @@ export function ProtocolEditor(p: {
   }
   const save = () => w.act(() => saveWire(w, t));
   let streamPrimary: (() => void) | undefined;
+  const connect = () => w.act(() => exclusive(execute));
   p.register({
     save,
     connect: () =>
-      t.streamMode() ? streamPrimary?.() : w.act(() => exclusive(execute)),
+      t.streamMode() ? streamPrimary?.() : connect(),
   });
   const receiptStyle = () => ({
     borderTopWidth: 1,
@@ -378,6 +457,26 @@ export function ProtocolEditor(p: {
     <Label wrap style={{ fontFamily: "monospace", userSelect: "text" }}>
       {t.output() ? JSON.stringify(t.output(), null, 2) : ""}
     </Label>
+  );
+  if (t.sse) return (
+    <Scroll
+      testID="sse-workspace-scroll"
+      style={{ flex: 1, minHeight: 0, padding: 13, backgroundColor: colors().bg }}
+    >
+      <View style={{ gap: 10 }}>
+        <SSERequestEditor
+          w={w}
+          tab={t}
+          current={() => !disposed}
+          connect={connect}
+          save={save}
+        />
+        <View style={receiptStyle()}>
+          <Label size={12} color={colors().muted}>{t.status() || caption("连接记录")}</Label>
+          {receipt()}
+        </View>
+      </View>
+    </Scroll>
   );
   const form = (short: boolean) => (
     <View style={{ ...(short ? {} : { flex: 1 }), minHeight: 0, gap: 10 }}>
