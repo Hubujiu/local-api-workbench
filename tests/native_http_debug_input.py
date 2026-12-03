@@ -8,9 +8,10 @@ from urllib.parse import parse_qs
 
 from native_http_action_input import exercise_actions
 from native_http_form_input import exercise_forms
+from native_raw_helper_input import exercise_raw_helper
 
 
-def exercise_debug(win, keys, paste, capture, project, session_api, until, forms=False, actions=False):
+def exercise_debug(win, keys, paste, capture, project, session_api, until, forms=False, actions=False, raw_helper=False):
     received, credentials, grants = [], [], []
 
     preview_hits, submissions = [], []
@@ -21,7 +22,7 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until, forms
 
         def do_POST(self):
             data = self.rfile.read(int(self.headers.get("content-length", 0)))
-            if self.path == "/form":
+            if self.path in ("/form", "/raw-proof"):
                 submissions.append((self.headers.get("Content-Type"), data))
             if self.path == "/grant":
                 grants.append(parse_qs(data.decode()))
@@ -99,6 +100,9 @@ def exercise_debug(win, keys, paste, capture, project, session_api, until, forms
     thread.start()
     url = "http://127.0.0.1:" + str(server.server_port)
     try:
+        if raw_helper:
+            exercise_raw_helper(win, keys, paste, click, fill, key, shot, locate, until, definition, project, url, submissions, roles, inputs)
+            return
         if actions:
             exercise_actions(win, keys, paste, click, fill, key, shot, locate, until, definition, project, url, received, roles, inputs)
             return

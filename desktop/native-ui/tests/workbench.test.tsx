@@ -3501,3 +3501,256 @@ test("Markdown preview admits offline raster images and explicit links within th
     ),
   ).toBe(true);
 });
+
+test("raw helper filters the applicable dictionary and adds one JSON field without sending or saving", async () => {
+  const original = { ...request, body: '{"keep":"原样"}' };
+  const dictionary = [
+    {
+      id: "dept",
+      key: "department",
+      type: "string",
+      description: "分组标记",
+      example: "R&D",
+    },
+    { id: "cnt", key: "count", type: "integer", note: "次数", default: 0 },
+  ];
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: server({ requests: [original], parameterDictionary: dictionary }),
+  });
+  await app.waitFor("id:raw-helper-toggle");
+  await app.press("id:raw-helper-toggle");
+  await app.waitFor("id:raw-helper-panel");
+  const box = app.layout("id:raw-helper-panel")!;
+  expect([box.x, box.y, box.width]).toEqual([1051, 315, 296]);
+  await app.type("label:搜索参数、备注或描述", "次数");
+  expect(app.shows("id:raw-entry-dept")).toBe(false);
+  await app.press("id:raw-entry-cnt");
+  expect(
+    app.requests().filter((r) => r.method === "PUT" || r.method === "POST"),
+  ).toEqual([]);
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "PUT"));
+  const r = JSON.parse(app.requests().find((r) => r.method === "PUT")!.body!)
+    .requests[0];
+  expect(JSON.parse(r.body)).toEqual({ keep: "原样", count: 0 });
+  await app.press("id:raw-entry-cnt");
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(1);
+  await app.press("id:raw-tab-dynamic");
+  await app.waitFor("id:raw-action-fixed");
+  await app.setViewport(880, 680);
+  await app.waitFor("text:插入环境变量");
+  expect(app.shows("id:raw-action-fixed")).toBe(false);
+  await app.setViewport(1363, 1023);
+  await app.waitFor("id:raw-action-fixed");
+});
+
+test("raw helper applies fixed and mock body tokens only on confirmation and keeps declared owners and existing specs", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: server({
+      requests: [
+        {
+          ...request,
+          body: "",
+          bodyDynamic: {
+            old: {
+              source: "fixed",
+              value: "旧",
+              functions: [],
+              format: "json",
+            },
+          },
+        },
+      ],
+    }),
+  });
+  await app.waitFor("id:raw-helper-toggle");
+  await app.press("id:raw-helper-toggle");
+  await app.press("id:raw-tab-dynamic");
+  await app.press("id:raw-action-fixed");
+  await app.waitFor("id:raw-preset-search");
+  const box = app.layout("id:raw-preset-frame")!;
+  // The content frame lies inside the dialog's one-point border on each side.
+  expect([
+    Math.round(box.x - 1),
+    Math.round(box.y - 1),
+    box.width + 2,
+    box.height + 2,
+  ]).toEqual([696, 210, 360, 536]);
+  await app.type("id:raw-preset-search", '临时 "原文"');
+  await app.submit("id:raw-preset-search");
+  expect(app.shows("id:raw-helper-preset")).toBe(true);
+  expect(app.value("label:固定值预览")).toBe(JSON.stringify('临时 "原文"'));
+  await app.keyboard.press("escape");
+  await app.waitFor("id:raw-helper-preset", { state: "gone" });
+  expect(
+    app.requests().filter((r) => r.method === "PUT" || r.method === "POST"),
+  ).toEqual([]);
+  await app.press("id:raw-action-fixed");
+  await app.type("id:raw-preset-search", " 测试😀 ");
+  const token = app.value("label:表达式")!;
+  await app.press("id:raw-preset-confirm");
+  await app.waitFor("id:raw-helper-preset", { state: "gone" });
+  await app.press("id:raw-action-mock");
+  await app.type("id:raw-preset-search", "日期");
+  await app.press("label:日期（年-月-日）");
+  const mock = app.value("label:表达式")!;
+  await app.press("id:raw-preset-confirm");
+  await app.waitFor("id:raw-helper-preset", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "PUT"));
+  const saved = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  ).requests[0];
+  expect(saved.body).toBe(token + mock);
+  expect(saved.bodyDynamic[token!.slice(9, -2)]).toMatchObject({
+    source: "fixed",
+    value: " 测试😀 ",
+    functions: [],
+    format: "json",
+  });
+  expect(saved.bodyDynamic[mock!.slice(9, -2)]).toMatchObject({
+    source: "mock",
+    type: "string",
+    value: "@date()",
+    format: "json",
+  });
+  expect(saved.bodyDynamic.old.value).toBe("旧");
+  expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+});
+
+test("raw helper lists variable names with active scope and protects a pending insert after a layout change", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: server({
+      requests: [{ ...request, body: "", postmanCollectionId: "own" }],
+      globalVariables: { same: "hidden-global", global: "hidden-global" },
+      environments: [
+        { id: "dev", name: "本地", variables: { same: "hidden-env" } },
+        { id: "other", name: "备用", variables: { otherEnv: "hidden-other" } },
+      ],
+      postmanCollections: {
+        version: 1,
+        items: [
+          {
+            id: "own",
+            variables: { member: "hidden-collection", same: "hidden-shadowed" },
+          },
+          { id: "another", variables: { outsider: "hidden-other" } },
+        ],
+      },
+    }),
+  });
+  await app.waitFor("id:raw-helper-toggle");
+  await app.press("id:raw-helper-toggle");
+  await app.press("id:raw-tab-dynamic");
+  await app.press("id:raw-action-variable");
+  await app.waitFor("id:raw-helper-preset");
+  expect(app.shows("text:集合变量")).toBe(true);
+  expect(app.shows("text:环境变量")).toBe(true);
+  expect(app.shows("label:outsider")).toBe(false);
+  expect(app.shows("label:otherEnv")).toBe(false);
+  expect(app.shows("text:hidden-env")).toBe(false);
+  await app.type("id:raw-preset-search", "memb");
+  await app.press("label:member");
+  await app.setViewport(720, 600);
+  await app.press("id:raw-preset-confirm");
+  await app.waitFor("text:/正文、环境或项目草稿已变化/");
+  await app.keyboard.press("escape");
+  await app.setViewport(1188, 848);
+  await app.waitFor("id:raw-action-variable");
+  await app.press("id:raw-action-variable");
+  await app.press("label:same");
+  await app.press("id:raw-preset-confirm");
+  await app.waitFor("id:raw-helper-preset", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "PUT"));
+  const data = JSON.parse(
+    app.requests().find((r) => r.method === "PUT")!.body!,
+  );
+  expect(data.requests[0].body).toBe("{{same}}");
+  expect(data.requests[0].bodyDynamic).toBe(undefined);
+});
+
+test("raw helper previews a stored rule in its owner scope and removes only that rule on explicit confirmation", async () => {
+  const old = "{{@value:old}}",
+    keep = "{{@value:keep}}";
+  const functions = [{ name: "trim", code: "return String(value).trim()" }];
+  const spec = {
+    source: "fixed",
+    value: "before",
+    functions: [],
+    format: "json",
+    vendor: { id: 41 },
+  };
+  const path = origin + "/api/projects/demo/dynamic-preview";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: {
+      ...server({
+        settings: { functions },
+        requests: [
+          {
+            ...request,
+            postmanCollectionId: "own",
+            body: "[" + [old, keep, old].join(",") + "]",
+            bodyDynamic: { old: spec, keep: { ...spec, value: "keep" } },
+          },
+        ],
+      }),
+      ["POST " + path]: { body: { value: "预览结果" } },
+    },
+  });
+  await app.waitFor("id:raw-helper-toggle");
+  await app.press("id:raw-helper-toggle");
+  await app.press("id:raw-tab-dynamic");
+  await app.press("label:编辑 old");
+  expect(app.value("label:动态值内容")).toBe('"before"');
+  await app.clear("label:动态值内容");
+  await app.type("label:动态值内容", "broken");
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:固定动态值必须是有效JSON");
+  await app.clear("label:动态值内容");
+  await app.type("label:动态值内容", '"  after "');
+  await app.type("label:处理函数", "trim");
+  await app.press("label:预览");
+  await app.waitFor('text:"预览结果"');
+  const preview = app.requests().find((r) => r.url === path);
+  expect(JSON.parse(preview!.body!)).toMatchObject({
+    environmentId: "dev",
+    postmanCollectionId: "own",
+    functions,
+    spec: { ...spec, value: "  after ", functions: ["trim"] },
+  });
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:project-form", { state: "gone" });
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+  await app.keyboard.press("mod+s");
+  const writes = () => app.requests().filter((r) => r.method === "PUT");
+  await app.waitUntil(() => writes().length === 1);
+  const first = JSON.parse(writes()[0].body!).requests[0];
+  expect(first.body).toBe("[" + [old, keep, old].join(",") + "]");
+  expect(first.bodyDynamic.old).toEqual({
+    ...spec,
+    value: "  after ",
+    functions: ["trim"],
+  });
+  await app.press("label:编辑 old");
+  await app.press("label:移除动态值");
+  await app.waitFor("id:project-form", { state: "gone" });
+  await app.keyboard.press("mod+s");
+  await app.waitUntil(() => writes().length === 2);
+  const saved = JSON.parse(writes()[1].body!).requests[0];
+  expect(saved.body).toBe("[," + keep + ",]");
+  expect(saved.bodyDynamic).toEqual({ keep: { ...spec, value: "keep" } });
+  expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+});

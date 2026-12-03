@@ -585,6 +585,8 @@ jobs:
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --http-actions --evidence dist/native-desktop-evidence/http-actions
       - name: Exercise native Markdown documents in the packaged window
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --documents --reduced-motion --evidence dist/native-desktop-evidence/documents
+      - name: Verify the native raw body helper against a loopback peer
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1000x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --raw-helper --reduced-motion --evidence dist/native-desktop-evidence/raw-helper
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

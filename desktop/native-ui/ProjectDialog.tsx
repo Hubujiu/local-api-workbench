@@ -12,6 +12,17 @@ import { Dialog } from "nsh/base";
 import { Button, Label, caption, colors, row } from "./controls";
 
 export const projectFormDepth = signal(0);
+export const blurredDialogs = signal(0);
+
+export function mountProjectDialog(blur = true) {
+  projectFormDepth.set(projectFormDepth() + 1);
+  if (blur) blurredDialogs.set(blurredDialogs() + 1);
+  cleanup(() => {
+    projectFormDepth.set(Math.max(0, projectFormDepth() - 1));
+    if (blur) blurredDialogs.set(Math.max(0, blurredDialogs() - 1));
+  });
+}
+
 export function ProjectDialog(p: {
   title: string;
   save: () => Promise<void>;
@@ -39,8 +50,7 @@ export function ProjectDialog(p: {
       pending.set(false);
     }
   }
-  projectFormDepth.set(projectFormDepth() + 1);
-  cleanup(() => projectFormDepth.set(Math.max(0, projectFormDepth() - 1)));
+  mountProjectDialog();
   cleanup(
     keymap.bind(
       {
@@ -67,7 +77,13 @@ export function ProjectDialog(p: {
       onOpenChange={(e) => {
         if (!e.open && !pending()) p.close();
       }}
-      backdropStyle={{ backgroundColor: "rgba(0,0,0,0.44)" }}
+      backdropStyle={{
+        backgroundColor:
+          colors().bg === "#ffffff"
+            ? "rgba(15,23,42,0.36)"
+            : "rgba(5,8,15,0.64)",
+        backdropFilter: "blur(3px)",
+      }}
       style={{
         position: "absolute",
         left: (windowSize().width - width()) / 2,

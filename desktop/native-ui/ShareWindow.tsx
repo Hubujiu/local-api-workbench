@@ -9,7 +9,7 @@ import {
   type JSX,
 } from "nsh";
 import { Dialog } from "nsh/base";
-import { projectFormDepth } from "./ProjectDialog";
+import { mountProjectDialog } from "./ProjectDialog";
 import { Button, Label, colors, row } from "./controls";
 
 export function ShareWindow(p: {
@@ -30,8 +30,7 @@ export function ShareWindow(p: {
   action?: string;
   children: JSX.Element;
 }) {
-  projectFormDepth.set(projectFormDepth() + 1);
-  cleanup(() => projectFormDepth.set(Math.max(0, projectFormDepth() - 1)));
+  mountProjectDialog(!!(p.drawer || p.framed));
   const close = () => {
     if (!p.locked) p.close();
   };

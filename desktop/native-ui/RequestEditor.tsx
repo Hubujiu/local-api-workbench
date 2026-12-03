@@ -23,6 +23,7 @@ import { adjacentTab } from "./DesignTabs";
 import { RequestModes } from "./RequestModes";
 import { RequestActions } from "./RequestActions";
 import { BodyEditor } from "./BodyEditor";
+import { RawHelper } from "./RawHelper";
 import {
   Button,
   Choice,
@@ -647,7 +648,19 @@ export function RequestEditor(p: {
   const editorWidth = signal(0);
   const wide = () => windowSize().width >= 1000 && !p.split;
   const helper = signal(false);
-  let control: { focus(): void } | undefined;
+  let control:
+    | { focus(): void; setSelection(start: number, end: number): void }
+    | undefined;
+  let bodySelection = { start: 0, end: 0 };
+  effect(() => {
+    void w.selected();
+    bodySelection = { start: 0, end: 0 };
+  });
+  function focusBody(start: number, end = start) {
+    control?.focus();
+    control?.setSelection(start, end);
+    bodySelection = { start, end };
+  }
   const toggle = () => {
     p.expand(!p.expanded);
     setTimeout(() => control?.focus(), 0);
@@ -1146,7 +1159,9 @@ export function RequestEditor(p: {
                                     : []
                                 }
                                 onInput={setBody}
-                                onSelection={() => {}}
+                                onSelection={(start, end) => {
+                                  bodySelection = { start, end };
+                                }}
                                 onFocus={() => {}}
                                 onBlur={() => {}}
                                 onLayout={() => {}}
@@ -1188,37 +1203,15 @@ export function RequestEditor(p: {
                                 }}
                               />
                             </View>
-                            <If when={!p.expanded}>
-                              {() => (
-                                <View
-                                  style={{
-                                    width: helper() ? 180 : 42,
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    backgroundColor: colors().panel,
-                                    borderWidth: 1,
-                                    borderLeftWidth: 0,
-                                    borderColor: colors().line,
-                                  }}
-                                >
-                                  <Button
-                                    title={caption("参数助手")}
-                                    style={{
-                                      height: "100%",
-                                      width: "100%",
-                                      paddingHorizontal: 2,
-                                    }}
-                                    onPress={() => helper.set(!helper())}
-                                  >
-                                    <Label color={colors().muted} wrap>
-                                      {helper()
-                                        ? "参数助手　›"
-                                        : "«\n参\n数\n助\n手"}
-                                    </Label>
-                                  </Button>
-                                </View>
-                              )}
-                            </If>
+                            <RawHelper
+                              w={w}
+                              expanded={p.expanded}
+                              split={split()}
+                              open={helper()}
+                              toggle={() => helper.set(!helper())}
+                              selection={() => bodySelection}
+                              focus={focusBody}
+                            />
                           </View>
                         </View>
                       )}

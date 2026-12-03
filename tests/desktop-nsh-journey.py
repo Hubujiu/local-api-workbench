@@ -30,7 +30,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -444,8 +444,8 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
         if documents:
             exercise_documents(win, keys, paste_text, capture, plan_records, command, until)
             return
-        if debug or forms or actions:
-            exercise_debug(win, keys, paste_text, capture, plan_records, session_api, until, forms, actions)
+        if debug or forms or actions or raw_helper:
+            exercise_debug(win, keys, paste_text, capture, plan_records, session_api, until, forms, actions, raw_helper)
             return
         if http_modes:
             exercise_http_modes(win, keys, paste_text, capture, plan_records, pixel, command, until)
@@ -545,6 +545,7 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--raw-helper", action="store_true")
     parser.add_argument("--documents", action="store_true")
     parser.add_argument("--http-actions", action="store_true")
     parser.add_argument("--http-forms", action="store_true")
@@ -553,5 +554,5 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents)
-    print("PACKAGED_NSH_DOCUMENTS_PASS" if args.documents else "PACKAGED_NSH_HTTP_ACTIONS_PASS" if args.http_actions else "PACKAGED_NSH_HTTP_FORMS_PASS" if args.http_forms else "PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper)
+    print("PACKAGED_NSH_RAW_HELPER_PASS" if args.raw_helper else "PACKAGED_NSH_DOCUMENTS_PASS" if args.documents else "PACKAGED_NSH_HTTP_ACTIONS_PASS" if args.http_actions else "PACKAGED_NSH_HTTP_FORMS_PASS" if args.http_forms else "PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

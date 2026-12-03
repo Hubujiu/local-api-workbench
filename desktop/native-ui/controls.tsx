@@ -144,12 +144,14 @@ export function Button(p: {
   size?: number;
   primary?: boolean;
   selected?: boolean;
+  pressed?: boolean;
   role?: "button" | "tab";
   expanded?: boolean;
   outline?: boolean;
   disabled?: boolean;
   onPress?: () => void;
   onKey?: (key: string) => void;
+  keys?: readonly string[];
   tabStop?: boolean;
   style?: ViewStyle;
   color?: string;
@@ -188,13 +190,17 @@ export function Button(p: {
       accessibilityState={
         p.role === "tab"
           ? { selected: !!p.selected }
-          : p.expanded === undefined
-            ? undefined
-            : { expanded: p.expanded }
+          : p.pressed !== undefined
+            ? { pressed: p.pressed }
+            : p.expanded === undefined
+              ? undefined
+              : { expanded: p.expanded }
       }
       focusable={!p.disabled && p.tabStop !== false}
       captureKeys={
-        p.onKey ? ["ArrowLeft", "ArrowRight", "Home", "End"] : undefined
+        p.onKey
+          ? p.keys || ["ArrowLeft", "ArrowRight", "Home", "End"]
+          : undefined
       }
       disabled={p.disabled}
       onPress={p.onPress}

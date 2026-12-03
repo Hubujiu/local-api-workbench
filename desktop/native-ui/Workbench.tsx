@@ -7,6 +7,7 @@ import {
   cleanup,
   effect,
   keymap,
+  platform,
   reduceMotion,
   setColorScheme,
   signal,
@@ -28,7 +29,11 @@ import {
 } from "./controls";
 import { createPlanState, copyPlanData, type NativePlans } from "./plan-state";
 import { Plans } from "./Plans";
-import { ProjectDialog } from "./ProjectDialog";
+import {
+  ProjectDialog,
+  blurredDialogs,
+  projectFormDepth,
+} from "./ProjectDialog";
 import { ShareEditor } from "./ShareEditor";
 import { Appearance } from "./Appearance";
 import { RequestEditor } from "./RequestEditor";
@@ -40,7 +45,6 @@ import {
   type Wire,
 } from "./Protocols";
 import { mcpTopStatus } from "../../public/mcp-activity-model.js";
-import { projectFormDepth } from "./ProjectDialog";
 import { ProjectSettings } from "./ProjectSettings";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
@@ -220,7 +224,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           ? 155
           : width() <= 900
             ? 210
-            : w.pane() === "docs" && width() >= 1240
+            : width() >= 1240 &&
+                (w.pane() === "docs" ||
+                  (w.pane() === "apis" &&
+                    !activeWire() &&
+                    w.mode() === "调试" &&
+                    !split()))
               ? 305
               : activeWire() || w.pane() === "docs"
                 ? 286
@@ -1030,7 +1039,15 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       }) as Record<string, string>
     )[popup()] || popup();
   return (
-    <View style={{ flex: 1, backgroundColor: colors().bg }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors().bg,
+        // GTK paints overlays in a separate layer and supports filters on their source.
+        filter:
+          platform.os === "linux" && blurredDialogs() ? "blur(3px)" : undefined,
+      }}
+    >
       <View
         style={{
           ...row,
