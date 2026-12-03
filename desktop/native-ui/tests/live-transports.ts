@@ -13,7 +13,7 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   async function start(name: string, address: string) {
     await app.waitFor("id:add-request");
     await app.press("id:add-request");
-    await app.press("text:" + name);
+    await app.press("id:api-create-menu >> label:" + name);
     await app.type("id:protocol-url", address);
   }
   async function exchange(value?: string) {

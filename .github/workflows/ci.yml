@@ -598,9 +598,12 @@ jobs:
       - name: Exercise native settings import and scoped file confirmation
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --settings-import --reduced-motion --evidence dist/native-desktop-evidence/settings-import
-      - name: Exercise native settings import and scoped file confirmation
+      - name: Exercise native project creation, the system picker and storage reconciliation
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --project-creation --reduced-motion --evidence dist/native-desktop-evidence/project-creation
+      - name: Verify the packaged native resource tree, filters, keyboard location and narrow layout
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --workspace-tree --reduced-motion --evidence dist/native-desktop-evidence/workspace-tree
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

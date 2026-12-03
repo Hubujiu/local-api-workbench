@@ -63,6 +63,7 @@ export function createWireTab(
   );
   return {
     id,
+    tabId: type + "/" + id,
     project,
     type,
     focusURL: !saved,

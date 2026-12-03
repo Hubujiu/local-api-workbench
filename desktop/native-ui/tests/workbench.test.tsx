@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { parseDocument } from "../DocumentPreview";
+import { workspaceTreeFixture } from "../../../tests/workspace-tree-fixture.js";
 const origin = "http://127.0.0.1:4318";
 const request = {
   id: "first",
@@ -4402,4 +4403,240 @@ test("a native creation receipt arriving after Escape cannot open a project in a
   expect(app.requests().some((r) => r.url.endsWith("/projects/pending"))).toBe(
     false,
   );
+});
+
+test("the native resource tree preserves blue layout, collapsed folders and a located HTTP draft across types and sizes", async () => {
+  const fixture = workspaceTreeFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server(fixture),
+  });
+  const doc = "id:sidebar-document-fixture-document",
+    root = "id:tree-request-verification",
+    child = "id:tree-request-create",
+    toggle = "id:tree-toggle-示例接口",
+    search = "id:tree-search";
+  await app.waitFor(child);
+  const coords = (selector: string) => {
+    const { x, y, width, height } = app.layout(selector)!;
+    return [x, y, width, height];
+  };
+  expect(coords(doc)).toEqual([62, 130, 280, 30]);
+  expect(coords(root)).toEqual([62, 340, 280, 30]);
+  expect(coords(child)).toEqual([62, 190, 280, 30]);
+  expect(coords("id:tree-badge-http/create")[0]).toBe(114);
+  expect(coords("id:tree-title-http/create")[0]).toBe(157);
+  expect(coords("id:tree-title-http/verification")[0]).toBe(133);
+  expect(coords("id:sidebar-new")[1]).toBe(374);
+  expect(app.shows("id:tree-folder-示例接口 >> text:(5)")).toBe(true);
+  await app.press(toggle);
+  expect(coords(root)[1]).toBe(190);
+  expect(app.shows(child)).toBe(false);
+  await app.type(search, "/UPDATE");
+  await app.waitFor("id:tree-request-update");
+  expect(app.shows(child)).toBe(false);
+  expect(app.shows(root)).toBe(false);
+  await app.clear(search);
+  await app.waitFor(root);
+  expect(app.shows(child)).toBe(false);
+  await app.press(toggle);
+  await app.press(child);
+  await app.clear("id:request-name");
+  await app.type("id:request-name", "本地未保存草稿");
+  await app.press(toggle);
+  await app.press("id:tree-type");
+  await app.keyboard.press("End");
+  await app.keyboard.press("Enter");
+  await app.waitFor(doc);
+  expect(app.shows(root)).toBe(false);
+  await app.type(search, "筛选遮住当前接口");
+  await app.press("id:locate-request");
+  await app.waitFor(child);
+  expect(app.value(search)).toBe("");
+  expect(app.value("id:request-name")).toBe("本地未保存草稿");
+  expect(app.shows("id:tree-request-create >> text:本地未保存草稿")).toBe(true);
+  await app.press("id:tree-sse-sse-sample");
+  expect(app.value("id:protocol-url")).toBe(origin + "/sse");
+  await app.press(doc);
+  await app.waitFor("id:workspace-document-preview");
+  await app.press("id:http-tab-create");
+  expect(app.value("id:request-name")).toBe("本地未保存草稿");
+  await app.setViewport(600, 780);
+  await app.waitUntil(() => app.layout(child)?.x === 52);
+  expect(coords(child)).toEqual([52, 186, 138, 30]);
+  expect(
+    coords("id:tree-badge-http/create")[0] -
+      coords("id:tree-badge-http/verification")[0],
+  ).toBe(18);
+  await app.press("id:resize-sidebar");
+  await app.keyboard.press("ArrowRight");
+  expect(coords(child)[2]).toBe(150);
+  await app.setViewport(430, 760);
+  await app.waitUntil(() => {
+    const url = app.layout("id:url"),
+      save = app.layout("id:save");
+    return (
+      !!url &&
+      !!save &&
+      save.y > url.y &&
+      save.x + save.width < 430 &&
+      !save.clipped
+    );
+  });
+  expect(app.requests().filter((r) => r.method !== "GET").length).toBe(0);
+});
+
+test("the native resource tree searches nested display paths and gRPC targets without listing deletions", async () => {
+  const fixture = {
+    folders: ["opaque/leaf"],
+    requests: [{ ...request, folder: "opaque/leaf" }],
+    settings: {
+      folderDisplayNames: { opaque: "管理资源", "opaque/leaf": "二级目录" },
+      grpcDefinitions: [
+        {
+          id: "search-rpc",
+          name: "本地服务",
+          target: "127.0.0.1:4356",
+          folder: "opaque/leaf",
+        },
+        {
+          id: "gone-rpc",
+          name: "已移除",
+          target: "127.0.0.1:4356",
+          folder: "opaque",
+          deletedAt: "2025-01-01",
+        },
+      ],
+      socketioDefinitions: [
+        {
+          id: "queue",
+          name: "推送",
+          url: "ws://127.0.0.1/queue",
+          folder: "opaque/leaf",
+        },
+      ],
+    },
+  };
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: server(fixture),
+  });
+  const first = "id:tree-request-first",
+    rpc = "id:tree-grpc-search-rpc",
+    io = "id:tree-socketio-queue";
+  await app.waitFor(first);
+  expect(app.shows("id:tree-folder-opaque >> text:(3)")).toBe(true);
+  await app.press("id:tree-toggle-opaque/leaf");
+  await app.press("id:tree-toggle-opaque");
+  await app.type("id:tree-search", "4356");
+  await app.waitFor(rpc);
+  expect(app.shows("id:tree-grpc-gone-rpc")).toBe(false);
+  expect(app.shows(first)).toBe(false);
+  expect(app.shows(io)).toBe(false);
+  await app.clear("id:tree-search");
+  expect(app.shows(rpc)).toBe(false);
+  await app.type("id:tree-search", "管理资源/二级目录");
+  await app.waitFor(first);
+  expect(app.shows(rpc)).toBe(true);
+  expect(app.shows(io)).toBe(true);
+  await app.clear("id:tree-search");
+  await app.press("id:locate-request");
+  await app.waitFor(first);
+  expect(app.shows(rpc)).toBe(true);
+  expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
+});
+
+test("saved entries with the same ID in different protocol collections keep their own native tabs", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: server({
+      protocols: [
+        { id: "same", type: "sse", name: "事件订阅", url: origin + "/events" },
+      ],
+      settings: {
+        grpcDefinitions: [
+          {
+            id: "same",
+            name: "远程调用",
+            target: "127.0.0.1:5300",
+            proto: "",
+            method: "",
+          },
+        ],
+      },
+    }),
+  });
+  await app.waitFor("id:tree-sse-same");
+  await app.press("id:tree-sse-same");
+  expect(app.value("id:protocol-url")).toBe(origin + "/events");
+  await app.press("id:tree-grpc-same");
+  await app.waitFor("id:grpc-mode-stream");
+  expect(app.value("id:protocol-url")).toBe("127.0.0.1:5300");
+  await app.press("id:wire-tab-sse/same-switch");
+  expect(app.value("id:protocol-url")).toBe(origin + "/events");
+  expect(app.shows("id:grpc-mode-stream")).toBe(false);
+  expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
+});
+
+test("every native tree type isolates its collection and request actions stay on the chosen row", async () => {
+  const types = ["sse", "websocket", "tcp", "grpc", "socketio"];
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      requests: [
+        request,
+        { ...request, id: "other", name: "另一个接口", method: "GET" },
+      ],
+      documents: [{ id: "guide", title: "说明", content: "内容" }],
+      settings: {
+        grpcDefinitions: [{ id: "g", name: "本机 RPC", target: "127.0.0.1:1" }],
+        socketioDefinitions: [
+          { id: "i", name: "推送", url: "http://127.0.0.1:1" },
+        ],
+      },
+      protocols: types.slice(0, 3).map((type) => ({
+        id: type,
+        name: type,
+        type,
+        url: origin + "/" + type,
+      })),
+    }),
+  });
+  const groups = [
+    ["http", "id:tree-request-first"],
+    ["sse", "id:tree-sse-sse"],
+    ["websocket", "id:tree-websocket-websocket"],
+    ["tcp", "id:tree-tcp-tcp"],
+    ["grpc", "id:tree-grpc-g"],
+    ["socketio", "id:tree-socketio-i"],
+    ["document", "id:sidebar-document-guide"],
+  ];
+  await app.waitFor("id:tree-type");
+  for (const [kind, row] of groups) {
+    await app.press("id:tree-type");
+    await app.press("id:tree-type-" + kind);
+    await app.waitFor(row);
+    for (const [other, selector] of groups)
+      expect(app.shows(selector)).toBe(other === kind);
+  }
+  await app.press("id:tree-type");
+  await app.press("id:tree-type-all");
+  await app.press("label:更多操作：另一个接口");
+  await app.waitFor("id:tree-action-clone");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:tree-action-clone", { state: "gone" });
+  expect(app.value("id:request-name")).toBe(request.name);
+  await app.keyboard.press("ArrowDown");
+  await app.press("id:tree-action-clone");
+  await app.waitFor("text:已创建接口副本");
+  expect(app.shows("id:workspace-tree >> text:另一个接口 副本")).toBe(true);
+  expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
 });

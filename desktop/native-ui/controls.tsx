@@ -150,6 +150,7 @@ export function Button(p: {
   outline?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  onFocusChange?: (focused: boolean) => void;
   onKey?: (key: string) => void;
   keys?: readonly string[];
   tabStop?: boolean;
@@ -204,6 +205,8 @@ export function Button(p: {
       }
       disabled={p.disabled}
       onPress={p.onPress}
+      onFocus={p.onFocusChange ? () => p.onFocusChange!(true) : undefined}
+      onBlur={p.onFocusChange ? () => p.onFocusChange!(false) : undefined}
       onKeyDown={p.onKey ? (e) => p.onKey!(e.key) : undefined}
       style={{
         ...row,

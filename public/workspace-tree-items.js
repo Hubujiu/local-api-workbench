@@ -1,4 +1,15 @@
-import { folderDisplayPath } from "./folder-tree.js";
+import { folderDisplayPath, folderTree } from "./folder-tree.js";
+
+export const workspaceTreeTypes = [
+  ["all", "全部"],
+  ["http", "HTTP"],
+  ["sse", "SSE"],
+  ["websocket", "WebSocket"],
+  ["tcp", "TCP"],
+  ["grpc", "gRPC"],
+  ["socketio", "Socket.IO"],
+  ["document", "文档"],
+];
 
 export function workspaceTreeItems(project, search, searchType, drafts) {
   return [
@@ -58,4 +69,32 @@ export function workspaceTreeItems(project, search, searchType, drafts) {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+}
+
+// Both frontends use the same folder ordering, display aliases and filtered counts.
+export function workspaceTreeGroups(project, items) {
+  const byFolder = new Map(),
+    counts = new Map();
+  for (const item of items) {
+    const path = item.folder || "";
+    if (!byFolder.has(path)) byFolder.set(path, []);
+    byFolder.get(path).push(item);
+    if (!path) continue;
+    let parent = path;
+    for (;;) {
+      counts.set(parent, (counts.get(parent) || 0) + 1);
+      const end = parent.lastIndexOf("/");
+      if (end < 1) break;
+      parent = parent.slice(0, end);
+    }
+  }
+  const folders = [
+    ...new Set([...(project?.folders || []), ...byFolder.keys()]),
+  ];
+  return {
+    byFolder,
+    counts,
+    branches: folderTree(folders, project?.settings),
+    root: byFolder.get("") || [],
+  };
 }

@@ -1,3 +1,4 @@
+import { workspaceTreeTypes } from "./workspace-tree-items.js";
 import { scriptSandboxHelp } from "./script-dialect-model.js";
 import {
   encodeSocketIOEvidence,
@@ -4946,16 +4947,7 @@ function render(preserveEditingFocus = false) {
           ? ""
           : page === "dictionary" || page === "database-manager"
           ? dictionarySidebar(page === "database-manager")
-          : uiHTML`<div class="search"><div class="search-filter"><span class="search-filter-icon" aria-hidden="true">${lineIcon("search")}</span><input id="search" placeholder="关键字 / URL" aria-label="搜索接口" value="${esc(search)}"><select id="tree-type" aria-label="内容类型">${[
-              ["all", "全部"],
-              ["http", "HTTP"],
-              ["sse", "SSE"],
-              ["websocket", "WebSocket"],
-              ["tcp", "TCP"],
-              ["grpc", "gRPC"],
-              ["socketio", "Socket.IO"],
-              ["document", "文档"],
-            ]
+          : uiHTML`<div class="search"><div class="search-filter"><span class="search-filter-icon" aria-hidden="true">${lineIcon("search")}</span><input id="search" placeholder="关键字 / URL" aria-label="搜索接口" value="${esc(search)}"><select id="tree-type" aria-label="内容类型">${workspaceTreeTypes
               .map(
                 ([value, label]) =>
                   `<option value="${value}" ${value === searchType ? "selected" : ""}>${uiText(label)}</option>`,

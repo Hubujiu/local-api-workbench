@@ -646,6 +646,7 @@ export function RequestEditor(p: {
     });
   }
   const editorWidth = signal(0);
+  const stackedURL = () => editorWidth() > 0 && editorWidth() < 320;
   const wide = () => windowSize().width >= 1000 && !p.split;
   const helper = signal(false);
   let control:
@@ -811,7 +812,15 @@ export function RequestEditor(p: {
             </Scroll>
             <If when={w.mode() !== "接口用例"}>
               {() => (
-                <View style={{ ...row, height: 40, gap: 6 }}>
+                <View
+                  style={{
+                    ...row,
+                    height: stackedURL() ? 86 : 40,
+                    gap: 6,
+                    flexDirection: stackedURL() ? "column" : "row",
+                    alignItems: stackedURL() ? "flex-end" : "center",
+                  }}
+                >
                   <View
                     style={{
                       ...row,
@@ -820,7 +829,8 @@ export function RequestEditor(p: {
                       borderRadius: 6,
                       backgroundColor: colors().subtle,
                       height: 40,
-                      flex: 1,
+                      flex: stackedURL() ? 0 : 1,
+                      alignSelf: stackedURL() ? "stretch" : "auto",
                       minWidth: 100,
                     }}
                   >

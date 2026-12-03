@@ -1,7 +1,9 @@
 import { uiHTML, uiText } from "./workbench-language.js";
-import { folderDisplayPath, folderTree } from "./folder-tree.js";
 import { icon } from "./icons.js";
-import { workspaceTreeItems as treeItems } from "./workspace-tree-items.js";
+import {
+  workspaceTreeGroups,
+  workspaceTreeItems as treeItems,
+} from "./workspace-tree-items.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -49,12 +51,7 @@ export function renderWorkspaceTree({
     searchType,
     unlistedWorkspaceDrafts,
   );
-  const folders = [
-    ...new Set([
-      ...(project?.folders || []),
-      ...items.map((item) => item.folder || ""),
-    ]),
-  ];
+  const groups = workspaceTreeGroups(project, items);
   const renderItem = (item, depth = 0) => {
     const [selector, identifier] = item.attribute;
     const active =
@@ -83,12 +80,8 @@ export function renderWorkspaceTree({
   };
   const renderFolder = (node, depth = 0) => {
     const path = node.path;
-    const direct = items.filter((item) => (item.folder || "") === path);
-    const total = items.filter(
-      (item) =>
-        (item.folder || "") === path ||
-        (path && (item.folder || "").startsWith(path + "/")),
-    ).length;
+    const direct = groups.byFolder.get(path) || [];
+    const total = path ? groups.counts.get(path) || 0 : direct.length;
     const open = search || !collapsedFolders.has(project.id + ":" + path);
     const active =
       isAPI &&
@@ -101,8 +94,8 @@ export function renderWorkspaceTree({
         : uiHTML`<button type="button" class="ghost folder-edit" data-edit-folder="${esc(path)}" aria-label="${esc(uiText("编辑目录 {name}", { name: path }))}">设置</button>`;
     return `<details class="tree-folder" data-tree-folder="${esc(path)}" ${open ? "open" : ""}><summary class="folder${active ? " active" : ""}"${active ? ' aria-current="true"' : ""} data-tree-depth="${Math.min(depth, 4)}">${isAPI ? `<span class="tree-folder-caret" aria-hidden="true"></span>${icon("folder")}` : ""}<span class="tree-folder-name" title="${esc(node.name)}">${esc(node.name)}</span> <span class="tree-folder-count">(${total})</span>${settings}</summary>${direct.map((item) => renderItem(item, depth + 1)).join("")}${node.children.map((child) => renderFolder(child, depth + 1)).join("")}</details>`;
   };
-  const root = items.filter((item) => !item.folder);
-  const branches = folderTree(folders, project?.settings)
+  const root = groups.root;
+  const branches = groups.branches
     .map((folder) => renderFolder(folder))
     .join("");
   const contents = isAPI
@@ -121,7 +114,7 @@ export function renderWorkspaceTree({
         : "");
   return contents
     ? contents +
-        (isAPI && folders.some(Boolean)
+        (isAPI && groups.branches.length
           ? uiHTML(
               '<div id="api-folder-row-menu" popover role="menu" aria-label="目录操作"></div>',
             )

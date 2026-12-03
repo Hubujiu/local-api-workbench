@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApp } from "../src/server.mjs";
 import { normalizeRequest } from "../src/core.mjs";
 import { normalizeProtocol } from "../src/protocol-definitions.mjs";
+import { workspaceTreeFixture } from "./workspace-tree-fixture.js";
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_PACKAGE || "playwright",
@@ -16,43 +17,14 @@ try {
   app = await createApp({ root, port: 0 });
   const project = await app.store.create("默认项目");
   const endpoint = "http://127.0.0.1:38982";
-  const title = "什么是Apipost单机版？";
-  const verification = normalizeRequest({
-    id: "verification",
-    name: "Verification",
-    method: "GET",
-    url: endpoint + "/verification",
-  });
+  const fixture = workspaceTreeFixture(endpoint);
+  const title = fixture.documents[0].title;
   project.requests.push(
-    verification,
-    ...[
-      ["create", "创建用户", "POST"],
-      ["read", "获取用户信息", "GET"],
-      ["update", "修改用户信息", "PUT"],
-      ["remove", "删除用户", "DELETE"],
-    ].map(([id, name, method]) =>
-      normalizeRequest({
-        id,
-        name,
-        method,
-        url: endpoint + "/" + id,
-        folder: "示例接口",
-      }),
-    ),
+    ...fixture.requests.map((record) => normalizeRequest(record)),
   );
-  project.documents.push({
-    id: "fixture-document",
-    title,
-    content: "# 本地测试用文档\n\n本文仅为界面验证生成。",
-  });
+  project.documents.push(...fixture.documents);
   project.protocols.push(
-    normalizeProtocol({
-      id: "sse-sample",
-      type: "sse",
-      name: "SSE调试示例",
-      folder: "示例接口",
-      url: endpoint + "/sse",
-    }),
+    ...fixture.protocols.map((record) => normalizeProtocol(record)),
   );
   await app.store.save(project);
   const initial = await app.store.get(project.id);

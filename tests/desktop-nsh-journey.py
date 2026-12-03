@@ -20,6 +20,7 @@ from native_manual_import_input import exercise_manual_import, exercise_settings
 from native_window_input import window_controls
 from native_document_input import exercise_documents
 from native_workspace_tabs_input import exercise_workspace_tabs
+from native_workspace_tree_input import exercise_workspace_tree, seed_workspace_tree
 from native_http_debug_input import exercise_debug
 from native_http_modes_input import exercise_http_modes
 
@@ -34,7 +35,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -50,6 +51,9 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
 
     if manual_import or settings_import or project_creation:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
+
+    if workspace_tree:
+        seed_workspace_tree(package, projects, command)
 
     if reduced_motion:
         settings = profile / "config/gtk-4.0/settings.ini"
@@ -447,6 +451,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if workspace_tree:
+            exercise_workspace_tree(win, keys, paste_text, capture, plan_records, until)
+            return
         if project_creation:
             exercise_project_creation(win, keys, paste_text, capture, plan_records, session_api, command, until)
             return
@@ -566,6 +573,7 @@ if __name__ == "__main__":
     parser.add_argument("--project-creation", action="store_true")
     parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
+    parser.add_argument("--workspace-tree", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
     parser.add_argument("--raw-helper", action="store_true")
     parser.add_argument("--documents", action="store_true")
@@ -576,7 +584,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation)
-    journeys = ("project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree)
+    journeys = ("workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

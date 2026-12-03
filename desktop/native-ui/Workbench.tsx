@@ -1,3 +1,4 @@
+import { WorkspaceTree, WorkspaceTypeFilter } from "./WorkspaceTree";
 import {
   WorkspaceTabItem,
   WorkspaceTabMenu,
@@ -60,7 +61,6 @@ import { ProjectSettings } from "./ProjectSettings";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
 import {
-  activeFolderPaths,
   allocateFolderPath,
   folderDisplayName,
   reservedFolderPaths,
@@ -185,22 +185,36 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const topMenuOpen = signal(false);
   const popup = signal(""),
     search = signal(""),
+    treeSearchFocused = signal(false),
     projectSearch = signal(""),
-    filter = signal("全部"),
+    filter = signal("all"),
     input = signal("");
   const curlCode = signal(""),
     curlError = signal(""),
-    menuRequest = signal(""),
     tabScroll = signal({ x: 0, width: 0, total: 0 });
-  const closed = signal<string[]>([]),
-    hover = signal(""),
+  const collapsedByProject = signal<Record<string, string[]>>({}),
     folderTarget = signal(""),
     side = signal(0),
     menuAnchor = signal<{ x: number; y: number; pointer?: number } | null>(
       null,
     );
   const createHeight = signal(412);
-  const folderOpeners = new Map<string, any>();
+  const closed = () => collapsedByProject()[w.project()?.id || ""] || [];
+  function setClosed(paths: string[]) {
+    const owner = w.project()?.id;
+    if (owner)
+      collapsedByProject.set({ ...collapsedByProject(), [owner]: paths });
+  }
+  let locateTreeRow: ((id: string) => void) | undefined;
+  let searchOwner: string | undefined;
+  effect(() => {
+    const id = w.project()?.id;
+    if (id !== searchOwner) {
+      searchOwner = id;
+      search.set("");
+      filter.set("all");
+    }
+  });
   let createOpener: any,
     createFirst: any,
     sidebarNew: any,
@@ -210,7 +224,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const activeWire = () =>
     w.pane() === "apis"
       ? wires().find(
-          (t) => t.id === protocol() && t.project === w.project()?.id,
+          (t) => t.tabId === protocol() && t.project === w.project()?.id,
         )
       : undefined;
   let wireActions: { connect: () => void; save: () => void } | undefined;
@@ -230,10 +244,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const welcome = () =>
     w.pane() === "apis" && !!w.project() && !w.current() && !activeWire();
   const documentOrWelcome = () => w.pane() === "docs" || welcome();
-  const narrowWorkspace = () => documentOrWelcome() && width() <= 680;
+  const treePane = () => ["apis", "docs", "directory"].includes(w.pane());
+  const narrowWorkspace = () => treePane() && width() <= 650;
   const railWidth = () =>
     narrowWorkspace() || (w.pane() === "settings" && width() <= 650) ? 44 : 50;
-  const visibleSide = () => width() >= 610 || documentOrWelcome();
+  const visibleSide = () => width() >= 610 || treePane();
   const narrowChrome = () => width() < (610 * textScale()) / 100;
   const sideLimit = () =>
     Math.min(370, Math.max(124, Math.floor(width() * 0.42)));
@@ -263,21 +278,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.act(() => w.prefer("api-sidebar-width", String(side())));
   };
   const current = () => w.current();
-  const folders = () =>
-    w.project()
-      ? [
-          "",
-          ...Array.from(
-            activeFolderPaths({
-              ...w.project(),
-              documents: w.visibleDocuments(),
-            }) as Set<string>,
-          ).filter((f) => !closed().some((c) => c && f.startsWith(c + "/"))),
-        ]
-      : [];
-  const matches = (r: RecordData) =>
-    (filter() === "全部" || r.method === filter()) &&
-    (r.name + " " + r.url).toLowerCase().includes(search().toLowerCase());
   const manualActive = () =>
     !!manualImport() &&
     manualImport()!.project === w.project()?.id &&
@@ -435,10 +435,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       : w.pane() === "shares"
         ? "docs"
         : w.pane()) === page;
-  const activeHttp = (id: string) =>
-    w.selected() === id && !activeWire() && w.pane() === "apis";
   function toggleFolder(path: string) {
-    closed.set(
+    setClosed(
       closed().includes(path)
         ? closed().filter((f) => f !== path)
         : [...closed(), path],
@@ -518,7 +516,12 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     const owner = w.project()?.id;
     if (!owner) return;
     const tab =
-      wires().find((t) => t.project === owner && t.id === saved?.id) ||
+      wires().find(
+        (t) =>
+          t.project === owner &&
+          t.id === saved?.id &&
+          protocolNames[t.type] === name,
+      ) ||
       createWireTab(
         owner,
         name,
@@ -527,7 +530,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         saved && w.project()?.settings?.wireTabEditors?.[saved.id],
       );
     if (!wires().includes(tab)) wires.set([...wires(), tab]);
-    protocol.set(tab.id);
+    protocol.set(tab.tabId);
     w.pane.set("apis");
   }
   function make(name: string) {
@@ -647,7 +650,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           .find((t) => !keys.has(t.key))
       : undefined;
     const http = targets.filter((t) => t.kind === "http");
-    const wiresToClose = projectWires().filter((t) => keys.has("wire/" + t.id));
+    const wiresToClose = projectWires().filter((t) =>
+      keys.has("wire/" + t.tabId),
+    );
     const changed = wiresToClose.filter((t) => t.dirty());
     const unlisted = targets.filter(
       (t) => t.draft && (t.kind === "doc" || t.kind === "http"),
@@ -782,7 +787,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     for (const t of projectWires())
       add(
         "wire",
-        t.id,
+        t.tabId,
         t.def().name,
         (wireTabBadges as Record<string, string>)[t.type],
         t.dirty(),
@@ -857,7 +862,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         ? "folder/" + w.activeFolder()
         : w.pane() === "apis"
           ? activeWire()
-            ? "wire/" + activeWire()!.id
+            ? "wire/" + activeWire()!.tabId
             : "http/" + w.selected()
           : "";
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1020,7 +1025,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     };
     setFolderDisplayName(settings, path, input().trim());
     w.updateProject({ folders: [...(owner.folders || []), path], settings });
-    closed.set(closed().filter((f) => f !== folderTarget()));
+    setClosed(closed().filter((f) => f !== folderTarget()));
     dismiss();
   }
   w.desktop?.onCloseRequested?.(async ({ quit = false } = {}) => {
@@ -1063,27 +1068,48 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       await w.desktop.completeClose("cancel", false, "zh");
     }
   });
-  function folderRows(folder: string) {
-    return w
-      .listedRequests()
-      .filter((r) => (r.folder || "") === folder && matches(r));
-  }
   function chooseDocument(id: string) {
     protocol.set("");
     expanded.set(false);
     w.act(() => w.openDocument(id));
   }
-  const documentRows = (folder: string) =>
-    w.visibleDocuments().filter(
-      (d) =>
-        (filter() === "全部" || filter() === "文档") &&
-        (d.folder || "") === folder &&
-        String(d.title || "")
-          .toLowerCase()
-          .includes(search().toLowerCase()),
+  function chooseTreeWire(kind: string, id: string) {
+    const project = w.project();
+    const list =
+      kind === "grpc"
+        ? project?.settings?.grpcDefinitions
+        : kind === "socketio"
+          ? project?.settings?.socketioDefinitions
+          : project?.protocols;
+    const saved = list?.find(
+      (v: RecordData) =>
+        v.id === id &&
+        !v.deletedAt &&
+        (kind === "grpc" || kind === "socketio" || v.type === kind),
     );
-  const activeDocument = (id: string) =>
-    w.pane() === "docs" && w.documentId() === id;
+    if (saved && protocolNames[kind]) openProtocol(protocolNames[kind], saved);
+  }
+  function locateRequest() {
+    const req = current();
+    if (!req) {
+      w.say("请先选择接口");
+      return;
+    }
+    if (!w.listedRequests().some((r) => r.id === req.id)) {
+      w.say("请先保存接口再定位");
+      return;
+    }
+    search.set("");
+    filter.set("all");
+    const folder = String(req.folder || "");
+    setClosed(
+      closed().filter(
+        (path) => path !== folder && !folder.startsWith(path + "/"),
+      ),
+    );
+    chooseRequest(req.id);
+    locateTreeRow?.(req.id);
+  }
   function tabTools() {
     return (
       <View
@@ -1198,7 +1224,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         send: "发送选项",
         save: "保存选项",
         "curl-preview": "生成 cURL",
-        row: "接口操作",
         env: "环境管理",
         status: "本地 MCP",
         curl: "从 cURL 导入接口",
@@ -1480,8 +1505,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   <View
                     style={{
                       ...row,
-                      height: 58,
-                      paddingHorizontal: 12,
+                      height: narrowWorkspace() ? 54 : 58,
+                      paddingHorizontal: narrowWorkspace() ? 8 : 12,
                       paddingBottom: 2,
                       gap: 4,
                     }}
@@ -1493,18 +1518,32 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                         minWidth: 0,
                         height: 32,
                         borderWidth: 1,
-                        borderColor: colors().edge,
-                        borderRadius: 6,
+                        borderColor: treeSearchFocused()
+                          ? colors().blue
+                          : colors().line,
+                        borderRadius: 7,
                         backgroundColor: colors().bg,
-                        paddingLeft: 8,
+                        boxShadow: treeSearchFocused()
+                          ? "0 0 0 3px " + colors().blue + "38"
+                          : "0 1px 2px #0f172a0d",
+                        paddingLeft: 9,
                       }}
                     >
-                      <Glyph name="search" size={14} />
+                      <Glyph
+                        name="search"
+                        size={14}
+                        color={
+                          treeSearchFocused() ? colors().blue : colors().muted
+                        }
+                      />
                       <Field
+                        id="tree-search"
                         label={caption("搜索接口")}
                         placeholder={caption("关键字 / URL")}
                         value={search()}
                         change={search.set}
+                        focus={() => treeSearchFocused.set(true)}
+                        blur={() => treeSearchFocused.set(false)}
                         style={{
                           flex: 1,
                           paddingHorizontal: 4,
@@ -1514,32 +1553,29 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           fontSize: 12,
                         }}
                       />
-                      <Choice
-                        label="筛选接口"
+                      <WorkspaceTypeFilter
                         value={filter()}
-                        options={[
-                          "全部",
-                          "GET",
-                          "POST",
-                          "PUT",
-                          "PATCH",
-                          "DELETE",
-                          "文档",
-                        ].map((x) => ({ value: x, label: x }))}
                         change={filter.set}
-                        style={{ width: 58 }}
+                        focus={treeSearchFocused.set}
                       />
                     </View>
                     <Button
                       id="add-request"
                       title={caption("新建接口")}
-                      label="＋"
+                      icon="add"
+                      size={16}
                       primary
                       bind={(v) => {
                         refAdd = v;
                       }}
                       onPress={() => openCreate()}
-                      style={{ width: 32, height: 32, paddingHorizontal: 0 }}
+                      style={{
+                        width: 32,
+                        height: 32,
+                        paddingHorizontal: 0,
+                        borderRadius: 7,
+                        boxShadow: "0 1px 3px #324cb236",
+                      }}
                     />
                   </View>
                   <View style={{ ...row, paddingHorizontal: 14, height: 28 }}>
@@ -1552,13 +1588,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       title={caption("定位当前接口")}
                       size={14}
                       style={{ width: 22, paddingHorizontal: 0 }}
-                      onPress={() => {
-                        const f = current()?.folder;
-                        search.set("");
-                        filter.set("全部");
-                        closed.set(closed().filter((v) => v !== f));
-                        if (w.selected()) chooseRequest(w.selected());
-                      }}
+                      id="locate-request"
+                      onPress={locateRequest}
                     />
                     <Button
                       id="sidebar-import"
@@ -1577,254 +1608,41 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       onPress={() => show("export")}
                     />
                   </View>
-                  <Scroll style={{ flex: 1, paddingHorizontal: 12 }}>
-                    <Each of={folders()} key={(f) => f}>
-                      {(folder) => (
-                        <View>
-                          <If when={folder() !== ""}>
-                            {() => (
-                              <View
-                                onMouseEnter={() => hover.set(folder())}
-                                onMouseLeave={() => hover.set("")}
-                                style={{ ...row, height: 30, gap: 2 }}
-                              >
-                                <Button
-                                  title={
-                                    caption("折叠或展开目录") + " " + folder()
-                                  }
-                                  style={{
-                                    height: 30,
-                                    paddingHorizontal: 0,
-                                    paddingLeft:
-                                      6 +
-                                      Math.min(
-                                        4,
-                                        folder().split("/").length - 1,
-                                      ) *
-                                        12,
-                                  }}
-                                  onPress={() => toggleFolder(folder())}
-                                >
-                                  <Glyph
-                                    name={
-                                      closed().includes(folder())
-                                        ? "helper-pane-right"
-                                        : "chevron-down"
-                                    }
-                                    size={12}
-                                  />
-                                </Button>
-                                <Button
-                                  title={folder()}
-                                  style={{
-                                    height: 30,
-                                    paddingHorizontal: 6,
-                                    gap: 8,
-                                  }}
-                                  onPress={() => pressFolder(folder())}
-                                >
-                                  <Glyph
-                                    name="folder"
-                                    color={colors().blue}
-                                    size={16}
-                                  />
-                                  <Label size={14}>
-                                    {folderDisplayName(
-                                      folder(),
-                                      w.project()?.settings,
-                                    )}
-                                  </Label>
-                                </Button>
-                                <Label color={colors().muted} size={11}>
-                                  {"(" +
-                                    (folderRows(folder()).length +
-                                      documentRows(folder()).length) +
-                                    ")"}
-                                </Label>
-                                <View style={{ flex: 1 }} />
-                                <Button
-                                  title={"在 " + folder() + " 中新建"}
-                                  icon="add-circle"
-                                  size={14}
-                                  style={{
-                                    opacity: hover() === folder() ? 1 : 0,
-                                    paddingHorizontal: 2,
-                                  }}
-                                  bind={(v) => {
-                                    if (v) folderOpeners.set(folder(), v);
-                                    else folderOpeners.delete(folder());
-                                  }}
-                                  onPress={() =>
-                                    openCreate(
-                                      folder(),
-                                      folderOpeners.get(folder()),
-                                      true,
-                                    )
-                                  }
-                                />
-                              </View>
-                            )}
-                          </If>
-                          <If when={!closed().includes(folder())}>
-                            {() => (
-                              <Each
-                                of={documentRows(folder())}
-                                key={(d) => d.id}
-                              >
-                                {(d) => (
-                                  <Button
-                                    id={"sidebar-document-" + d().id}
-                                    title={d().title || "未命名文档"}
-                                    selected={activeDocument(d().id)}
-                                    style={{
-                                      justifyContent: "flex-start",
-                                      height: 30,
-                                      paddingHorizontal: 8,
-                                      gap: 8,
-                                    }}
-                                    onPress={() => chooseDocument(d().id)}
-                                  >
-                                    <View
-                                      style={{
-                                        width: 38,
-                                        alignItems: "center",
-                                        borderRadius: 4,
-                                        backgroundColor: colors().soft,
-                                      }}
-                                    >
-                                      <Label
-                                        size={11}
-                                        color={colors().blue}
-                                        bold
-                                      >
-                                        MD
-                                      </Label>
-                                    </View>
-                                    <Label size={13} style={{ flexShrink: 1 }}>
-                                      {d().title || "未命名文档"}
-                                    </Label>
-                                  </Button>
-                                )}
-                              </Each>
-                            )}
-                          </If>
-                          <If when={!closed().includes(folder())}>
-                            {() => (
-                              <Each of={folderRows(folder())} key={(r) => r.id}>
-                                {(item) => (
-                                  <View
-                                    style={{
-                                      ...row,
-                                      height: 30,
-                                      borderRadius: 5,
-                                      backgroundColor: activeHttp(item().id)
-                                        ? colors().soft
-                                        : "transparent",
-                                    }}
-                                    onMouseEnter={() => hover.set(item().id)}
-                                    onMouseLeave={() => hover.set("")}
-                                  >
-                                    <Button
-                                      title={item().name}
-                                      style={{
-                                        flex: 1,
-                                        minWidth: 0,
-                                        height: 30,
-                                        paddingLeft: folder() ? 52 : 8,
-                                        justifyContent: "flex-start",
-                                        gap: 4,
-                                      }}
-                                      onPress={() => chooseRequest(item().id)}
-                                    >
-                                      <View
-                                        style={{
-                                          paddingHorizontal: 5,
-                                          borderRadius: 4,
-                                          backgroundColor:
-                                            (item().method === "POST"
-                                              ? colors().amber
-                                              : colors().green) + "20",
-                                        }}
-                                      >
-                                        <Label
-                                          size={11}
-                                          color={
-                                            item().method === "POST"
-                                              ? colors().amber
-                                              : colors().green
-                                          }
-                                          bold
-                                        >
-                                          {item().method}
-                                        </Label>
-                                      </View>
-                                      <Label size={13}>{item().name}</Label>
-                                    </Button>
-                                    <Button
-                                      title={"操作 " + item().name}
-                                      icon="more"
-                                      size={14}
-                                      style={{
-                                        width: 28,
-                                        paddingHorizontal: 0,
-                                        opacity:
-                                          hover() === item().id ||
-                                          w.selected() === item().id
-                                            ? 1
-                                            : 0,
-                                      }}
-                                      onPress={() => {
-                                        menuRequest.set(item().id);
-                                        show("row");
-                                      }}
-                                    />
-                                  </View>
-                                )}
-                              </Each>
-                            )}
-                          </If>
-                        </View>
-                      )}
-                    </Each>
-                    <Each
-                      of={(
-                        [
-                          ...(w.project()?.protocols || []),
-                          ...(w.project()?.settings?.grpcDefinitions || []).map(
-                            (d: any) => ({ ...d, type: "grpc" }),
-                          ),
-                          ...(
-                            w.project()?.settings?.socketioDefinitions || []
-                          ).map((d: any) => ({ ...d, type: "socketio" })),
-                        ] as RecordData[]
-                      ).filter(
-                        (d) =>
-                          !d.deletedAt &&
-                          filter() === "全部" &&
-                          String(d.name)
-                            .toLowerCase()
-                            .includes(search().toLowerCase()),
-                      )}
-                      key={(d) => d.id}
-                    >
-                      {(d) => (
-                        <Button
-                          label={d().name}
-                          icon={"protocol-" + d().type}
-                          style={{ justifyContent: "flex-start" }}
-                          onPress={() =>
-                            openProtocol(protocolNames[d().type], d())
-                          }
-                        />
-                      )}
-                    </Each>
+                  <Scroll
+                    style={{
+                      flex: 1,
+                      paddingHorizontal: narrowWorkspace() ? 8 : 12,
+                    }}
+                  >
+                    <WorkspaceTree
+                      indent={width() <= 900 ? 18 : 24}
+                      sidebarWidth={sideWidth()}
+                      w={w}
+                      search={search()}
+                      type={filter()}
+                      closed={closed()}
+                      activeWire={
+                        activeWire()
+                          ? { id: activeWire()!.id, kind: activeWire()!.type }
+                          : undefined
+                      }
+                      toggleFolder={toggleFolder}
+                      openFolder={pressFolder}
+                      newInFolder={(path, anchor) =>
+                        openCreate(path, anchor, true)
+                      }
+                      chooseHTTP={chooseRequest}
+                      chooseDocument={chooseDocument}
+                      chooseWire={chooseTreeWire}
+                      bindLocate={(fn) => (locateTreeRow = fn)}
+                    />
                     <Button
                       id="sidebar-new"
                       label={caption("＋ 新建")}
                       outline
                       style={{
                         height: 32,
-                        marginTop: 3,
+                        marginTop: 4,
                         borderStyle: "dashed",
                         borderColor: colors().line,
                       }}
@@ -2105,7 +1923,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     }
                   >
                     {() => (
-                      <Each of={[activeWire()!]} key={(t) => t.id}>
+                      <Each
+                        of={[activeWire()!]}
+                        key={(t) => t.project + "/" + t.tabId}
+                      >
                         {(tab) => (
                           <ProtocolEditor
                             w={w}
@@ -2430,47 +2251,27 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             </View>
                           )}
                         </If>
-                        <If when={popup() === "save" || popup() === "row"}>
+                        <If when={popup() === "save"}>
                           {() => (
                             <View style={{ gap: 5 }}>
                               <Button
                                 label={caption("创建接口副本")}
                                 onPress={() =>
                                   w.act(() => {
-                                    w.clone(
-                                      popup() === "row"
-                                        ? menuRequest()
-                                        : w.selected(),
-                                    );
+                                    w.clone(w.selected());
                                     dismiss();
                                   })
                                 }
                               />
-                              <If
-                                when={popup() === "row"}
-                                else={
-                                  <Button
-                                    label={caption("保存整个项目")}
-                                    onPress={() =>
-                                      w.act(async () => {
-                                        await saveAll();
-                                        dismiss();
-                                      })
-                                    }
-                                  />
+                              <Button
+                                label={caption("保存整个项目")}
+                                onPress={() =>
+                                  w.act(async () => {
+                                    await saveAll();
+                                    dismiss();
+                                  })
                                 }
-                              >
-                                {() => (
-                                  <Button
-                                    label="移到回收站"
-                                    color={colors().red}
-                                    onPress={() => {
-                                      dismiss();
-                                      w.act(() => w.recycle(menuRequest()));
-                                    }}
-                                  />
-                                )}
-                              </If>
+                              />
                             </View>
                           )}
                         </If>
