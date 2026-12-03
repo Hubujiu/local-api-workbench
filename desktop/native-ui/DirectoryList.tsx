@@ -23,6 +23,7 @@ import {
 } from "./DirectoryListMenus";
 import type { DirectoryListState } from "./directory-list-state";
 import { DirectoryBatchMetadata } from "./DirectoryBatchMetadata";
+import { ScopedExport } from "./ScopedExport";
 import {
   DirectoryStructureDialog,
   type DirectoryResourceControls,
@@ -38,7 +39,10 @@ import {
 } from "./directory-batch";
 import type { RecordData, Workspace } from "./workspace";
 
-type DirectoryAction = DirectoryMetadataAction | DirectoryStructureAction;
+type DirectoryAction =
+  | DirectoryMetadataAction
+  | DirectoryStructureAction
+  | "export";
 type DirectoryActionIntent = {
   action: DirectoryAction;
   owner: RecordData;
@@ -49,6 +53,7 @@ const batchOptions: [DirectoryAction, { title: string; icon: string }][] = [
   ["status", directoryMetadataActions.status],
   ["tag-add", directoryMetadataActions["tag-add"]],
   ["tag-remove", directoryMetadataActions["tag-remove"]],
+  ["export", { title: "导出选中接口", icon: "batch-export" }],
   ["move", directoryStructureActions.move],
 ];
 
@@ -160,6 +165,10 @@ export function DirectoryList(p: {
     const items = selected() as DirectorySelection[];
     if (!owner || !items.length || batch() || w.saving() || w.lifecycle())
       return;
+    if (action === "export" && (w.dirty() || w.running())) {
+      w.say(caption("请先保存项目草稿，再导出选中的定义"));
+      return;
+    }
     batchTrigger = opener;
     batch.set({ action, owner, items });
   }
@@ -265,11 +274,13 @@ export function DirectoryList(p: {
           clear={state.clearFilters}
         />
         <View
+          testID="directory-actions-toolbar"
           style={{
             ...row,
             gap: 3,
             flexWrap: "wrap",
             justifyContent: "flex-end",
+            maxWidth: viewport() ? viewport() + 2 : "100%",
             minWidth: 0,
             marginLeft: "auto",
           }}
@@ -344,6 +355,33 @@ export function DirectoryList(p: {
               ),
             close: () => closeBatch(intent),
           };
+          if (action === "export")
+            return (
+              <ScopedExport
+                w={w}
+                owner={intent.owner}
+                ready={() =>
+                  dialog.current() &&
+                  !w.dirty() &&
+                  !w.running() &&
+                  !w.lifecycle() &&
+                  !w.saving()
+                }
+                close={dialog.close}
+                directory={{
+                  selected: intent.items.map(({ id, kind, name }) => ({
+                    id,
+                    kind:
+                      kind === "http"
+                        ? "api"
+                        : kind === "grpc" || kind === "socketio"
+                          ? kind
+                          : "protocol",
+                    name,
+                  })),
+                }}
+              />
+            );
           return action === "move" || action === "trash" ? (
             <DirectoryStructureDialog
               {...dialog}

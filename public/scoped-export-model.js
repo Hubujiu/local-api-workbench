@@ -3,6 +3,11 @@ export const scopedExportFormats = {
   "apipost-directory": "Apipost 目录 JSON 清单（不是 ZIP）",
   "postman-collection-v2.1": "Postman Collection 2.1（仅请求定义）",
 };
+export const directoryOpenAPIVersions = {
+  openapi31: "OpenAPI 3.1",
+  openapi: "OpenAPI 3.0",
+  swagger2: "Swagger 2.0",
+};
 export const scopedExportLabels = {
   api: "接口",
   protocol: "协议接口",
@@ -86,7 +91,9 @@ export const scopedExportResourceGroups = [
   ["environment", "环境", ["environment"]],
 ];
 export function makeScopedExportInput(format, selected, rebind) {
-  if (!Object.hasOwn(scopedExportFormats, format)) throw Error("导出格式无效");
+  const openapi = Object.hasOwn(directoryOpenAPIVersions, format);
+  if (!openapi && !Object.hasOwn(scopedExportFormats, format))
+    throw Error("导出格式无效");
   if (!selected.length || selected.some((r) => !r))
     throw Error("请明确选择至少一个资源；不会默认导出整个项目");
   if (
@@ -96,6 +103,8 @@ export function makeScopedExportInput(format, selected, rebind) {
     throw Error("Postman 集合仅支持选择接口或目录");
   if (rebind && format === "postman-collection-v2.1")
     throw Error("Postman 格式不支持数据库重绑定选项，请取消勾选");
+  if (openapi && (rebind || selected.some((r) => r.kind !== "api")))
+    throw Error("Swagger 仅支持选择 HTTP 接口");
   return {
     format,
     selection: {

@@ -5636,3 +5636,101 @@ test("native directory batch moving and recycling follow the retained HTTP bindi
     },
   ]);
 });
+
+test("native directory export keeps the table selection pinned and only includes HTTP in the chosen Swagger version", async () => {
+  const data = directoryListFixture(origin);
+  const previewSelection = [{ kind: "api", id: "write" }];
+  const document = {
+    openapi: "3.1.0",
+    info: { title: "目录接口", version: "1" },
+    paths: { "/submit": { post: { summary: "保存订单" } } },
+  };
+  const preview = {
+    projectId: "demo",
+    format: "openapi31",
+    configRevision: 6,
+    documentBytes: new TextEncoder().encode(JSON.stringify(document)).length,
+    warnings: ["所选定义可能包含认证和变量"],
+    options: { modelNameMode: "namespaced", databaseMode: null },
+    scope: {
+      requested: previewSelection,
+      dependencies: [],
+      included: previewSelection,
+      omitted: ["history", "runs"],
+      digest: "d".repeat(64),
+    },
+  };
+  const app = await open("./binary-response-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server({
+        ...data,
+        configRevision: 6,
+        protocols: [{ ...data.protocols[0], folder: "业务/订单" }],
+      }),
+      ["POST " + origin + "/api/projects/demo/export-preview"]: {
+        body: preview,
+      },
+      ["POST " + origin + "/api/projects/demo/export-selection"]: {
+        body: { ...preview, document },
+      },
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:write");
+  await app.press("id:directory-select-sse:stream");
+  await app.press("id:directory-batch-export");
+  await app.waitFor("id:scoped-export-selection");
+  expect(app.enabled("id:scoped-export-format-postman-collection-v2.1")).toBe(
+    false,
+  );
+  expect(app.shows("id:scoped-export-tab-interface")).toBe(false);
+  await app.press("id:scoped-export-format-openapi");
+  await app.waitFor("text:/Swagger 将导出 1 个 HTTP 接口/");
+  await app.press("id:scoped-export-version");
+  expect(app.shows("id:scoped-export-version-swagger2")).toBe(true);
+  await app.press("id:scoped-export-version-openapi31");
+  expect(app.requests().every((r) => r.method === "GET")).toBe(true);
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:scoped-export-confirmation");
+  expect(app.storage()["picked-response"]).toBe(undefined);
+  await app.press("id:scoped-export-accept");
+  await app.press("id:project-form-submit");
+  await app.waitUntil(() => !!app.storage()["picked-response"]);
+  const writes = app
+    .requests()
+    .filter((r) => r.method !== "GET")
+    .map((r) => JSON.parse(r.body!));
+  expect(writes).toEqual([
+    {
+      format: "openapi31",
+      selection: { mode: "explicit", resources: previewSelection },
+    },
+    {
+      format: "openapi31",
+      selection: { mode: "explicit", resources: previewSelection },
+      configRevision: 6,
+      scopeDigest: "d".repeat(64),
+      acceptedDependencies: [],
+    },
+  ]);
+  const saved = JSON.parse(app.storage()["picked-response"]!);
+  expect(saved.name).toBe("默认项目.selected.openapi31.json");
+  expect(
+    JSON.parse(new TextDecoder().decode(Uint8Array.from(saved.bytes))),
+  ).toEqual(document);
+  expect(app.shows("text:已选 2")).toBe(true);
+  await app.setViewport(430, 760);
+  for (const id of [
+    "directory-batch-export",
+    "directory-batch-move",
+    "directory-columns",
+  ]) {
+    const bounds = app.layout("id:" + id)!;
+    expect(bounds.x + bounds.width <= 418).toBe(true);
+  }
+});
