@@ -4242,3 +4242,164 @@ test("settings file sources keep the system folder independent of the file and o
   expect(app.value("id:workspace-document-text")).toBe(doc);
   expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
 });
+
+async function openNativeProjectForm(app: Awaited<ReturnType<typeof open>>) {
+  await app.waitFor("id:new-project");
+  await app.press("id:new-project");
+  await app.press("id:project-menu-create");
+  await app.waitFor("id:create-project-name");
+}
+
+test("native creation matches the blue form, sends name, directory and multiline description once, and verifies adoption", async () => {
+  const endpoint = origin + "/api/projects";
+  const input = {
+    name: "新目录 😀",
+    directory: "/local/自选 目录",
+    description: "两行 & 空格\n第二行",
+  };
+  const created = fixtureProject({
+    ...input,
+    id: "created",
+    requests: [],
+    configRevision: 1,
+    _diskFingerprint: "new-on-disk",
+  });
+  let posted = false;
+  const old = { id: "demo", name: "默认项目" };
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["GET " + endpoint]: () => ({
+        body: posted ? [old, { id: created.id, name: created.name }] : [old],
+      }),
+      ["POST " + endpoint]: () => {
+        posted = true;
+        return { status: 201, body: created };
+      },
+      ["GET " + endpoint + "/created"]: { body: created },
+    },
+  });
+  await app.waitFor("id:url");
+  await openNativeProjectForm(app);
+  const rect = (id: string) => {
+    const b = app.layout("id:" + id)!;
+    return [b.x, b.y, b.width, b.height].map(Math.round);
+  };
+  expect(rect("create-project-name")).toEqual([502, 403, 560, 32]);
+  expect(rect("create-project-path")).toEqual([502, 486, 440, 32]);
+  expect(rect("create-project-pick")).toEqual([950, 486, 112, 32]);
+  expect(rect("create-project-description")).toEqual([502, 570, 560, 71]);
+  await app.drag("id:create-description-height", { x: 0, y: 48 });
+  expect(rect("create-project-description")[3]).toBe(119);
+  await app.drag("id:create-description-height", { x: 0, y: -150 });
+  expect(rect("create-project-description")[3]).toBe(71);
+  await app.type("id:create-project-name", input.name);
+  await app.type("id:create-project-path", input.directory);
+  await app.type("id:create-project-description", input.description);
+  expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
+  await app.keyboard.press("mod+s");
+  await app.waitFor("id:welcome-title");
+  await app.waitUntil(() => !app.shows("id:create-project-dialog"));
+  expect(app.storage()["native.project"]).toBe(created.id);
+  expect(app.storage()["project-create-needs-review"]).toBe(undefined);
+  expect(
+    app
+      .requests()
+      .filter((r) => r.method !== "GET")
+      .map((r) => [r.url, JSON.parse(r.body!)]),
+  ).toEqual([[endpoint, input]]);
+});
+
+test("an unconfirmed native creation survives form dismissal and a restarted window until a successful explicit registry review", async () => {
+  const url = origin + "/api/projects",
+    key = "project-create-needs-review";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 760,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + url]: {
+        status: 200,
+        body: fixtureProject({
+          name: "新项目",
+          id: "wrong-status",
+          requests: [],
+          configRevision: 1,
+          _diskFingerprint: "valid-looking",
+        }),
+      },
+    },
+  });
+  await app.waitFor("id:url");
+  await openNativeProjectForm(app);
+  await app.press("id:create-project-submit");
+  await app.waitFor("id:create-project-review");
+  expect(app.enabled("id:create-project-submit")).toBe(false);
+  expect(app.storage()[key]).toBe("1");
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:url");
+  const restarted = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 760,
+    platform: "linux",
+    network: server(),
+    storage: app.storage(),
+  });
+  await restarted.waitFor("id:url");
+  await openNativeProjectForm(restarted);
+  await restarted.waitFor("id:create-project-review");
+  await restarted.keyboard.press("mod+s");
+  expect(restarted.storage()[key]).toBe("1");
+  await restarted.press("id:create-project-review");
+  await restarted.waitFor("label:已核对，开始新的创建");
+  expect(restarted.enabled("id:create-project-submit")).toBe(false);
+  await restarted.press("id:create-project-review");
+  await restarted.waitUntil(() =>
+    restarted.enabled("id:create-project-submit"),
+  );
+  expect(restarted.storage()[key]).toBe(undefined);
+  expect(restarted.requests().filter((r) => r.method !== "GET")).toEqual([]);
+  expect(app.requests().filter((r) => r.method === "POST").length).toBe(1);
+});
+
+test("a native creation receipt arriving after Escape cannot open a project in a later form or cause a second POST", async () => {
+  const endpoint = origin + "/api/projects",
+    old = { id: "demo", name: "默认项目" };
+  const created = fixtureProject({
+    id: "pending",
+    name: "新项目",
+    requests: [],
+    configRevision: 1,
+    _diskFingerprint: "created-on-disk",
+  });
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1100,
+    height: 800,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["GET " + endpoint]: { body: [old] },
+      ["POST " + endpoint]: { status: 201, body: created, delay: 1050 },
+    },
+  });
+  await app.waitFor("id:url");
+  await openNativeProjectForm(app);
+  await app.press("id:create-project-submit");
+  await app.waitUntil(() =>
+    app.requests().some((r) => r.method === "POST" && r.url === endpoint),
+  );
+  expect(app.storage()["project-create-needs-review"]).toBe("1");
+  await app.keyboard.press("Escape");
+  await openNativeProjectForm(app);
+  await app.waitFor("id:create-project-review");
+  await app.keyboard.press("mod+s");
+  expect(app.storage()["native.project"]).toBe("demo");
+  expect(app.requests().filter((r) => r.method === "POST").length).toBe(1);
+  expect(app.requests().some((r) => r.url.endsWith("/projects/pending"))).toBe(
+    false,
+  );
+});

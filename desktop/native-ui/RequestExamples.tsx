@@ -1,5 +1,5 @@
+import { VerticalResizeGrip } from "./VerticalResizeGrip";
 import {
-  PanResponder,
   Scroll,
   Text,
   View,
@@ -396,18 +396,6 @@ export function DebugExamples(p: { w: Workspace }) {
       0,
     );
   const height = signal(160);
-  function resize(value: number) {
-    height.set(Math.max(160, Math.min(2400, Math.round(value))));
-  }
-  let startHeight = 160;
-  const drag = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: () => {
-      startHeight = height();
-    },
-    onPanResponderMove: (_e, g) => resize(startHeight + g.dy),
-    onPanResponderRelease: (_e, g) => resize(startHeight + g.dy),
-  });
   return (
     <Scroll style={{ flex: 1 }}>
       <View
@@ -519,59 +507,14 @@ export function DebugExamples(p: { w: Workspace }) {
               borderColor: invalid() ? colors().red : colors().line,
             }}
           />
-          <View
-            {...drag.panHandlers}
-            testID="example-resize"
-            role="adjustable"
-            accessibilityLabel="响应示例正文高度"
-            accessibilityValue={{
-              min: 160,
-              max: 2400,
-              now: height(),
-              text: height() + " 像素",
-            }}
-            focusable
-            captureKeys={["ArrowUp", "ArrowDown", "Home"]}
-            onKeyDown={(e) => {
-              if (e.key === "Home") resize(160);
-              else if (e.key === "ArrowUp" || e.key === "ArrowDown")
-                resize(height() + (e.key === "ArrowDown" ? 16 : -16));
-            }}
-            style={{
-              position: "absolute",
-              right: 1,
-              bottom: 1,
-              width: 14,
-              height: 14,
-              alignItems: "flex-end",
-              justifyContent: "flex-end",
-              cursor: "ns-resize",
-            }}
-            focusVisibleStyle={{ outlineWidth: 2, outlineColor: colors().blue }}
-          >
-            <View
-              style={{
-                position: "absolute",
-                right: 2,
-                bottom: 3,
-                width: 8,
-                height: 1,
-                backgroundColor: colors().muted,
-                transform: [{ rotate: "-45deg" }],
-              }}
-            />
-            <View
-              style={{
-                position: "absolute",
-                right: 1,
-                bottom: 2,
-                width: 4,
-                height: 1,
-                backgroundColor: colors().muted,
-                transform: [{ rotate: "-45deg" }],
-              }}
-            />
-          </View>
+          <VerticalResizeGrip
+            id="example-resize"
+            label="响应示例正文高度"
+            height={height()}
+            change={height.set}
+            min={160}
+            max={2400}
+          />
         </View>
         <If when={invalid()}>
           {() => (

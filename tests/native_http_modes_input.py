@@ -1,5 +1,6 @@
 """Native pointer and keyboard coverage of HTTP modes with an isolated loopback peer."""
 
+from native_window_input import window_controls
 import json
 import threading
 import time
@@ -8,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 
 def exercise_http_modes(win, keys, paste, capture, project, pixel, command, until):
+    roles, inputs, locate, named_click, _, fill = window_controls(win, keys, paste, until)
     hits = []
     hold = threading.Event()
     release = threading.Event()
@@ -59,7 +61,7 @@ def exercise_http_modes(win, keys, paste, capture, project, pixel, command, unti
         return None
 
     def confirm_load():
-        click(359, 581)
+        named_click("开始压测", roles.PUSH_BUTTON)
         y = until(dark_action, "the load confirmation over the original window")
         click(731, y)
 
@@ -115,13 +117,13 @@ def exercise_http_modes(win, keys, paste, capture, project, pixel, command, unti
         until(lambda: len(project()["history"]) == len(original["history"]) + 2, "the case response history")
         capture(win, "case-result")
 
-        click(407, 112)
-        replace(600, 157, address + "/load?row={{id}}")
-        click(549, 112)
-        replace(914, 339, "2")
-        replace(553, 494, "id\nA\nB")
+        named_click("调试", roles.PAGE_TAB)
+        fill("请求 URL", address + "/load?row={{id}}", inputs)
+        named_click("一键压测", roles.PAGE_TAB)
+        fill("请求数 / 上限", "2", inputs)
+        fill("参数化 CSV 数据", "id\nA\nB", inputs)
         capture(win, "load")
-        click(359, 581)
+        named_click("开始压测", roles.PUSH_BUTTON)
         until(dark_action, "the confirmation before dispatch")
         key("Escape")
         assert len(hits) == 1
@@ -132,7 +134,7 @@ def exercise_http_modes(win, keys, paste, capture, project, pixel, command, unti
         capture(win, "load-result")
 
         hold.set()
-        replace(914, 339, "3")
+        fill("请求数 / 上限", "3", inputs)
         confirm_load()
         until(lambda: len(hits) == 4, "the first pending iteration")
         click(446, 584)

@@ -1,4 +1,5 @@
 """Locate and exercise named controls in the isolated GTK accessibility tree."""
+import re
 import time
 
 
@@ -46,3 +47,18 @@ def window_controls(win, keys, paste, until):
         paste(text)
 
     return Atspi.Role, inputs, locate, click, key, fill
+
+
+def select_system_folder(folder, keys, key, paste, command, until):
+    def folder_window():
+        tree = command(["xwininfo","-root","-tree"],capture_output=True,text=True).stdout
+        match = re.search(r'^\s*(0x\w+) "Select Folder"',tree,re.MULTILINE)
+        return match.group(1) if match else None
+    chooser = until(folder_window,"the GTK folder chooser")
+    keys("windowraise",chooser,"windowfocus","--sync",chooser)
+    # Browse from Home in the fresh system picker, then select a typed path.
+    key("alt+Home")
+    key("ctrl+l")
+    paste(str(folder))
+    key("Return")
+    until(lambda: not folder_window(), "the system picker accepting the selected folder")

@@ -1,10 +1,9 @@
 """Drive manual project import through the actual NSH form, GTK picker and persisted local API."""
 import json
-import re
 from pathlib import Path
 import tempfile
 import time
-from native_window_input import window_controls
+from native_window_input import window_controls, select_system_folder
 
 
 def exercise_manual_import(win, keys, paste, capture, project, api, command, until):
@@ -103,18 +102,7 @@ def exercise_manual_import(win, keys, paste, capture, project, api, command, unt
         click("Apipost 原版目录", roles.RADIO_BUTTON)
         vendor_fixture = Path(__file__).resolve().parent / "fixtures/original-offline2/directory"
         click("选择本地项目目录", roles.PUSH_BUTTON)
-        def folder_window():
-            tree = command(["xwininfo","-root","-tree"],capture_output=True,text=True).stdout
-            match = re.search(r'^\s*(0x\w+) "Select Folder"',tree,re.MULTILINE)
-            return match.group(1) if match else None
-        chooser = until(folder_window,"the GTK folder chooser")
-        keys("windowraise",chooser,"windowfocus","--sync",chooser)
-        # Browse from Home in the fresh system picker, then select a typed path.
-        key("alt+Home")
-        key("ctrl+l")
-        paste(str(vendor_fixture))
-        key("Return")
-        until(lambda: not folder_window(), "the system picker accepting the selected folder")
+        select_system_folder(vendor_fixture, keys, key, paste, command, until)
         until(lambda: locate(vendor_fixture.name, None), "the directory returned from the native host")
         assert not any(r["name"]=="Native Echo" for r in project()["requests"])
         click("导入", roles.PUSH_BUTTON)

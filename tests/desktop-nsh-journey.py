@@ -15,6 +15,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+from native_project_creation_input import exercise_project_creation
 from native_manual_import_input import exercise_manual_import, exercise_settings_file_import
 from native_window_input import window_controls
 from native_document_input import exercise_documents
@@ -33,7 +34,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -47,7 +48,7 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
 
-    if manual_import or settings_import:
+    if manual_import or settings_import or project_creation:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
     if reduced_motion:
@@ -446,6 +447,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if project_creation:
+            exercise_project_creation(win, keys, paste_text, capture, plan_records, session_api, command, until)
+            return
         if settings_import:
             exercise_settings_file_import(win, keys, paste_text, capture, plan_records, session_api, command, until)
             return
@@ -559,6 +563,7 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--project-creation", action="store_true")
     parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
@@ -571,7 +576,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import)
-    journeys = ("settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation)
+    journeys = ("project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

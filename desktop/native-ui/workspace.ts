@@ -292,6 +292,7 @@ export function createWorkspace(session: string, desktop?: any) {
     method = "GET",
     data?: unknown,
     signal?: AbortSignal,
+    expectedStatus?: number,
   ) {
     const reply = await transport("/api" + path, {
       method,
@@ -309,6 +310,8 @@ export function createWorkspace(session: string, desktop?: any) {
         ),
         { importRejected: value.import_rejected === true },
       );
+    if (expectedStatus !== undefined && reply.status !== expectedStatus)
+      throw Error("本地服务返回的状态与操作不匹配");
     return value;
   }
   const projectPath = () => "/projects/" + encodeURIComponent(project()!.id);
@@ -619,7 +622,11 @@ export function createWorkspace(session: string, desktop?: any) {
     }
     return String(draft.examples.indexOf(item));
   }
-  async function choose(id: string) {
+  async function choose(
+    id: string,
+    creation?: { current: () => boolean; registry: RecordData[] },
+  ) {
+    if (creation && !creation.current()) return false;
     const checkpoint = importGuard.reloadCheckpoint();
     const epoch = ++generation,
       version = change;
@@ -628,12 +635,14 @@ export function createWorkspace(session: string, desktop?: any) {
       Storage.getItem("native.request." + id),
       Storage.getItem("native.env." + id),
     ]);
-    if (disposed || epoch !== generation) return;
+    if (disposed || epoch !== generation || (creation && !creation.current()))
+      return false;
     if (version !== change && dirty())
       throw Error("切换期间草稿已变化，请重新确认");
     if (data?.id !== id || !Array.isArray(data.requests))
       throw Error("载入的项目身份不匹配");
     importGuard.acknowledgeReload(id, checkpoint);
+    if (creation) projects.set(creation.registry);
     change = 0;
     exampleRevision.set(0);
     projectEdited.set(false);
@@ -675,6 +684,7 @@ export function createWorkspace(session: string, desktop?: any) {
     const first = requests().find((r) => r.id === lastRequest) || requests()[0];
     if (first) select(first.id);
     await Storage.setItem("native.project", id);
+    return true;
   }
   async function start() {
     try {
@@ -1890,11 +1900,6 @@ export function createWorkspace(session: string, desktop?: any) {
     checkDraft(draft.id);
     edit({ bodyType: "json", body: JSON.stringify(data.sample, null, 2) });
   }
-  async function newProject(name: string) {
-    const added = await api("/projects", "POST", { name: name.trim() });
-    projects.set(await api("/projects"));
-    await choose(added.id);
-  }
   function act(fn: () => unknown) {
     try {
       Promise.resolve(fn()).catch((e: Error) => say(e.message));
@@ -1939,7 +1944,6 @@ export function createWorkspace(session: string, desktop?: any) {
     say,
     act,
     setTheme,
-    newProject,
     choose,
     select,
     closeTab,

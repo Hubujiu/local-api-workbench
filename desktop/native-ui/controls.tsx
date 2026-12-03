@@ -261,6 +261,7 @@ export function Field(p: {
   placeholder?: string;
   style?: any;
   multiline?: boolean;
+  maxLength?: number;
   readonly?: boolean;
   disabled?: boolean;
   secret?: boolean;
@@ -341,6 +342,7 @@ export function Field(p: {
       readonly={p.readonly}
       disabled={p.disabled}
       multiline={p.multiline}
+      maxLength={p.maxLength}
       autoCapitalize="none"
       autoCorrect={false}
       style={{

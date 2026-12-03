@@ -3,6 +3,8 @@ import {
   WorkspaceTabMenu,
   type WorkspaceTab,
 } from "./WorkspaceTabs";
+import { ProjectCreation } from "./ProjectCreation";
+import { projectCreationState } from "./project-creation";
 import { ProjectTopMenu } from "./ProjectTopMenu";
 import { ProjectImport } from "./ProjectImport";
 import { WorkspaceWelcome } from "./WorkspaceWelcome";
@@ -177,7 +179,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     pane: Pane;
     opener: any;
   } | null>(null);
-  let importButton: any, newProjectButton: any;
+  const creation = projectCreationState();
+  const createDialog = signal<{ owner?: string; opener?: any } | null>(null);
+  let importButton: any;
   const topMenuOpen = signal(false);
   const popup = signal(""),
     search = signal(""),
@@ -288,6 +292,16 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   });
   const show = (name: string, anchor?: any, offline = false) => {
     const seq = ++panelSequence;
+    if (name === "newProject") {
+      if (w.running() || w.saving() || w.lifecycle()) return;
+      if (w.project() && w.exampleDrafts.pending(w.project()!.requests)) {
+        w.say("请先修正或撤回无效的响应示例正文，再新建项目");
+        return;
+      }
+      popup.set("");
+      createDialog.set({ owner: w.project()?.id, opener: anchor });
+      return;
+    }
     if (name === "file") {
       const id = w.project()?.id;
       if (!id) return;
@@ -393,7 +407,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "create") createOpener?.focus();
     if (name === "trash") refTrash?.focus();
     if (name === "appearance") refAppearance?.focus();
-    if (name === "newProject") newProjectButton?.focus();
   };
   const settingsPage = w.settingsSection;
   function enterPage(page: Pane, section = "basic") {
@@ -993,28 +1006,21 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       dismiss();
     }
   }
-  async function createNamed() {
-    const name = input().trim();
-    if (popup() === "newProject") {
-      if (!(await allowLeave())) return;
-      await w.newProject(name);
-      protocol.set("");
-    } else {
-      const owner = w.project();
-      if (!owner) return;
-      const path = allocateFolderPath(
-        reservedFolderPaths(owner),
-        folderTarget(),
-        name,
-      );
-      const settings = {
-        ...owner.settings,
-        folderDisplayNames: { ...owner.settings?.folderDisplayNames },
-      };
-      setFolderDisplayName(settings, path, name);
-      w.updateProject({ folders: [...(owner.folders || []), path], settings });
-      closed.set(closed().filter((f) => f !== folderTarget()));
-    }
+  function createFolder() {
+    const owner = w.project();
+    if (!owner) return;
+    const path = allocateFolderPath(
+      reservedFolderPaths(owner),
+      folderTarget(),
+      input().trim(),
+    );
+    const settings = {
+      ...owner.settings,
+      folderDisplayNames: { ...owner.settings?.folderDisplayNames },
+    };
+    setFolderDisplayName(settings, path, input().trim());
+    w.updateProject({ folders: [...(owner.folders || []), path], settings });
+    closed.set(closed().filter((f) => f !== folderTarget()));
     dismiss();
   }
   w.desktop?.onCloseRequested?.(async ({ quit = false } = {}) => {
@@ -1185,7 +1191,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const popupTitle = () =>
     (
       ({
-        newProject: "新建项目",
         folder: "新建目录",
         share: "分享接口",
         trash: "回收站",
@@ -1270,10 +1275,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             disabled={
               !w.project() || !!w.running() || w.saving() || !!w.lifecycle()
             }
-            create={(opener) => {
-              newProjectButton = opener;
-              show("newProject");
-            }}
+            create={(opener) => show("newProject", opener)}
             importProject={(opener) => show("file", opener)}
           />
         </View>
@@ -2365,7 +2367,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             </Scroll>
                           )}
                         </If>
-                        <If when={["newProject", "folder"].includes(popup())}>
+                        <If when={popup() === "folder"}>
                           {() => (
                             <View style={{ gap: 8 }}>
                               <Field
@@ -2378,7 +2380,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                 label="创建"
                                 primary
                                 disabled={!input().trim()}
-                                onPress={() => w.act(createNamed)}
+                                onPress={() => w.act(createFolder)}
                               />
                             </View>
                           )}
@@ -2720,6 +2722,29 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             </View>
           </View>
         )}
+      </If>
+      <If when={createDialog()}>
+        {() => {
+          const form = createDialog()!;
+          return (
+            <ProjectCreation
+              w={w}
+              state={creation}
+              prepare={allowLeave}
+              active={() => createDialog() === form}
+              adopted={() => {
+                protocol.set("");
+                focusWorkspaceTab();
+              }}
+              close={(restore = true) => {
+                if (createDialog() !== form) return;
+                createDialog.set(null);
+                if (restore && w.project()?.id === form.owner)
+                  setTimeout(() => form.opener?.focus(), 0);
+              }}
+            />
+          );
+        }}
       </If>
       <If when={manualActive()}>
         {() => {
