@@ -1,7 +1,10 @@
 """Verify the native protocol tools against an isolated TCP peer and system picker."""
 import base64
+import json
+from pathlib import Path
 import queue
 import socketserver
+import subprocess
 import threading
 import time
 
@@ -120,3 +123,104 @@ def exercise_protocol_tools(win, keys, paste, capture, project, command, until, 
         finally:
             fixture.shutdown()
             worker.join(timeout=5)
+
+
+MANAGER_PEERS = """
+import { createServer } from 'node:http';
+import { Server as SocketIO } from 'socket.io';
+import * as grpc from '@grpc/grpc-js';
+const http = createServer();
+const socket = new SocketIO(http);
+socket.on('connection', (peer) => peer.on('echo', (message) => peer.emit('echo', message)));
+const rpc = new grpc.Server();
+rpc.addService({ chat: {
+  path: '/manager.Echo/Chat', requestStream: true, responseStream: true,
+  requestSerialize: (data) => data, requestDeserialize: (data) => data,
+  responseSerialize: (data) => data, responseDeserialize: (data) => data,
+}}, { chat(call) {
+  call.on('data', (data) => call.write(data));
+  call.on('end', () => call.end());
+}});
+const [ioPort, rpcPort] = await Promise.all([
+  new Promise((resolve) => http.listen(0, '127.0.0.1', () => resolve(http.address().port))),
+  new Promise((resolve, reject) => rpc.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(),
+    (error, port) => error ? reject(error) : resolve(port))),
+]);
+console.log(JSON.stringify({ ioPort, rpcPort }));
+"""
+
+
+def exercise_protocol_managers(win, keys, paste, capture, project, api, until, package):
+    roles, inputs, locate, click, _, fill = window_controls(win, keys, paste, until)
+    button = roles.PUSH_BUTTON
+    menu = roles.MENU_ITEM, roles.RADIO_MENU_ITEM
+    owner = project()["id"]
+    base = "/projects/" + owner
+    root = Path(__file__).resolve().parents[1]
+
+    def shot(name):
+        keys("mousemove", "--window", win, "13", "19")
+        time.sleep(.24)
+        capture(win, name)
+
+    def open_tool(name):
+        click("协议工具", button)
+        click(name, menu)
+
+    with subprocess.Popen([str(package.resolve() / "resources/node"), "--input-type=module", "-e", MANAGER_PEERS],
+                          cwd=root, stdout=subprocess.PIPE, text=True) as peers:
+        try:
+            ports = json.loads(peers.stdout.readline())
+            socket_name = "本地 Socket.IO 会话"
+            grpc_name = "本地 gRPC 双向流"
+            socket_id = "manager-local-socket"
+            grpc_id = "manager-local-grpc"
+            api(base + "/socketio-definitions", {
+                "id": socket_id, "name": socket_name, "url": f"http://127.0.0.1:{ports['ioPort']}",
+                "path": "/socket.io/", "transport": "websocket", "version": 4, "events": ["echo"],
+            })
+            api(base + "/grpc-definitions", {
+                "id": grpc_id, "name": grpc_name, "target": f"grpc://127.0.0.1:{ports['rpcPort']}",
+                "service": "manager.Echo", "method": "Chat", "timeoutMs": 30000,
+                "proto": 'syntax="proto3"; package manager; service Echo { rpc Chat(stream Note) returns (stream Note); } message Note { string text=1; }',
+            })
+            io = api(base + "/socketio-sessions", {"definitionId": socket_id})
+            until(lambda: api(base + "/socketio-sessions/" + io["id"])["state"] == "open", "the owned Socket.IO fixture session")
+
+            keys("windowsize", "--sync", win, "1363", "1023")
+            click("重新加载项目", button)
+            open_tool("Socket.IO 会话管理")
+            until(lambda: locate(socket_name, button), "the saved Socket.IO definition")
+            click("列出已有会话", button)
+            click("选择已有会话", button)
+            click(socket_name + " · 已连接", menu)
+            click("刷新会话", button)
+            until(lambda: locate("已连接", roles.LABEL) and locate("会话回执", inputs), "the scoped Socket.IO receipt")
+            shot("socketio-session-manager")
+            click("在定义中核对", button)
+            until(lambda: locate("会话记录与入站确认", button) and locate("刷新会话", button), "opening the chosen Socket.IO session in its definition")
+            assert len(api(base + "/socketio-sessions")) == 1
+            assert api(base + "/socketio-sessions/" + io["id"])["state"] == "open"
+
+            grpc = api(base + "/grpc-sessions", {"definitionId": grpc_id})
+            open_tool("gRPC 调用与会话管理")
+            fill("会话 ID", grpc["id"], inputs)
+            click("刷新会话", button)
+            until(lambda: locate("流式调用中", roles.LABEL) and locate("会话回执", inputs), "the owned gRPC stream receipt")
+            shot("grpc-session-manager")
+            click("切换主题", button)
+            keys("windowsize", "--sync", win, "430", "760")
+            for caption in ("刷新会话", "在定义中核对"):
+                point = until(lambda: locate(caption, button), "the compact management control " + caption)
+                assert 45 < point[0] < 422, (caption, point)
+            shot("grpc-session-manager-dark-430")
+            keys("windowsize", "--sync", win, "1363", "1023")
+            click("在定义中核对", button)
+            until(lambda: locate("原会话 ID", inputs) and locate("已连接", roles.LABEL), "opening the exact active gRPC stream")
+            receipt = api(base + "/grpc-sessions/" + grpc["id"])
+            assert receipt["id"] == grpc["id"] and receipt["lifecycle"] == "active" and not receipt["requestMessages"]
+        except Exception:
+            shot("protocol-manager-failure")
+            raise
+        finally:
+            peers.terminate()

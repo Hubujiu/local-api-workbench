@@ -586,7 +586,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       menuAnchor.set({ x, y, ...(beside ? {} : { pointer: center - x }) });
     });
   });
-  function openProtocol(name: string, saved?: RecordData) {
+  function openProtocol(name: string, saved?: RecordData, session?: string) {
     const project = w.project();
     const owner = project?.id;
     if (!owner) return;
@@ -606,6 +606,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         saved?.type === "tcp" ? project.settings?.tcpWorkspaces?.[saved.id] : undefined,
       );
     if (!wires().includes(tab)) wires.set([...wires(), tab]);
+    if (session && saved) {
+      tab.inspectSession.set(session);
+      if (tab.stream) tab.streamMode.set(true);
+    }
     protocol.set(tab.tabId);
     w.pane.set("apis");
   }
@@ -2200,12 +2204,16 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                     draft={captureDraft}
                                     session={globalProtocolSession}
                                     capture={protocolCapture}
+                                    known={projectWires().flatMap((tab) => {
+                                      const id = tab.stream?.snapshot().sessionId;
+                                      return id ? [{ id, definitionId: tab.id, label: tab.def().name || id }] : [];
+                                    })}
                                     close={() => {
                                       w.pane.set("apis");
                                       focusWorkspaceTab();
                                     }}
-                                    open={(type, definition) =>
-                                      openProtocol(protocolNames[type], definition)
+                                    open={(type, definition, session) =>
+                                      openProtocol(protocolNames[type], definition, session)
                                     }
                                   />
                                 )}

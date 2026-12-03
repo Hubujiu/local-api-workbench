@@ -74,6 +74,21 @@ export async function exerciseLocalTransports(app: App, peers: Peers) {
   expect(app.enabled("id:socketio-ack")).toBe(false);
   await app.press("id:protocol-connect");
   await app.waitFor("text:closed", { timeout: 7000 });
+  await app.press("id:protocol-tools-menu");
+  await app.press("id:protocol-tool-socketio");
+  await app.press("id:manager-session-list");
+  await app.waitFor("id:manager-session-select");
+  await app.press("id:manager-session-select");
+  await app.press("text:原生事件调试 · 已结束");
+  await app.press("id:manager-session-check");
+  await app.waitFor("id:manager-session-receipt");
+  const socketReceipt = JSON.parse(app.value("id:manager-session-receipt")!);
+  expect(socketReceipt.state).toBe("closed");
+  expect(socketReceipt.definition.name).toBe("原生事件调试");
+  await app.press("id:manager-refresh-runs");
+  await app.waitUntil(() => app.enabled("id:manager-refresh-runs"));
+  await app.press("id:manager-session-open");
+  await app.waitFor("id:socketio-refresh");
   await start("gRPC", peers.grpc);
   await app.paste("label:Proto 定义", {
     text: 'syntax="proto3"; package demo; service Echo {rpc Say(Note) returns(Note);} message Note {string text=1;}',
@@ -178,6 +193,21 @@ async function exerciseGrpcStreams(app: App) {
   await app.press(control("start"));
   await send("双向一");
   await refreshUntil("响应 1");
+  await app.press("text:恢复会话");
+  const knownSession = app.value(control("id"));
+  expect(typeof knownSession).toBe("string");
+  await app.press("id:protocol-tools-menu");
+  await app.press("id:protocol-tool-grpc");
+  await app.press("id:manager-session-select");
+  await app.press("id:manager-session-select-" + knownSession);
+  await app.press("id:manager-session-check");
+  await app.waitFor("id:manager-session-receipt");
+  const grpcReceipt = JSON.parse(app.value("id:manager-session-receipt")!);
+  expect(grpcReceipt.lifecycle).toBe("active");
+  expect(grpcReceipt.method).toBe("Chat");
+  await app.press("id:manager-session-open");
+  await app.waitFor(control("id"));
+  expect(app.value(control("id"))).toBe(grpcReceipt.id);
   await app.press("id:grpc-mode-call");
   await app.press("id:grpc-mode-stream");
   await app.press("text:连接设置");

@@ -1,4 +1,4 @@
-import { Scroll, View, cleanup, signal } from "nsh";
+import { Scroll, View, cleanup, effect, signal } from "nsh";
 import {
   Button,
   Choice,
@@ -101,6 +101,24 @@ export function SocketIOEditor(p: {
       }
     });
   }
+  effect(() => {
+    const id = tab.inspectSession();
+    if (!id || locked()) return;
+    tab.inspectSession.set("");
+    recovery.set(true);
+    act(async () => {
+      if (session()?.id !== id) {
+        if (online() || s().uncertainStart || s().stopProblems.length)
+          throw Error("请先核对当前定义中的原会话");
+        await controller.list();
+        if (!mounted) return;
+        const match = s().sessions.find((entry: RecordData) => entry.id === id && entry.definition?.id === tab.id);
+        if (!match) throw Error("会话已变化，请刷新后重新选择");
+        controller.chooseSession(id);
+      }
+      await controller.poll();
+    });
+  });
   function edit(field: string, v: string | number | boolean) {
     try {
       controller.edit(field, v);

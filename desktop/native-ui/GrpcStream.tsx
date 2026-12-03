@@ -138,6 +138,16 @@ export function GrpcStream(p: {
       stream.publish();
     });
   }
+  effect(() => {
+    const id = tab.inspectSession();
+    if (!id || !stream.ready() || pending()) return;
+    tab.inspectSession.set("");
+    recovery.set(true);
+    act(() => {
+      if (s().sessionId !== id) controller.edit("sessionId", id);
+      return controller.poll();
+    });
+  });
   function start() {
     if (!canStart()) return;
     act(() => {

@@ -119,6 +119,7 @@ export function createWireTab(
         ? createNativeSocketIO(project, def(), !!saved, editor)
         : undefined,
     streamMode: signal(false),
+    inspectSession: signal(""),
     session: signal(""),
     text: signal(""),
     output: signal<RecordData | null>(null),

@@ -1,4 +1,12 @@
-import { Scroll, View, computed, reduceMotion, signal, windowSize } from "nsh";
+import {
+  Scroll,
+  View,
+  cleanup,
+  computed,
+  reduceMotion,
+  signal,
+  windowSize,
+} from "nsh";
 import { Menu, MenuItem } from "nsh/base";
 import { protocolStatus } from "../../public/protocol-history-model.js";
 import {
@@ -12,6 +20,10 @@ import {
   row,
 } from "./controls";
 import { WireResponseCode } from "./WireResponseCode";
+import {
+  ProtocolManagerSessions,
+  type KnownProtocolSession,
+} from "./ProtocolManagerSessions";
 import type { NativeProtocolSession } from "./native-protocol-session";
 import type { CaptureTarget, NativeProtocolCapture } from "./protocol-capture";
 import type { RecordData, Workspace } from "./workspace";
@@ -603,7 +615,8 @@ function CaptureWorkbench(p: {
 function ProtocolCatalog(p: {
   w: Workspace;
   kind: "socketio" | "grpc";
-  open: (type: string, definition?: RecordData) => void;
+  known: KnownProtocolSession[];
+  open: (type: string, definition?: RecordData, session?: string) => void;
 }) {
   const settingsKey = () =>
     p.kind === "grpc" ? "grpcDefinitions" : "socketioDefinitions";
@@ -611,12 +624,43 @@ function ProtocolCatalog(p: {
     (p.w.project()?.settings?.[settingsKey()] || []).filter(
       (entry: RecordData) => !entry.deletedAt,
     );
+  const owner = p.w.project()!.id;
+  const fresh = signal<RecordData[] | undefined>(undefined),
+    reading = signal(false),
+    error = signal("");
+  let disposed = false;
+  cleanup(() => (disposed = true));
+  const current = () => !disposed && p.w.project()?.id === owner;
   const records = () =>
-    (p.w.project()?.protocolRuns || [])
+    (fresh() || p.w.project()?.protocolRuns || [])
       .filter((entry: RecordData) => entry.type === p.kind)
       .slice(-10)
       .reverse();
   const name = () => (p.kind === "grpc" ? "gRPC" : "Socket.IO");
+  async function refreshRecords() {
+    if (reading() || !current()) return;
+    reading.set(true);
+    error.set("");
+    try {
+      const items = await p.w.api(
+        "/projects/" + encodeURIComponent(owner) + "/" + p.kind + "-runs",
+      );
+      if (!current()) return;
+      if (
+        !Array.isArray(items) ||
+        items.some(
+          (entry) =>
+            entry?.type !== p.kind || typeof entry.id !== "string" || !entry.id,
+        )
+      )
+        throw Error("运行记录回执不匹配");
+      fresh.set(items);
+    } catch (cause) {
+      if (current()) error.set((cause as Error).message);
+    } finally {
+      if (current()) reading.set(false);
+    }
+  }
   return (
     <View style={{ gap: 12 }}>
       <View style={card()}>
@@ -655,6 +699,13 @@ function ProtocolCatalog(p: {
           )}
         </Each>
       </View>
+      <ProtocolManagerSessions
+        w={p.w}
+        kind={p.kind}
+        known={p.known}
+        definitions={definitions()}
+        open={p.open}
+      />
       <View style={card()}>
         <View
           style={{
@@ -665,11 +716,26 @@ function ProtocolCatalog(p: {
           }}
         >
           <Label bold>{caption("最近运行记录")}</Label>
-          <Button
-            label={caption("查看运行记录")}
-            onPress={() => p.w.pane.set("recent")}
-          />
+          <View style={{ ...row, gap: 4, flexWrap: "wrap" }}>
+            <Button
+              id="manager-refresh-runs"
+              label={caption("刷新记录")}
+              disabled={reading()}
+              onPress={refreshRecords}
+            />
+            <Button
+              label={caption("查看运行记录")}
+              onPress={() => p.w.pane.set("recent")}
+            />
+          </View>
         </View>
+        <If when={error()}>
+          {(message) => (
+            <Label wrap color={colors().amber}>
+              {message()}
+            </Label>
+          )}
+        </If>
         <If when={!records().length}>
           {() => (
             <Label color={colors().muted}>{caption("暂无运行记录")}</Label>
@@ -699,8 +765,9 @@ export function ProtocolTools(p: {
   draft: () => ProtocolCaptureDraft;
   session: NativeProtocolSession;
   capture: NativeProtocolCapture;
+  known: KnownProtocolSession[];
   close: () => void;
-  open: (type: string, definition?: RecordData) => void;
+  open: (type: string, definition?: RecordData, session?: string) => void;
 }) {
   return (
     <Scroll
@@ -737,6 +804,7 @@ export function ProtocolTools(p: {
             <ProtocolCatalog
               w={p.w}
               kind={p.tool as "grpc" | "socketio"}
+              known={p.known}
               open={p.open}
             />
           }
