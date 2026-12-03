@@ -60,6 +60,7 @@ export type Pane =
   | "apis"
   | "directory"
   | "recent"
+  | "protocols"
   | "plans"
   | "shares"
   | "docs"

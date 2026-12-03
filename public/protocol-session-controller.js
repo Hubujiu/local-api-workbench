@@ -1,3 +1,5 @@
+import { copyProjectData } from "./project-data-copy.js";
+
 const phases = new Set([
   "starting",
   "active",
@@ -40,7 +42,7 @@ export function createProtocolSessionController({
     pendingSendId = null,
     sendSequence = 0;
   const status = () => ({
-    snapshot: snapshot ? structuredClone(snapshot) : null,
+    snapshot: snapshot ? copyProjectData(snapshot) : null,
     phase,
     warning:
       warning + (uncertainDelivery ? "。此前发送的远端结果仍未确认" : ""),
@@ -181,7 +183,7 @@ export function createProtocolSessionController({
     sendSequence = Math.max(sendSequence, result.sendSequence ?? 0);
     if (result.session) {
       sessionId = result.sessionId;
-      snapshot = structuredClone(result.session);
+      snapshot = copyProjectData(result.session);
       if (
         snapshot.events.some(
           (event) =>
@@ -289,7 +291,7 @@ export function createProtocolSessionController({
     try {
       const value = await api(endpoint(), "POST", {
         instanceId,
-        definition: structuredClone(definition),
+        definition: copyProjectData(definition),
       });
       if (epoch !== generation) return;
       accept(value);
@@ -334,7 +336,7 @@ export function createProtocolSessionController({
           value.sendReceipt.operationId !== pendingSendId)
       )
         throw Error("发送操作回执身份不匹配");
-      snapshot = structuredClone(validSnapshot(value, owned));
+      snapshot = copyProjectData(validSnapshot(value, owned));
       phase = live(snapshot) ? "active" : "closed";
       if (
         !live(snapshot) ||
@@ -481,7 +483,7 @@ export function createProtocolSessionController({
   }
   function evidence() {
     return {
-      ...(snapshot ? structuredClone(snapshot) : {}),
+      ...(snapshot ? copyProjectData(snapshot) : {}),
       connectionRecovery: {
         instanceId,
         intentId,

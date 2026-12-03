@@ -561,6 +561,23 @@ test("native WebSocket keeps separate messages and sends only the chosen binary 
   expect(app.shows("id:ws-message-format >> text:Hex")).toBe(true);
 });
 
+test("the native protocol tools menu remains reachable on the compact workspace toolbar", async () => {
+  const app = await launch(430, 760);
+  await app.waitFor("id:protocol-tools-menu");
+  await app.waitUntil(() => {
+    const menu = app.layout("id:protocol-tools-menu");
+    return !!menu && !menu.clipped && menu.x + menu.width < 430;
+  });
+  await app.press("id:protocol-tools-menu");
+  await app.press("id:protocol-tool-grpc");
+  await app.waitFor("id:protocol-catalog-create");
+  const back = app.layout("id:protocol-tools-back")!;
+  expect(!back.clipped && back.x + back.width < 430).toBe(true);
+  await app.press("id:protocol-tools-back");
+  await app.waitFor("id:protocol-tools-menu");
+  expect(app.requests().every(({ method }) => method === "GET")).toBe(true);
+});
+
 test("native TCP keeps its client and method linked through one scoped save", async () => {
   const app = await launch(1363, 1023);
   await app.waitFor("id:add-request");

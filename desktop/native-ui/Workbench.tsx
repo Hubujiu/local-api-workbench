@@ -73,6 +73,15 @@ import {
 } from "./Protocols";
 import { mcpTopStatus } from "../../public/mcp-activity-model.js";
 import { ProjectSettings } from "./ProjectSettings";
+import {
+  ProtocolTools,
+  ProtocolToolsMenu,
+  protocolCaptureDraft,
+  type ProtocolCaptureDraft,
+  type ProtocolTool,
+} from "./ProtocolTools";
+import { createNativeProtocolSession } from "./native-protocol-session";
+import { createProtocolCapture } from "./protocol-capture";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
 import { activeFolderPaths } from "../../public/folder-tree.js";
@@ -162,6 +171,30 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     p.session || globalThis.process?.env?.LOCAL_API_NATIVE_SESSION || "",
     p.desktop,
   );
+  const globalProtocolSession = createNativeProtocolSession(w);
+  const protocolCapture = createProtocolCapture(w);
+  const protocolTool = signal<ProtocolTool>("capture");
+  const protocolCaptureDrafts = new Map<string, ProtocolCaptureDraft>();
+  cleanup(globalProtocolSession.dispose);
+  function captureDraft() {
+    const owner = w.project()!;
+    let draft = protocolCaptureDrafts.get(owner.id);
+    if (!draft) {
+      const definition = owner.protocols?.find((entry: RecordData) => !entry.deletedAt && entry.id === activeWire()?.id);
+      draft = protocolCaptureDraft(definition);
+      protocolCaptureDrafts.set(owner.id, draft);
+    }
+    return draft;
+  }
+  function openProtocolTool(tool: ProtocolTool) {
+    if (!w.project()) return;
+    protocolTool.set(tool);
+    if (tool === "capture") {
+      captureDraft();
+      void globalProtocolSession.initialize();
+    }
+    w.pane.set("protocols");
+  }
   const planWorkspaces = new Map<string, NativePlans>();
   const planSeed = signal<RecordData | null>(null),
     seedName = signal("业务流程验证");
@@ -471,7 +504,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     w.select(id);
   }
   const requestRail = (page: Pane) =>
-    (["docs", "directory"].includes(w.pane())
+    (["docs", "directory", "protocols"].includes(w.pane())
       ? "apis"
       : w.pane() === "shares"
         ? "docs"
@@ -1445,6 +1478,9 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           choose={activateWorkspaceTab}
           action={tabAction}
         />
+        <If when={w.project()}>
+          {() => <ProtocolToolsMenu select={openProtocolTool} />}
+        </If>
         <If when={width() > 800}>
           {() => (
             <View style={row}>
@@ -1787,6 +1823,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   "shares",
                   "plans",
                   "dictionary",
+                  "protocols",
                 ].includes(w.pane())
               }
             >
@@ -2030,6 +2067,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                     "shares",
                     "plans",
                     "dictionary",
+                    "protocols",
                   ].includes(w.pane())
                     ? "none"
                     : "flex",
@@ -2105,6 +2143,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       accessibilityLabel="标签工具"
                       style={{
                         width: "35%",
+                        minWidth: 94,
                         height: 27,
                         flexGrow: 0,
                         flexShrink: 0,
@@ -2124,26 +2163,55 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       <If
                         when={w.pane() === "plans"}
                         else={
-                          <Resources
-                            w={w}
-                            saveDirectory={saveActiveDirectory}
-                            directoryControls={directoryControls}
-                            openProtocol={(kind, item) => {
-                              const owner = w.project()!;
-                              const saved = directoryResourceList(
-                                owner,
-                                kind,
-                              ).find(
-                                (entry: RecordData) =>
-                                  entry.id === item.id && !entry.deletedAt,
-                              );
-                              if (saved && protocolNames[kind])
-                                openProtocol(protocolNames[kind], saved);
-                            }}
-                            protocolBusy={() =>
-                              projectWires().some((t) => t.pending())
+                          <If
+                            when={w.pane() === "protocols"}
+                            else={
+                              <Resources
+                                w={w}
+                                saveDirectory={saveActiveDirectory}
+                                directoryControls={directoryControls}
+                                openProtocol={(kind, item) => {
+                                  const owner = w.project()!;
+                                  const saved = directoryResourceList(
+                                    owner,
+                                    kind,
+                                  ).find(
+                                    (entry: RecordData) =>
+                                      entry.id === item.id && !entry.deletedAt,
+                                  );
+                                  if (saved && protocolNames[kind])
+                                    openProtocol(protocolNames[kind], saved);
+                                }}
+                                protocolBusy={() =>
+                                  projectWires().some((t) => t.pending())
+                                }
+                              />
                             }
-                          />
+                          >
+                            {() => (
+                              <Each
+                                of={w.project() ? [w.project()!.id] : []}
+                                key={(id) => id}
+                              >
+                                {() => (
+                                  <ProtocolTools
+                                    w={w}
+                                    tool={protocolTool()}
+                                    draft={captureDraft}
+                                    session={globalProtocolSession}
+                                    capture={protocolCapture}
+                                    close={() => {
+                                      w.pane.set("apis");
+                                      focusWorkspaceTab();
+                                    }}
+                                    open={(type, definition) =>
+                                      openProtocol(protocolNames[type], definition)
+                                    }
+                                  />
+                                )}
+                              </Each>
+                            )}
+                          </If>
                         }
                       >
                         {() => (
@@ -2314,6 +2382,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   "shares",
                   "plans",
                   "dictionary",
+                  "protocols",
                 ].includes(w.pane())
               }
             >

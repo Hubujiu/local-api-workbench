@@ -35,6 +35,7 @@ from native_http_modes_input import exercise_http_modes
 from native_sse_input import exercise_sse_request
 from native_websocket_input import exercise_websocket
 from native_tcp_input import exercise_tcp_method, exercise_tcp_workspace
+from native_protocol_tools_input import exercise_protocol_tools
 
 
 def until(read, description, timeout=25):
@@ -84,6 +85,7 @@ def run_journey(
     websocket=False,
     tcp_workspace=False,
     tcp_method=False,
+    protocol_tools=False,
 ):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
@@ -98,7 +100,7 @@ def run_journey(
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
 
-    if manual_import or settings_import or project_creation or scoped_export or directory_export:
+    if manual_import or settings_import or project_creation or scoped_export or directory_export or protocol_tools:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
     if retained_directory_parameters or retained_directory_settings or retained_directory_creation:
@@ -514,6 +516,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if protocol_tools:
+            exercise_protocol_tools(win, keys, paste_text, capture, plan_records, command, until, profile / "protocol-session.json")
+            return
         if tcp_method:
             exercise_tcp_method(win, keys, paste_text, capture, plan_records, until)
             return
@@ -687,6 +692,7 @@ if __name__ == "__main__":
     parser.add_argument("--websocket", action="store_true")
     parser.add_argument("--tcp-workspace", action="store_true")
     parser.add_argument("--tcp-method", action="store_true")
+    parser.add_argument("--protocol-tools", action="store_true")
     parser.add_argument("--directory-creation", action="store_true")
     parser.add_argument("--retained-directory-creation", action="store_true")
     parser.add_argument("--directory-share", action="store_true")
@@ -718,6 +724,6 @@ if __name__ == "__main__":
     flags["actions"] = flags.pop("http_actions")
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
         run_journey(args.package_root, Path(profile), args.evidence, args.crash, **flags)
-    journeys = ("tcp_method", "tcp_workspace", "websocket", "sse_response", "sse_request", "retained_directory_creation", "directory_creation", "directory_clipboard", "directory_share", "directory_export", "directory_structure", "directory_batch_metadata", "retained_directory_settings", "directory_settings", "retained_directory_parameters", "directory_parameters", "directory_list", "scoped_export", "folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+    journeys = ("protocol_tools", "tcp_method", "tcp_workspace", "websocket", "sse_response", "sse_request", "retained_directory_creation", "directory_creation", "directory_clipboard", "directory_share", "directory_export", "directory_structure", "directory_batch_metadata", "retained_directory_settings", "directory_settings", "retained_directory_parameters", "directory_parameters", "directory_list", "scoped_export", "folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))
