@@ -56,17 +56,21 @@ export function ShareWindow(p: {
         ? windowSize().height
         : Math.min(p.height, windowSize().height - 24);
   let closeButton: any;
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => {
+    if (focusTimer) clearTimeout(focusTimer);
+  });
   return (
     <Dialog
       testID="share-window"
       accessibilityLabel={p.title}
       animation={reduceMotion() ? "none" : "fade"}
-      onOpen={() =>
-        setTimeout(
+      onOpen={() => {
+        focusTimer = setTimeout(
           () => (p.focus ? p.focus() : closeButton?.focus()),
           p.focus ? 55 : 0,
-        )
-      }
+        );
+      }}
       closeOnEscape={false}
       closeOnBackdropPress={!p.locked}
       onOpenChange={(e) => {

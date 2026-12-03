@@ -24,6 +24,7 @@ import {
 import type { DirectoryListState } from "./directory-list-state";
 import { DirectoryBatchMetadata } from "./DirectoryBatchMetadata";
 import { ScopedExport } from "./ScopedExport";
+import { openDirectoryShare } from "./share-data";
 import {
   DirectoryStructureDialog,
   type DirectoryResourceControls,
@@ -91,9 +92,10 @@ export function DirectoryList(p: {
 }) {
   const { w, state } = p;
   const viewport = signal(0),
-    refreshing = signal(false);
+    refreshing = signal(false),
+    sharing = signal(false);
   const batch = signal<DirectoryActionIntent | null>(null);
-  let batchTrigger: any, refreshButton: any;
+  let batchTrigger: any, refreshButton: any, shareButton: any;
   const records = computed(() => {
     const owner = w.project()!;
     return directoryRows(p.path, {
@@ -160,6 +162,38 @@ export function DirectoryList(p: {
       selected().map((record) => record.rowKey),
       false,
     );
+  async function shareSelected() {
+    const owner = w.project()?.id;
+    if (
+      !owner ||
+      sharing() ||
+      batch() ||
+      w.shareEditor() ||
+      w.saving() ||
+      w.lifecycle()
+    )
+      return;
+    const items = selected() as DirectorySelection[];
+    const inDirectory = () =>
+      w.project()?.id === owner &&
+      w.pane() === "directory" &&
+      w.activeFolder() === p.path;
+    const ready = () =>
+      inDirectory() &&
+      selected().length === items.length &&
+      items.every((item) => state.selected().has(item.rowKey));
+    sharing.set(true);
+    try {
+      await openDirectoryShare(w, items, ready, () => {
+        requestAnimationFrame(() => {
+          if (inDirectory() && !w.shareEditor() && !batch())
+            (selected().length ? shareButton : refreshButton)?.focus();
+        });
+      });
+    } finally {
+      sharing.set(false);
+    }
+  }
   function openBatch(action: DirectoryAction, opener: any) {
     const owner = w.project();
     const items = selected() as DirectorySelection[];
@@ -285,6 +319,20 @@ export function DirectoryList(p: {
             marginLeft: "auto",
           }}
         >
+          <If when={selected().length}>
+            {() => (
+              <Button
+                id="directory-batch-share"
+                title={caption("分享选中接口")}
+                icon="share"
+                size={15}
+                disabled={sharing() || w.saving() || w.lifecycle()}
+                bind={(v) => (shareButton = v)}
+                onPress={() => w.act(shareSelected)}
+                style={{ width: 31, height: 33, paddingHorizontal: 0 }}
+              />
+            )}
+          </If>
           <Button
             id="directory-refresh"
             title={caption("刷新接口列表")}

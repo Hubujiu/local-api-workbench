@@ -9,6 +9,7 @@ import {
   folderDisplayName,
 } from "../../public/folder-tree.js";
 import { locale } from "./controls";
+import type { DirectorySelection } from "./directory-batch";
 import type { Workspace, RecordData } from "./workspace";
 
 export async function openSavedShare(
@@ -34,6 +35,43 @@ export async function openSavedShare(
     return;
   }
   w.shareEditor.set({ project: owner, kind, ref, name, restore });
+}
+
+export async function openDirectoryShare(
+  w: Workspace,
+  items: DirectorySelection[],
+  active: () => boolean,
+  restore: () => void,
+) {
+  const owner = w.project();
+  if (!owner || !active() || w.shareEditor()) return;
+  const refs = items.map(
+    (item) =>
+      (item.graphqlEditorVersion === 1 ? "graphql" : item.kind) + ":" + item.id,
+  );
+  if (!refs.length || refs.length > 2000 || new Set(refs).size !== refs.length)
+    throw Error("请选择 1 至 2000 项内容");
+  const disk = await w.api("/projects/" + encodeURIComponent(owner.id));
+  if (w.project() !== owner || !active() || w.shareEditor()) return;
+  if (
+    disk.id !== owner.id ||
+    disk.archived ||
+    (disk.configRevision ?? disk.revision) !==
+      (owner.configRevision ?? owner.revision) ||
+    disk._diskFingerprint !== owner._diskFingerprint
+  )
+    throw Error("项目已变化，请刷新接口列表后重新选择");
+  const saved = new Map(
+    shareAssets(disk).map((item: RecordData) => [item.ref, item]),
+  );
+  if (
+    !refs.every((ref, index) => {
+      const source = saved.get(ref);
+      return source && (source.folder || "") === (items[index].folder || "");
+    })
+  )
+    throw Error("所选资源尚未保存或已删除");
+  w.shareEditor.set({ project: owner.id, kind: "custom", refs, restore });
 }
 export function shareAddress(
   w: Workspace,
@@ -103,6 +141,7 @@ export async function saveShare(
   owner: string,
   previous: RecordData | null,
   record: RecordData,
+  requireAll = false,
 ) {
   if (owner !== w.project()?.id) throw Error("当前项目已变化");
   if (!record.refs.length || record.refs.length > 2000)
@@ -116,7 +155,10 @@ export async function saveShare(
       throw Error("分享已变化，请重新打开核对");
     const refs = new Set(shareAssets(disk).map((a) => a.ref));
     for (const path of activeFolderPaths(disk)) refs.add("folder:" + path);
-    if (!record.refs.some((r: string) => refs.has(r)))
+    const contains = (ref: string) => refs.has(ref);
+    if (
+      !(requireAll ? record.refs.every(contains) : record.refs.some(contains))
+    )
       throw Error("所选资源尚未保存或已删除");
     if (!current && records.length >= 100)
       throw Error("最多创建 100 条文档分享");

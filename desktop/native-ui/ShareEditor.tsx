@@ -18,13 +18,18 @@ export function ShareEditor(p: {
 }) {
   const { w, seed } = p,
     owner = seed.project;
+  const initialRefs: string[] = Array.isArray(seed.refs)
+    ? [...seed.refs]
+    : seed.ref
+      ? [seed.ref]
+      : [];
   const source = signal<RecordData | null>(null),
     stored = signal<RecordData | null>(null);
   const draft = signal<RecordData>({
     id: crypto.randomUUID(),
     name: seed.name || "",
     kind: seed.kind || "custom",
-    refs: seed.ref ? [seed.ref] : [],
+    refs: initialRefs,
     attributes: [],
     access: "public",
     period: "permanent",
@@ -146,7 +151,7 @@ export function ShareEditor(p: {
           next.credential = credential;
         }
         next.updatedAt = now;
-        await saveShare(w, owner, before, next);
+        await saveShare(w, owner, before, next, !!seed.refs?.length && !before);
         if (!owns()) return false;
         stored.set(next);
         if (current() === item) {
@@ -195,7 +200,7 @@ export function ShareEditor(p: {
         draft.set({ ...existing });
       }
       ready.set(true);
-      if (seed.ref && !existing) await write();
+      if (initialRefs.length && !existing) await write();
     } catch (e) {
       fail(e);
     }

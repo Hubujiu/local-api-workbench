@@ -2936,17 +2936,20 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       <If
         when={w.shareEditor() && w.shareEditor()?.project === w.project()?.id}
       >
-        {() => (
-          <ShareEditor
-            w={w}
-            seed={w.shareEditor()!}
-            close={() => {
-              const restore = w.shareEditor()?.restore;
-              w.shareEditor.set(null);
-              restore?.();
-            }}
-          />
-        )}
+        {() => {
+          const seed = w.shareEditor()!;
+          return (
+            <ShareEditor
+              w={w}
+              seed={seed}
+              close={() => {
+                if (w.shareEditor() !== seed) return;
+                w.shareEditor.set(null);
+                seed.restore?.();
+              }}
+            />
+          );
+        }}
       </If>
       <If when={w.notice()}>
         {() => (

@@ -5734,3 +5734,76 @@ test("native directory export keeps the table selection pinned and only includes
     expect(bounds.x + bounds.width <= 418).toBe(true);
   }
 });
+
+test("native directory sharing saves exactly the selected typed resources and preserves the HTTP draft", async () => {
+  const data = directoryListFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...data,
+      protocols: [{ ...data.protocols[0], id: "write", folder: "业务/订单" }],
+    }),
+  });
+  await app.waitFor("id:url");
+  const local = origin + "/share-draft-only";
+  await app.clear("id:url");
+  await app.type("id:url", local);
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-http:write");
+  await app.press("id:directory-select-sse:write");
+  await app.press("id:directory-batch-share");
+  await app.waitFor("text:已选择 2 项");
+  await app.waitFor("id:share-copy");
+  const saves = app.requests().filter((request) => request.method === "PUT");
+  expect(saves.length).toBe(1);
+  const saved = JSON.parse(saves[0].body!);
+  const share = saved.settings.documentShares[0];
+  expect(share.kind).toBe("custom");
+  expect(share.refs).toEqual(["http:write", "sse:write"]);
+  expect(saved.requests[0].url).toBe(data.requests[0].url);
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:share-window", { state: "gone" });
+  expect(app.shows("text:已选 2")).toBe(true);
+  await app.press("id:http-tab-read");
+  expect(app.value("id:url")).toBe(local);
+  expect(
+    app.requests().filter((request) => request.method === "PUT").length,
+  ).toBe(1);
+});
+
+test("native directory sharing refuses a refreshed selection before creating a local share", async () => {
+  const original = fixtureProject({
+    ...directoryListFixture(origin),
+    configRevision: 2,
+    _diskFingerprint: "a".repeat(64),
+  });
+  let replaced = false;
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server(original),
+      ["GET " + origin + "/api/projects/demo"]: () => ({
+        body: replaced
+          ? { ...original, configRevision: 3, _diskFingerprint: "b".repeat(64) }
+          : original,
+      }),
+    },
+  });
+  await app.waitFor("id:tree-folder-业务");
+  await app.press("id:tree-folder-业务");
+  await app.press("id:directory-list-tab");
+  await app.press("id:directory-select-page");
+  replaced = true;
+  await app.press("id:directory-batch-share");
+  await app.waitFor("text:项目已变化，请刷新接口列表后重新选择");
+  expect(app.shows("id:share-window")).toBe(false);
+  expect(app.requests().every((request) => request.method === "GET")).toBe(
+    true,
+  );
+  expect(app.shows("text:已选 2")).toBe(true);
+});
