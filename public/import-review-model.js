@@ -137,3 +137,83 @@ export function assertOpenAPIApplyReceipt(applied, preview) {
   )
     throw Error("导入回执缺失或版本不匹配");
 }
+
+// Only a single direct JSON operation can be unambiguously labeled with
+// source metadata; otherwise present the authoritative planned row counts.
+function singleOperationHint(document) {
+  let source;
+  try {
+    source = JSON.parse(document.replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+  if (!source?.openapi && !source?.swagger) return null;
+  const methods = ["get", "post", "put", "patch", "delete", "head", "options"];
+  let found;
+  for (const [path, item] of Object.entries(source.paths || {})) {
+    if (!path.startsWith("/") || !item || typeof item !== "object" || item.$ref)
+      return null;
+    for (const [method, descriptor] of Object.entries(item)) {
+      if (!methods.includes(method)) continue;
+      if (found || !descriptor || typeof descriptor !== "object") return null;
+      found = {
+        method: method.toUpperCase(),
+        label:
+          typeof descriptor.summary === "string" && descriptor.summary
+            ? descriptor.summary
+            : path,
+      };
+    }
+  }
+  return found && { method: found.method, label: found.label.slice(0, 180) };
+}
+
+export function importReviewPresentation(
+  preview,
+  input,
+  scope,
+  canApply,
+  translate = (value) => value,
+) {
+  const apipost = input.format === "apipost";
+  const labels = apipost ? apipostImportKinds : kindLabels;
+  const groups = new Map();
+  for (const row of preview.items) {
+    if (!groups.has(row.kind)) groups.set(row.kind, []);
+    groups.get(row.kind).push(row);
+  }
+  const count = (kind) => groups.get(kind)?.length || 0;
+  const hint =
+    !apipost && count("api") === 1 ? singleOperationHint(input.document) : null;
+  const counters = new Map();
+  const rows = [
+    ...Object.keys(labels).flatMap((kind) => groups.get(kind) || []),
+    ...preview.items.filter((item) => !Object.hasOwn(labels, item.kind)),
+  ].map((row) => {
+    const index = (counters.get(row.kind) || 0) + 1;
+    counters.set(row.kind, index);
+    const kind = translate(
+      Object.hasOwn(labels, row.kind) ? labels[row.kind] : "其他资源",
+    );
+    const choice = scope?.labels.get(row.key);
+    const operation = choice || (row.kind === "api" && hint);
+    return {
+      row,
+      choice: !!choice,
+      method: operation ? (operation.method ?? kind) : "",
+      name: operation ? operation.label : row.sourceName || kind + " " + index,
+    };
+  });
+  const notice = preview.blockers.length
+    ? "发现冲突，未导入任何内容。"
+    : preview.noOp
+      ? "没有需要导入的变化。"
+      : scope
+        ? apipost
+          ? "只导入所选资源及必要依赖，改变选择后需先更新预览。"
+          : "只导入所选接口及必要依赖，改变选择后需先更新预览。"
+        : canApply
+          ? "本次确认将导入全部计划项，不支持逐项选择。"
+          : "该计划包含本安全导入入口不支持的变更，未导入任何内容。";
+  return { apipost, rows, count, notice };
+}

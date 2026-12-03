@@ -7,12 +7,11 @@ import {
   rename,
   writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNativeWindow } from "./native-build.mjs";
 
-const require = createRequire(import.meta.url);
+import { stageSystemPicker } from "./native-picker-build.mjs";
 const desktop = fileURLToPath(new URL(".", import.meta.url));
 
 export async function stageNativeDesktop(layout, scratch, version) {
@@ -49,14 +48,10 @@ export async function stageNativeDesktop(layout, scratch, version) {
   );
   await copyFile(process.execPath, node);
   if (layout.platform !== "win32") await chmod(node, 0o755);
-  for (const name of ["node-fs-dialogs", "node-gyp-build"]) {
-    const dir = path.dirname(require.resolve(name + "/package.json"));
-    await cp(dir, path.join(hostDir, "node_modules", name), {
-      recursive: true,
-    });
-  }
+  await stageSystemPicker(path.join(hostDir, "pickers"));
   for (const name of [
     "native-launch.mjs",
+    "system-pickers.mjs",
     "native-host.mjs",
     "native-import-directory.mjs",
     "terminal.mjs",

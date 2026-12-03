@@ -196,3 +196,55 @@ test("directory imports read only the folder the user picked and reject changed 
     await assert.rejects(chooseImportDirectory(dialogs), /未支持/);
   }
 });
+
+test("native picker sends headers while open, then delivers its single result or error", async (t) => {
+  const pathResult = Promise.withResolvers(),
+    opened = Promise.withResolvers();
+  let count = 0;
+  const host = await openNativeHost({
+    preferences: { close: async () => {} },
+    fileDialogs: {
+      async pickDirectory() {
+        if (++count === 1) {
+          opened.resolve();
+          return pathResult.promise;
+        }
+        throw Error("系统目录不可用");
+      },
+    },
+  });
+  t.after(() => host.close());
+  const { url, token } = localSession(host.session),
+    request = () =>
+      fetch(url.origin + "/api/desktop/directory", {
+        method: "POST",
+        headers: {
+          "x-native-token": token,
+          "x-native-dialog": "1",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+  const pending = request();
+  await opened.promise;
+  try {
+    const response = await Promise.race([
+      pending,
+      new Promise((_, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(Error("Native picker headers were delayed until selection")),
+          2000,
+        );
+        timer.unref();
+      }),
+    ]);
+    assert.equal(response.headers.get("x-native-dialog"), "1");
+    pathResult.resolve("/chosen");
+    assert.deepEqual(await response.json(), { value: "/chosen" });
+  } finally {
+    pathResult.resolve(null);
+  }
+  assert.deepEqual(await (await request()).json(), { error: "系统目录不可用" });
+  assert.equal(count, 2);
+});

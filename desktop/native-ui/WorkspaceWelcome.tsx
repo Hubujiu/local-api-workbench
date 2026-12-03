@@ -4,9 +4,10 @@ import { Button, Glyph, Label, caption, colors, points, row } from "./controls";
 
 export function WorkspaceWelcome(p: {
   settings: () => void;
-  importProject: () => void;
+  importProject: (opener: any) => void;
   create: () => void;
 }) {
+  let importButton: any;
   const narrow = () => windowSize().width <= 680;
   const description = { fontSize: 14, lineHeight: points(22) };
   const light = () => colors().bg === "#ffffff";
@@ -221,7 +222,14 @@ export function WorkspaceWelcome(p: {
                     backgroundColor: colors().surface,
                     boxShadow: "0 1px 2px rgba(15,23,42,0.05)",
                   }}
-                  onPress={action()[0] === "add" ? p.create : p.importProject}
+                  bind={(v) => {
+                    if (action()[0] === "import") importButton = v;
+                  }}
+                  onPress={
+                    action()[0] === "add"
+                      ? p.create
+                      : () => p.importProject(importButton)
+                  }
                 >
                   <View
                     style={{

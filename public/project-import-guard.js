@@ -68,7 +68,7 @@ export function createProjectImportGuard() {
         async saveDraft(save) {
           ownSave = true;
           try {
-            await save();
+            return await save();
           } finally {
             ownSave = false;
           }

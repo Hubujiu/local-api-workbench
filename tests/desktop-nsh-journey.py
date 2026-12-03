@@ -15,6 +15,8 @@ import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+from native_manual_import_input import exercise_manual_import
+from native_window_input import window_controls
 from native_document_input import exercise_documents
 from native_workspace_tabs_input import exercise_workspace_tabs
 from native_http_debug_input import exercise_debug
@@ -31,7 +33,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -44,6 +46,9 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
 
     def command(args, **opts):
         return subprocess.run(args, env=env, check=True, timeout=12, **opts)
+
+    if manual_import:
+        env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
     if reduced_motion:
         settings = profile / "config/gtk-4.0/settings.ini"
@@ -367,15 +372,14 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
         capture(win, "plans-empty")
         click(286, 218)
         until(lambda: blue(1045, 615), "the plan form")
-        # New plans put the caret in their name after GTK maps the text controls.
-        time.sleep(0.15)
-        keys("type", "--clearmodifiers", "Native clipboard plan")
+        roles, inputs, locate, press, key, fill = window_controls(win, keys, paste_text, until)
+        fill("计划名称", "Native clipboard plan", inputs)
         capture(win, "plan-editor")
-        click(560, 541)
-        time.sleep(0.2)
+        press("选择要执行的接口", roles.PUSH_BUTTON)
+        until(lambda: locate("搜索计划接口", inputs), "the native plan picker")
         capture(win, "plan-picker-open")
-        until(lambda: min(pixel(win, 400, 648)) > 250, "the native plan picker")
-        click(403, 649)
+        selection = "选择接口 " + plan_records()["requests"][0]["name"]
+        press(selection)
         until(lambda: blue(400, 674), "the selected request snapshot")
         capture(win, "plan-picker")
         click(1090, 542)
@@ -442,6 +446,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if manual_import:
+            exercise_manual_import(win, keys, paste_text, capture, plan_records, session_api, command, until)
+            return
         if workspace_tabs:
             exercise_workspace_tabs(win, keys, paste_text, capture, plan_records, until)
             return
@@ -549,6 +556,7 @@ if __name__ == "__main__":
     parser.add_argument("--package-root", type=Path, default=Path("dist/LocalAPI"))
     parser.add_argument("--evidence", type=Path, default=Path("dist/native-desktop-evidence"))
     parser.add_argument("--crash", action="store_true")
+    parser.add_argument("--manual-import", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
     parser.add_argument("--raw-helper", action="store_true")
     parser.add_argument("--documents", action="store_true")
@@ -559,5 +567,5 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs)
-    print("PACKAGED_NSH_WORKSPACE_TABS_PASS" if args.workspace_tabs else "PACKAGED_NSH_RAW_HELPER_PASS" if args.raw_helper else "PACKAGED_NSH_DOCUMENTS_PASS" if args.documents else "PACKAGED_NSH_HTTP_ACTIONS_PASS" if args.http_actions else "PACKAGED_NSH_HTTP_FORMS_PASS" if args.http_forms else "PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import)
+    print("PACKAGED_NSH_MANUAL_IMPORT_PASS" if args.manual_import else "PACKAGED_NSH_WORKSPACE_TABS_PASS" if args.workspace_tabs else "PACKAGED_NSH_RAW_HELPER_PASS" if args.raw_helper else "PACKAGED_NSH_DOCUMENTS_PASS" if args.documents else "PACKAGED_NSH_HTTP_ACTIONS_PASS" if args.http_actions else "PACKAGED_NSH_HTTP_FORMS_PASS" if args.http_forms else "PACKAGED_NSH_HTTP_DEBUG_PASS" if args.http_debug else "PACKAGED_NSH_HTTP_MODES_PASS" if args.http_modes else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

@@ -33,6 +33,7 @@ export function ProjectDialog(p: {
   width?: number;
   submitLabel?: string;
   canSave?: boolean;
+  fileReview?: boolean;
   bindSubmit?: (fn: () => void) => void;
 }) {
   const pending = signal(false),
@@ -63,9 +64,13 @@ export function ProjectDialog(p: {
     ),
   );
   p.bindSubmit?.(() => void submit());
+  const inset = () => (windowSize().width <= 570 ? 12 : 24);
   const width = () => Math.min(p.width || 520, windowSize().width - 24);
   const height = () =>
-    Math.min((p.height || 220) + (error() ? 40 : 0), windowSize().height - 24);
+    Math.min(
+      (p.height || 220) + (error() && !p.fileReview ? 40 : 0),
+      windowSize().height - 24,
+    );
   return (
     <Dialog
       testID="project-form"
@@ -87,7 +92,12 @@ export function ProjectDialog(p: {
       style={{
         position: "absolute",
         left: (windowSize().width - width()) / 2,
-        top: (windowSize().height - height()) / 2,
+        top:
+          p.fileReview &&
+          windowSize().width >= 1000 &&
+          windowSize().height >= 820
+            ? 100
+            : (windowSize().height - height()) / 2,
         width: width(),
         height: height(),
         backgroundColor: colors().surface,
@@ -102,10 +112,10 @@ export function ProjectDialog(p: {
         <View
           style={{
             ...row,
-            height: 51,
-            paddingHorizontal: 18,
+            height: p.fileReview ? 52 : 51,
+            paddingHorizontal: p.fileReview ? inset() : 18,
             justifyContent: "space-between",
-            borderBottomWidth: 1,
+            borderBottomWidth: p.fileReview ? 0 : 1,
             borderColor: colors().line,
           }}
         >
@@ -119,7 +129,14 @@ export function ProjectDialog(p: {
             onPress={p.close}
           />
         </View>
-        <Scroll style={{ flex: 1, minHeight: 0, padding: 16 }}>
+        <Scroll
+          style={{
+            flex: 1,
+            minHeight: 0,
+            paddingVertical: p.fileReview ? 0 : 16,
+            paddingHorizontal: p.fileReview ? inset() : 16,
+          }}
+        >
           <View style={{ gap: 9 }}>{p.children}</View>
           <If when={error()}>
             {() => (
@@ -139,15 +156,19 @@ export function ProjectDialog(p: {
             ...row,
             justifyContent: "flex-end",
             gap: 8,
-            height: 52,
-            paddingHorizontal: 16,
-            borderTopWidth: 1,
+            height: p.fileReview ? 69 : 52,
+            paddingBottom: p.fileReview ? 6 : 0,
+            paddingHorizontal: p.fileReview ? inset() : 16,
+            borderTopWidth: p.fileReview ? 0 : 1,
             borderColor: colors().line,
           }}
         >
           <Button
             label={caption("取消")}
             outline
+            style={
+              p.fileReview ? { height: 35, paddingHorizontal: 13 } : undefined
+            }
             disabled={pending()}
             onPress={p.close}
           />
@@ -155,6 +176,9 @@ export function ProjectDialog(p: {
             id="project-form-submit"
             label={caption(pending() ? "保存中…" : p.submitLabel || "确定")}
             primary
+            style={
+              p.fileReview ? { height: 35, paddingHorizontal: 13 } : undefined
+            }
             disabled={pending() || p.canSave === false}
             onPress={() => void submit()}
           />

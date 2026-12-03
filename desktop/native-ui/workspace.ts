@@ -1,3 +1,4 @@
+import { createProjectImportGuard } from "../../public/project-import-guard.js";
 import { workspaceDocumentById } from "../../public/workspace-document-model.js";
 import {
   createHTTPPreWaitDrafts,
@@ -56,6 +57,7 @@ export type Pane =
   | "git"
   | "trash";
 export function createWorkspace(session: string, desktop?: any) {
+  const importGuard = createProjectImportGuard();
   const project = signal<RecordData | null>(null);
   const modelState = createModelState();
   const projects = signal<RecordData[]>([]);
@@ -299,10 +301,13 @@ export function createWorkspace(session: string, desktop?: any) {
     });
     const value = await reply.json();
     if (!reply.ok)
-      throw Error(
-        typeof value.error === "string"
-          ? value.error
-          : "本地服务请求失败 (" + reply.status + ")",
+      throw Object.assign(
+        Error(
+          typeof value.error === "string"
+            ? value.error
+            : "本地服务请求失败 (" + reply.status + ")",
+        ),
+        { importRejected: value.import_rejected === true },
       );
     return value;
   }
@@ -615,6 +620,7 @@ export function createWorkspace(session: string, desktop?: any) {
     return String(draft.examples.indexOf(item));
   }
   async function choose(id: string) {
+    const checkpoint = importGuard.reloadCheckpoint();
     const epoch = ++generation,
       version = change;
     const [data, lastRequest, lastEnv] = await Promise.all([
@@ -625,6 +631,9 @@ export function createWorkspace(session: string, desktop?: any) {
     if (disposed || epoch !== generation) return;
     if (version !== change && dirty())
       throw Error("切换期间草稿已变化，请重新确认");
+    if (data?.id !== id || !Array.isArray(data.requests))
+      throw Error("载入的项目身份不匹配");
+    importGuard.acknowledgeReload(id, checkpoint);
     change = 0;
     exampleRevision.set(0);
     projectEdited.set(false);
@@ -806,6 +815,7 @@ export function createWorkspace(session: string, desktop?: any) {
     if (!rest.length && pane() === "docs") pane.set("apis");
   }
   async function save(duringLifecycle = false) {
+    importGuard.assertCanSave(project()?.id);
     if (lifecycle() && !duringLifecycle) throw Error("请等待当前项目操作完成");
     checkDraft();
     if (saveInProgress) {
@@ -822,6 +832,7 @@ export function createWorkspace(session: string, desktop?: any) {
   async function persist(stage?: { request: RecordData; rules: RecordData[] }) {
     const p = project();
     if (!p) return;
+    importGuard.assertCanSave(p.id);
     const epoch = generation,
       revision = change,
       patchRules = (live: RecordData) =>
@@ -1892,6 +1903,8 @@ export function createWorkspace(session: string, desktop?: any) {
   }
   void start();
   return {
+    importGuard,
+    importVersion: () => [generation, change],
     project,
     projects,
     selected,

@@ -59,7 +59,7 @@ export async function exerciseProjectSettings(app: App) {
   await app.waitFor("label:Native B", { timeout: 7000 });
   await app.press("label:Native B");
   expect(app.enabled("id:project-form-submit")).toBe(false);
-  await app.press("text:更新所选范围预览");
+  await app.press("id:import-review-refresh");
   await app.waitUntil(() => app.enabled("id:project-form-submit"));
   await app.press("id:project-form-submit");
   await app.waitFor("text:已导入项目");

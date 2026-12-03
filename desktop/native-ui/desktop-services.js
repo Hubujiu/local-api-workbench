@@ -69,6 +69,7 @@ export function desktopServices(launchUrl) {
         method: "POST",
         headers: {
           "x-native-token": token,
+          "x-native-dialog": "1",
           "content-type": binary
             ? "application/octet-stream"
             : "application/json",
@@ -77,6 +78,14 @@ export function desktopServices(launchUrl) {
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "桌面操作失败");
+      if (response.headers.get("x-native-dialog") === "1") {
+        const win = Window.get("main"),
+          state = win?.state();
+        if (state?.visible && !state.focused) win.focus();
+        if (!result || !Object.hasOwn(result, "value"))
+          throw Error(result?.error || "桌面选择结果不完整");
+        return result.value;
+      }
       return result;
     };
     Object.assign(desktop, {

@@ -11,8 +11,5 @@
   },
   "workspaces": [
     "native-ui"
-  ],
-  "dependencies": {
-    "node-fs-dialogs": "1.1.2"
-  }
+  ]
 }

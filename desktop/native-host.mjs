@@ -12,6 +12,7 @@ import {
   selectedShareProject,
 } from "../public/document-share-model.js";
 import { exportDocumentation } from "../public/document-export.js";
+import { systemPickers } from "./system-pickers.mjs";
 import { chooseImportDirectory } from "./native-import-directory.mjs";
 import { DOMParser } from "@xmldom/xmldom";
 import { inferSchemaFromXML } from "../public/schema-inference.js";
@@ -19,17 +20,37 @@ import { terminalLaunch } from "./terminal.mjs";
 
 // These actions belong to the desktop window. The project service and its API
 // stay usable independently, including when several browsers share a project.
-export async function openNativeHost({ store, preferences, fileDialogs }) {
+export async function openNativeHost({
+  store,
+  preferences,
+  fileDialogs,
+  pickerDirectory,
+}) {
   const key = randomBytes(32).toString("hex");
   let address;
-  const dialogs = async () =>
-    fileDialogs ?? (await import("node-fs-dialogs")).default;
+  const dialogs = fileDialogs ?? systemPickers(pickerDirectory);
+  const pickerPaths = new Set(
+    [
+      "save-file",
+      "directory",
+      "import-directory",
+      "export-document",
+      "export-project-docs",
+    ].map((action) => "/api/desktop/" + action),
+  );
+  const jsonHeaders = {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  };
   const reply = (res, status, data) => {
-    res.writeHead(status, {
-      "content-type": "application/json",
-      "cache-control": "no-store",
-    });
-    res.end(JSON.stringify(data));
+    if (res.headersSent) {
+      res.end(
+        JSON.stringify(status < 400 ? { value: data } : { error: data.error }),
+      );
+    } else {
+      res.writeHead(status, jsonHeaders);
+      res.end(JSON.stringify(data));
+    }
   };
   async function readArgs(req, limit = 8192) {
     const parts = [];
@@ -46,9 +67,7 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
       .basename(path.posix.basename(name || "export"))
       .replace(/[\x00-\x1f]/g, "")
       .slice(0, 240);
-    const target = await (
-      await dialogs()
-    ).pickSaveFile({ defaultName: filename });
+    const target = await dialogs.pickSaveFile({ defaultName: filename });
     if (!target) {
       req.resume();
       return false;
@@ -97,6 +116,15 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
     }
     try {
       const url = new URL(req.url, "http://" + address);
+      if (
+        req.headers["x-native-dialog"] === "1" &&
+        pickerPaths.has(url.pathname)
+      ) {
+        // NSH bounds the wait for response headers. A person may leave a system
+        // picker open indefinitely. Send headers now and complete its body once.
+        res.writeHead(200, { ...jsonHeaders, "x-native-dialog": "1" });
+        res.flushHeaders();
+      }
       if (url.pathname === "/api/desktop/infer-xml") {
         const { source } = await readArgs(req, 512 * 1024);
         reply(res, 200, inferSchemaFromXML(source, DOMParser));
@@ -174,10 +202,10 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
           await preferences.write(args.key, args.value);
           break;
         case "/api/desktop/import-directory":
-          value = await chooseImportDirectory(await dialogs());
+          value = await chooseImportDirectory(dialogs);
           break;
         case "/api/desktop/directory":
-          value = await (await dialogs()).pickDirectory();
+          value = await dialogs.pickDirectory();
           break;
         case "/api/desktop/location":
           await openProject(args.id, false);
@@ -200,6 +228,7 @@ export async function openNativeHost({ store, preferences, fileDialogs }) {
   return {
     session: "http://" + address + "/#token=" + key,
     async close() {
+      dialogs.close?.();
       const closed = once(server, "close");
       server.close();
       await closed;

@@ -14,7 +14,7 @@ const configHome = () => {
   return process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config");
 };
 
-export async function launchWorkbench(executable) {
+export async function launchWorkbench(executable, pickerDirectory) {
   const data =
     process.env.LOCAL_API_DESKTOP_DATA ||
     path.join(configHome(), "local-api-desktop");
@@ -38,7 +38,11 @@ export async function launchWorkbench(executable) {
     const preferences = await openWorkbenchPreferences(
       path.join(data, "workbench-ui.json"),
     );
-    host = await openNativeHost({ store: service.store, preferences });
+    host = await openNativeHost({
+      store: service.store,
+      preferences,
+      pickerDirectory,
+    });
     if (stopping) return;
     const env = {
       ...process.env,

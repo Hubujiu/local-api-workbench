@@ -17,8 +17,8 @@ const request = {
   assertions: [],
   extractors: [],
 };
-function server(overrides = {}) {
-  let project: any = {
+function fixtureProject(overrides = {}) {
+  return {
     id: "demo",
     revision: 1,
     name: "默认项目",
@@ -35,6 +35,9 @@ function server(overrides = {}) {
     runs: [],
     ...overrides,
   };
+}
+function server(overrides = {}) {
+  let project: any = fixtureProject(overrides);
   return {
     ["GET " + origin + "/api/session"]: {
       body: {
@@ -3864,4 +3867,275 @@ test("workspace welcome lays out its four real setup steps at desktop and phone 
       .requests()
       .some((r) => ["PUT", "POST", "PATCH", "DELETE"].includes(r.method)),
   ).toBe(false);
+});
+
+test("manual import exposes three keyboard sources, the original dialog bounds and a read-only opening", async () => {
+  const app = await launch(1363, 1023);
+  await app.waitFor("id:sidebar-import");
+  await app.press("id:sidebar-import");
+  await app.waitFor("id:manual-import-dialog");
+  const rect = app.layout("id:manual-import-header")!;
+  const footer = app.layout("id:manual-import-footer")!;
+  expect([
+    rect.width,
+    rect.height,
+    footer.height,
+    Math.round(footer.y + footer.height - rect.y),
+  ]).toEqual([1020, 50, 66, 764]);
+  await app.press("id:import-source-interfaces");
+  await app.keyboard.press("ArrowRight");
+  await app.waitFor("label:选择备份 JSON");
+  await app.type("id:manual-import-text", "待保留的粘贴");
+  await app.press("id:import-source-apipost-directory");
+  await app.waitFor("label:选择本地项目目录");
+  expect(app.shows("id:manual-import-text")).toBe(false);
+  await app.press("id:import-source-interfaces");
+  expect(app.value("id:manual-import-text")).toBe("待保留的粘贴");
+  await app.keyboard.press("mod+Enter");
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:manual-import-dialog"));
+  expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
+});
+
+test("manual import preserves the pasted source after rejection and opens the confirmed request", async () => {
+  const path = origin + "/api/projects/demo/import",
+    source = '{\r\n  "name": "本地 😀"\r\n}';
+  const imported = {
+    ...request,
+    id: "imported",
+    name: "导入的新接口",
+    url: "http://127.0.0.1:1/from-import",
+  };
+  const network = server();
+  const original = fixtureProject();
+  let replies = 0;
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    network: {
+      ...network,
+      ["POST " + path]: () => {
+        replies++;
+        return replies === 1
+          ? {
+              status: 400,
+              body: { error: "格式尚未通过", import_rejected: true },
+            }
+          : {
+              body: { ...original, requests: [request, imported], revision: 2 },
+            };
+      },
+    },
+  });
+  await app.waitFor("id:sidebar-import");
+  await app.press("id:sidebar-import");
+  await app.press("id:manual-import-submit");
+  await app.waitFor("text:请选择本地文件或粘贴内容");
+  await app.type("id:manual-import-text", "invalid");
+  await app.press("id:manual-import-submit");
+  await app.waitFor("text:格式尚未通过");
+  expect(app.value("id:manual-import-text")).toBe("invalid");
+  await app.clear("id:manual-import-text");
+  await app.type("id:manual-import-text", source);
+  expect(replies).toBe(1);
+  await app.press("id:manual-import-submit");
+  await app.waitFor("id:http-tab-imported");
+  expect(app.value("id:url")).toBe(imported.url);
+  expect(
+    app
+      .requests()
+      .filter((r) => r.url === path)
+      .map((r) => JSON.parse(r.body!).document),
+  ).toEqual(["invalid", source]);
+  expect(
+    app
+      .requests()
+      .some((r) => r.url.endsWith("/execute") || r.method === "PUT"),
+  ).toBe(false);
+});
+
+test("manual import keeps the chosen file across source changes and never previews or imports on selection", async () => {
+  const path = origin + "/api/projects/demo/import",
+    text = "  file content 😀\n";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 430,
+    height: 760,
+    platform: "linux",
+    network: {
+      ...server(),
+      ["POST " + path]: {
+        status: 400,
+        body: { error: "已收到文件", import_rejected: true },
+      },
+    },
+  });
+  await app.waitFor("id:new-project");
+  await app.press("id:new-project");
+  await app.waitFor("id:project-menu-import");
+  await app.keyboard.press("mod+Enter");
+  await app.press("id:project-menu-import");
+  await app.waitFor("id:manual-import-dialog");
+  const box = app.layout("id:manual-import-header")!;
+  const footer = app.layout("id:manual-import-footer")!;
+  expect([box.x, box.y, box.width, footer.y + footer.height]).toEqual([
+    17, 17, 396, 743,
+  ]);
+  await app.type("id:manual-import-text", "ignored paste");
+  app.onPick(() => [
+    {
+      name: "选择.json",
+      type: "application/json",
+      data: new TextEncoder().encode(text),
+    },
+  ]);
+  await app.press("id:manual-import-file");
+  await app.waitFor("id:manual-preview-openapi");
+  await app.waitFor("id:manual-preview-apipost");
+  await app.press("id:import-source-restore");
+  expect(app.shows("id:manual-preview-apipost")).toBe(false);
+  await app.press("id:import-source-interfaces");
+  expect(app.value("id:manual-import-text")).toBe("ignored paste");
+  expect(app.requests().filter((r) => r.method !== "GET")).toEqual([]);
+  await app.press("id:manual-import-submit");
+  await app.waitFor("text:已收到文件");
+  expect(JSON.parse(app.requests().find((r) => r.url === path)!.body!)).toEqual(
+    { document: text },
+  );
+});
+
+test("manual import blocks an uncertain duplicate until an explicit project reload", async () => {
+  const path = origin + "/api/projects/demo/import";
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server(),
+      ["POST " + path]: { status: 503, body: { error: "收据丢失" } },
+    },
+  });
+  await app.waitFor("id:sidebar-import");
+  const openAndType = async () => {
+    await app.press("id:sidebar-import");
+    await app.type("id:manual-import-text", "{}");
+    await app.press("id:manual-import-submit");
+  };
+  await openAndType();
+  await app.waitFor("text:/收据丢失.*重新加载/");
+  await app.keyboard.press("Escape");
+  await openAndType();
+  await app.waitFor("text:/请重新加载原项目/");
+  expect(app.requests().filter((r) => r.url === path).length).toBe(1);
+  await app.keyboard.press("Escape");
+  await app.press("label:重新加载项目");
+  await app.waitUntil(
+    () =>
+      app
+        .requests()
+        .filter(
+          (r) => r.method === "GET" && r.url === origin + "/api/projects/demo",
+        ).length >= 2,
+  );
+  await openAndType();
+  await app.waitFor("text:/收据丢失/");
+  expect(app.requests().filter((r) => r.url === path).length).toBe(2);
+});
+
+test("manual import validates backup JSON before posting and adopts only the fresh project identity", async () => {
+  const network = server(),
+    original = fixtureProject();
+  const copy = {
+    ...original,
+    id: "copy",
+    name: "恢复的副本",
+    requests: [
+      { ...request, id: "restored", url: "http://127.0.0.1:1/restored" },
+    ],
+  };
+  let restored = false;
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...network,
+      ["GET " + origin + "/api/projects"]: () => ({
+        body: restored ? [original, copy] : [original],
+      }),
+      ["POST " + origin + "/api/restore"]: () => {
+        restored = true;
+        return { body: copy };
+      },
+      ["GET " + origin + "/api/projects/copy"]: { body: copy },
+    },
+  });
+  await app.waitFor("id:sidebar-import");
+  await app.press("id:sidebar-import");
+  await app.press("id:import-source-restore");
+  await app.type("id:manual-import-text", "[");
+  await app.press("id:manual-import-submit");
+  await app.waitFor("id:manual-import-error");
+  expect(restored).toBe(false);
+  await app.clear("id:manual-import-text");
+  await app.type("id:manual-import-text", JSON.stringify({ name: "备份 😀" }));
+  await app.press("id:manual-import-submit");
+  await app.waitFor("id:http-tab-restored");
+  expect(app.value("id:url")).toBe(copy.requests[0].url);
+  expect(
+    JSON.parse(app.requests().find((r) => r.url.endsWith("/restore"))!.body!),
+  ).toEqual({ document: { name: "备份 😀" } });
+  expect(app.shows("id:manual-import-dialog")).toBe(false);
+});
+
+test("manual import discards a delayed file preview when the user replaces its source or closes the form", async () => {
+  const endpoint = origin + "/api/projects/demo/import-preview";
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1188,
+    height: 848,
+    platform: "linux",
+    clock: {},
+    network: {
+      ...server(),
+      ["POST " + endpoint]: {
+        delay: 1100,
+        status: 400,
+        body: { error: "旧文件的预览错误" },
+      },
+    },
+  });
+  await app.waitFor("id:sidebar-import");
+  let filename = "旧文件.json";
+  app.onPick(() => [
+    {
+      name: filename,
+      type: "application/json",
+      data: new TextEncoder().encode("{}"),
+    },
+  ]);
+  await app.press("id:sidebar-import");
+  await app.press("id:manual-import-file");
+  await app.waitFor("id:manual-preview-openapi");
+  await app.press("id:manual-preview-openapi");
+  await app.waitUntil(() => app.requests().some((r) => r.url === endpoint));
+  filename = "替换文件.json";
+  await app.press("id:manual-import-file");
+  await app.waitFor("text:替换文件.json");
+  await app.wait(1300);
+  expect(app.shows("text:旧文件的预览错误")).toBe(false);
+  expect(app.shows("id:import-review-content")).toBe(false);
+  await app.press("id:manual-preview-apipost");
+  await app.waitUntil(
+    () => app.requests().filter((r) => r.url === endpoint).length === 2,
+  );
+  await app.keyboard.press("Escape");
+  await app.wait(1300);
+  expect(app.shows("id:manual-import-dialog")).toBe(false);
+  expect(app.shows("text:旧文件的预览错误")).toBe(false);
+  expect(
+    app
+      .requests()
+      .filter((r) => r.method !== "GET")
+      .map((r) => r.url),
+  ).toEqual([endpoint, endpoint]);
 });

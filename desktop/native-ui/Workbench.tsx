@@ -3,12 +3,13 @@ import {
   WorkspaceTabMenu,
   type WorkspaceTab,
 } from "./WorkspaceTabs";
+import { ProjectTopMenu } from "./ProjectTopMenu";
+import { ProjectImport } from "./ProjectImport";
 import { WorkspaceWelcome } from "./WorkspaceWelcome";
 import { adjacentTab } from "./DesignTabs";
 import { wireTabBadges } from "../../public/protocol-tab-model.js";
 import {
   Clipboard,
-  Picker,
   Scroll,
   View,
   cleanup,
@@ -171,6 +172,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     expanded = signal(false),
     split = signal(false),
     compact = signal(false);
+  const manualImport = signal<{
+    project: string;
+    pane: Pane;
+    opener: any;
+  } | null>(null);
+  let importButton: any, newProjectButton: any;
+  const topMenuOpen = signal(false);
   const popup = signal(""),
     search = signal(""),
     projectSearch = signal(""),
@@ -265,8 +273,29 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   const matches = (r: RecordData) =>
     (filter() === "全部" || r.method === filter()) &&
     (r.name + " " + r.url).toLowerCase().includes(search().toLowerCase());
+  const manualActive = () =>
+    !!manualImport() &&
+    manualImport()!.project === w.project()?.id &&
+    manualImport()!.pane === w.pane();
+  function closeManual(restore = true) {
+    const opener = manualActive() && manualImport()?.opener;
+    manualImport.set(null);
+    if (restore && opener) setTimeout(() => opener.focus(), 0);
+  }
+  effect(() => {
+    if (manualImport() && !manualActive()) manualImport.set(null);
+  });
   const show = (name: string, anchor?: any, offline = false) => {
     const seq = ++panelSequence;
+    if (name === "file") {
+      const id = w.project()?.id;
+      if (!id) return;
+      const opener =
+        anchor || (popup() === "create" ? createOpener : importButton);
+      popup.set("");
+      manualImport.set({ project: id, pane: w.pane(), opener });
+      return;
+    }
     if (name === "share" && !offline) {
       const req = w.current(),
         owner = w.project()?.id;
@@ -363,6 +392,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "create") createOpener?.focus();
     if (name === "trash") refTrash?.focus();
     if (name === "appearance") refAppearance?.focus();
+    if (name === "newProject") newProjectButton?.focus();
   };
   const settingsPage = w.settingsSection;
   function enterPage(page: Pane, section = "basic") {
@@ -518,7 +548,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           { when: "always", scope: "app", overFocused: true },
         ),
       );
-    if (!popup() && !projectFormDepth()) {
+    if (!popup() && !topMenuOpen() && !projectFormDepth()) {
       cleanup(
         keymap.bind(
           {
@@ -1167,7 +1197,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         status: "本地 MCP",
         curl: "从 cURL 导入接口",
         paste: "粘贴接口 / 文本",
-        file: "其他文件导入",
         export: "导出项目",
         helpers: "参数助手",
       }) as Record<string, string>
@@ -1235,11 +1264,16 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               </View>
             )}
           </If>
-          <Button
-            id="new-project"
-            title={caption("新建/导入项目")}
-            label={width() >= 970 ? "＋ 新建/导入项目" : "＋"}
-            onPress={() => show("newProject")}
+          <ProjectTopMenu
+            expanded={topMenuOpen.set}
+            disabled={
+              !w.project() || !!w.running() || w.saving() || !!w.lifecycle()
+            }
+            create={(opener) => {
+              newProjectButton = opener;
+              show("newProject");
+            }}
+            importProject={(opener) => show("file", opener)}
           />
         </View>
         <View
@@ -1524,6 +1558,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       }}
                     />
                     <Button
+                      id="sidebar-import"
+                      bind={(v) => (importButton = v)}
                       icon="arrow-up"
                       title={caption("导入项目")}
                       size={13}
@@ -2041,7 +2077,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             {() => (
                               <WorkspaceWelcome
                                 settings={() => enterPage("settings", "mcp")}
-                                importProject={() => show("file")}
+                                importProject={(opener) => show("file", opener)}
                                 create={() => {
                                   folderTarget.set("");
                                   make("HTTP");
@@ -2551,48 +2587,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                             </View>
                           )}
                         </If>
-                        <If when={popup() === "file"}>
-                          {() => (
-                            <Button
-                              label="选择本地文件"
-                              outline
-                              onPress={() =>
-                                w.act(async () => {
-                                  const id = w.project()?.id;
-                                  const [picked] = await Picker.pickFiles({
-                                    multiple: false,
-                                    maxSize: 12 * 1024 * 1024,
-                                  });
-                                  if (!picked) return;
-                                  if (!picked.file)
-                                    throw Error("文件超过可导入大小");
-                                  const content = await picked.file.text();
-                                  if (
-                                    id !== w.project()?.id ||
-                                    popup() !== "file"
-                                  )
-                                    return;
-                                  if (/^curl\s/i.test(content.trim())) {
-                                    await w.importText(content, folderTarget());
-                                    dismiss();
-                                    return;
-                                  }
-                                  if (w.dirty()) await w.save();
-                                  if (w.dirty() || id !== w.project()?.id)
-                                    return;
-                                  await w.api(
-                                    w.projectPath() + "/import",
-                                    "POST",
-                                    { document: content },
-                                  );
-                                  await w.refresh();
-                                  dismiss();
-                                  w.say("已导入项目");
-                                })
-                              }
-                            />
-                          )}
-                        </If>
                       </View>
                     }
                   >
@@ -2725,6 +2719,30 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
             </View>
           </View>
         )}
+      </If>
+      <If when={manualActive()}>
+        {() => {
+          const opened = manualImport()!;
+          return (
+            <ProjectImport
+              w={w}
+              prepare={prepareImport}
+              manual={{
+                active: () => manualImport() === opened && manualActive(),
+                close: (restore) => {
+                  if (manualImport() === opened) closeManual(restore);
+                },
+                reveal: (id) => {
+                  if (w.project()?.id !== opened.project) return;
+                  chooseRequest(id);
+                  w.clearResult(id);
+                  if (w.current()?.importNotes?.length) w.mode.set("设计");
+                  focusWorkspaceTab();
+                },
+              }}
+            />
+          );
+        }}
       </If>
       <If when={planSeed()?.project === w.project()?.id && !!planSeed()}>
         {() => (
