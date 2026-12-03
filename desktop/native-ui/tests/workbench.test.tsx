@@ -331,7 +331,7 @@ test("native SSE composes edited request fields, persists the definition once an
     protocolScripts: scripts,
   });
   await app.press("id:protocol-connect");
-  await app.waitFor("text:closed");
+  await app.waitFor("text:已结束");
   expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
   await app.press("id:sse-save");
   await app.waitFor("text:项目设置已保存");
@@ -388,6 +388,88 @@ test("native SSE preserves a stored form body while changing methods and recover
   const writes = app.requests().filter((entry) => entry.method === "PUT");
   expect(JSON.parse(writes[0].body!).protocols[0].body).toBe(original);
   expect(app.requests().every((entry) => entry.method !== "POST")).toBe(true);
+});
+
+test("native SSE keeps the chosen event while responses arrive and captures an example only on request", async () => {
+  const event = (id: string, message: string) => ({
+    id,
+    direction: "received",
+    data: `event: ${id}\ndata: {"message":"${message}"}\n\n`,
+    sse: { id, event: id },
+    at: "2026-12-01T12:23:01.000Z",
+  });
+  const initial = event("first", "初始事件"),
+    incoming = event("later", "后续事件");
+  const snapshot = {
+    id: "native-wire",
+    type: "sse",
+    projectId: "demo",
+    state: "open",
+    status: 200,
+    scriptLogs: ["记录事件"],
+    responseHeaders: [["content-type", "text/event-stream"], ["set-cookie", "fixture=one"]],
+  };
+  let events = [initial], offline = false;
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: {
+      ...server(),
+      ["POST " + origin + "/api/projects/demo/protocol-sessions"]: () => ({ body: { ...snapshot, events } }),
+      ["GET " + origin + "/api/projects/demo/protocol-sessions/native-wire"]: () =>
+        offline
+          ? { status: 503, body: { error: "会话读回暂时不可用" } }
+          : { body: { ...snapshot, events } },
+    },
+  });
+  await app.waitFor("id:add-request");
+  await app.press("id:add-request");
+  await app.press("text:Event Stream Request");
+  await app.type("id:protocol-url", origin + "/receipt");
+  await app.press("id:protocol-connect");
+  await app.waitFor("id:sse-event-first");
+  await app.press("id:sse-event-first");
+  offline = true;
+  await app.waitFor("text:待核对");
+  expect(app.value("id:sse-event-code")).toContain("初始事件");
+  events = [initial, incoming];
+  offline = false;
+  await app.waitFor("id:sse-event-later");
+  expect(app.shows("text:会话读回暂时不可用")).toBe(false);
+  expect(String(app.accessibility("id:sse-event-first")?.pressed)).toBe("true");
+  expect(app.value("id:sse-event-code")).toContain("初始事件");
+  expect(app.value("id:sse-event-code")).not.toContain("后续事件");
+  await app.press("id:sse-aggregate-view");
+  expect(app.value("id:sse-event-code")).toBe('{"message":"初始事件"}{"message":"后续事件"}');
+  await app.press("id:sse-response-headers");
+  await app.waitFor("text:text/event-stream");
+  await app.press("id:sse-response-cookies");
+  await app.waitFor("text:fixture=one");
+  expect(app.shows("text:text/event-stream")).toBe(false);
+  await app.press("id:sse-response-actual");
+  expect(JSON.parse(app.value("id:sse-actual")!).url).toBe(origin + "/receipt");
+  await app.press("id:sse-response-console");
+  expect(app.value("id:sse-console")).toBe("记录事件");
+  await app.press("id:sse-response-examples");
+  await app.press("id:sse-example-capture");
+  expect(app.value("id:sse-example-content-0")).toBe(initial.data + "\n\n" + incoming.data);
+  expect(app.requests().some((entry) => entry.method === "PUT")).toBe(false);
+  await app.press("id:sse-save");
+  await app.waitFor("text:项目设置已保存");
+  const saves = app.requests().filter((entry) => entry.method === "PUT");
+  expect(saves.length).toBe(1);
+  const saved = JSON.parse(saves[0].body!);
+  expect(saved.settings.wireTabEditors[saved.protocols[0].id].examples).toEqual([
+    initial.data + "\n\n" + incoming.data,
+  ]);
+  await app.press("id:sse-response-result");
+  await app.setViewport(430, 760);
+  await app.waitUntil(() => {
+    const feed = app.layout("id:sse-event-list"),
+      details = app.layout("id:sse-event-code");
+    return !!feed && !!details && details.y > feed.y && details.x + details.width < 430;
+  });
 });
 
 test("WebSocket connects, sends UTF-8 once and stops the chosen native session", async () => {
@@ -467,7 +549,7 @@ test("opening a saved session uses its stored handshake and selected environment
   await app.press("id:sse-panel-headers");
   await app.type("id:sse-headers", "x-demo: test");
   await app.press("id:protocol-connect");
-  await app.waitFor("text:open");
+  await app.waitFor("text:接收中");
   const call = app
     .requests()
     .find((r) => r.method === "POST" && r.url.endsWith("/protocol-sessions"))!;

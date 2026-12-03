@@ -31,6 +31,8 @@ const esc = (value) =>
 
 import {
   formatProtocolEventTime,
+  wireEventData,
+  wireEventName,
   wireTabBadges,
 } from "./protocol-tab-model.js";
 export {
@@ -194,20 +196,6 @@ function requestPanel(tab, target) {
     default:
       return messageEditor(tab);
   }
-}
-
-const wireEventName = (event) =>
-  event.sse?.event ||
-  { sent: "发送", received: "接收", error: "错误" }[event.direction] ||
-  event.direction;
-
-function wireEventData(event) {
-  if (!event.sse) return event.data;
-  return event.data
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.replace(/^data: ?/, ""))
-    .join("\n");
 }
 
 export function wireStatus(tab) {

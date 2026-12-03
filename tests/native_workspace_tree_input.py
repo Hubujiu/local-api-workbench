@@ -115,7 +115,7 @@ def exercise_workspace_tree(win, keys, paste, capture, project, until):
         choose_type(2)
         until(lambda: leaf("SSE调试示例") and not leaf("Verification"), "filtering the resource type to SSE")
         click("SSE调试示例", roles.PUSH_BUTTON, "全部接口")
-        until(lambda: locate("定义名称", inputs), "opening the saved protocol editor")
+        until(lambda: locate("名称", inputs) or locate("定义名称", inputs), "opening the saved protocol editor")
         choose_type(7)
         click(doc, roles.PUSH_BUTTON, "全部接口")
         until(lambda: locate("本地测试用文档", roles.HEADING), "opening the saved Markdown document")

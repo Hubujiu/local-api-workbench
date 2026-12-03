@@ -20,6 +20,7 @@ import { GrpcStream } from "./GrpcStream";
 import { createNativeSocketIO } from "./socketio";
 import { SocketIOEditor } from "./SocketIOEditor";
 import { SSERequestEditor } from "./SSERequestEditor";
+import { SSEResponse } from "./SSEResponse";
 import {
   createSSERequest,
   sseDefinition,
@@ -103,8 +104,10 @@ export function createWireTab(
 export type Wire = ReturnType<typeof createWireTab>;
 
 async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
+  const editor = tab.sse!;
   const current = tab.def(),
-    authored = tab.sse!.draft();
+    authored = editor.draft(),
+    examples = editor.examples();
   const definition: RecordData = sseDefinition(fields, authored);
   definition.name = definition.name.trim() || wireTabTitles.sse;
   sseScripts(authored);
@@ -120,6 +123,8 @@ async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
         if (authored[key]) own[key] = authored[key];
         else delete own[key];
       }
+      if (examples.length) own.examples = examples;
+      else delete own.examples;
       if (Object.keys(own).length) editors[tab.id] = own;
       else delete editors[tab.id];
       return editors;
@@ -145,7 +150,7 @@ async function saveSSE(w: Workspace, tab: Wire, fields: RecordData) {
   const saved = w.project()?.protocols?.find(matches);
   if (
     !saved || w.project()?.id !== tab.project ||
-    tab.def() !== current || tab.sse!.draft() !== authored
+    tab.def() !== current || editor.draft() !== authored || editor.examples() !== examples
   )
     throw Error("协议草稿已经变化，请核对保存结果");
   tab.def.set({ ...saved, url: current.url });
@@ -323,6 +328,7 @@ export function ProtocolEditor(p: {
       try {
         const item = await w.api(routes(id));
         if (!active || disposed) return;
+        t.sse?.refreshError.set("");
         t.output.set(item);
         t.status.set(item.state || item.status || "");
         if (
@@ -337,6 +343,10 @@ export function ProtocolEditor(p: {
       } catch (e) {
         if (active && !disposed) {
           t.status.set((e as Error).message);
+          if (t.sse) {
+            t.sse.refreshError.set((e as Error).message);
+            timer = setTimeout(() => void poll(), 1400);
+          }
         }
       }
     }
@@ -357,27 +367,54 @@ export function ProtocolEditor(p: {
   }
   async function execute() {
     if (t.session()) {
-      const last = await w.api(routes(t.session()) + "/stop", "POST", {});
-      t.session.set("");
-      t.output.set(last);
-      t.status.set(last.state || "已关闭");
-      return;
+      t.sse?.operation.set("stop");
+      try {
+        const last = await w.api(routes(t.session()) + "/stop", "POST", {});
+        t.sse?.refreshError.set("");
+        t.session.set("");
+        t.output.set(last);
+        t.status.set(last.state || "已关闭");
+        return;
+      } finally {
+        t.sse?.operation.set("");
+      }
     }
     const fields = def();
     const saved = !t.dirty();
     if (t.sse) {
       const input = sseSessionInput(fields, t.sse.draft(), saved, w.environment());
-      const snapshot = await w.api(routes(), "POST", input);
-      if (
-        typeof snapshot?.id !== "string" || !snapshot.id ||
-        (snapshot.type && snapshot.type !== "sse") ||
-        (snapshot.projectId && snapshot.projectId !== t.project)
-      )
-        throw Error("事件流连接回执不匹配");
-      t.session.set(snapshot.id);
-      t.status.set(snapshot.state || "连接中");
-      t.output.set(snapshot);
-      return;
+      const stored: RecordData | undefined = saved
+        ? w.project()?.protocols?.find((entry: RecordData) => entry.id === t.id && entry.type === "sse" && !entry.deletedAt)
+        : undefined;
+      if (saved && !stored) throw Error("协议定义已变化，请刷新核对");
+      t.sse.operation.set("start");
+      try {
+        const snapshot = await w.api(routes(), "POST", input);
+        if (
+          typeof snapshot?.id !== "string" || !snapshot.id ||
+          (snapshot.type && snapshot.type !== "sse") ||
+          (snapshot.projectId && snapshot.projectId !== t.project)
+        )
+          throw Error("事件流连接回执不匹配");
+        t.sse.actual.set(stored ? {
+          type: "sse",
+          url: stored.url,
+          method: stored.method || "GET",
+          body: stored.body,
+          bodyType: stored.bodyType,
+          ...input,
+        } : input);
+        t.sse.response.set("result");
+        t.sse.selectedEvent.set("");
+        t.sse.aggregate.set(false);
+        t.sse.refreshError.set("");
+        t.session.set(snapshot.id);
+        t.status.set(snapshot.state || "连接中");
+        t.output.set(snapshot);
+        return;
+      } finally {
+        t.sse.operation.set("");
+      }
     }
     let snapshot;
     if (t.type === "grpc") {
@@ -471,10 +508,7 @@ export function ProtocolEditor(p: {
           connect={connect}
           save={save}
         />
-        <View style={receiptStyle()}>
-          <Label size={12} color={colors().muted}>{t.status() || caption("连接记录")}</Label>
-          {receipt()}
-        </View>
+        <SSEResponse w={w} tab={t} />
       </View>
     </Scroll>
   );

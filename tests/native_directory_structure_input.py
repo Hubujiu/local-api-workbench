@@ -37,7 +37,7 @@ def exercise_directory_structure(win, keys, paste, capture, project, until):
         keys("windowsize", "--sync", win, "1363", "1023")
         open_list("业务")
         click("订单推送", button, "目录接口列表")
-        until(lambda: locate("连接地址", inputs), "the selected SSE tab")
+        until(lambda: locate("URL", inputs) or locate("连接地址", inputs), "the selected SSE tab")
         open_list("业务")
         select_targets()
         click("移动选中接口", button)

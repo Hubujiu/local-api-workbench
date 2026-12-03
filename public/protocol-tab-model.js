@@ -24,3 +24,17 @@ export function formatProtocolEventTime(value) {
     ? ""
     : time.toLocaleTimeString("zh-CN", { hour12: false });
 }
+
+export const wireEventName = (event) =>
+  event.sse?.event ||
+  { sent: "发送", received: "接收", error: "错误" }[event.direction] ||
+  event.direction;
+
+export function wireEventData(event) {
+  if (!event.sse) return event.data;
+  return event.data
+    .split("\n")
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.replace(/^data: ?/, ""))
+    .join("\n");
+}
