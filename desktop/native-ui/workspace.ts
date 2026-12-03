@@ -61,6 +61,7 @@ export function createWorkspace(session: string, desktop?: any) {
   const projects = signal<RecordData[]>([]);
   const selected = signal("");
   const tabs = signal<string[]>([]);
+  const unlistedRequests = signal<string[]>([]);
   const folderTabs = signal<string[]>([]),
     activeFolder = signal("");
   const shareEditor = signal<RecordData | null>(null);
@@ -346,6 +347,8 @@ export function createWorkspace(session: string, desktop?: any) {
       (r: RecordData) => !r.deletedAt,
     ) as RecordData[];
   const current = () => requests().find((r) => r.id === selected());
+  const listedRequests = () =>
+    requests().filter((r) => !unlistedRequests().includes(r.id));
   const queryOptions = signal<{
     type: string;
     enabled: boolean;
@@ -373,7 +376,7 @@ export function createWorkspace(session: string, desktop?: any) {
     delete next[id];
     results.set(next);
   }
-  function checkDraft(id?: string) {
+  function checkDraft(id?: string, ignoreGraphql = false) {
     if (
       waitDrafts.pending(
         (project()?.requests || []).filter(
@@ -400,7 +403,10 @@ export function createWorkspace(session: string, desktop?: any) {
     if (issues.length) throw Error(issues[0].error);
     if (id ? schemaInputs()[id] : Object.keys(schemaInputs()).length)
       throw Error("请先修正或撤回请求 JSON Schema");
-    if (id ? graphqlDrafts()[id] : Object.keys(graphqlDrafts()).length)
+    if (
+      !ignoreGraphql &&
+      (id ? graphqlDrafts()[id] : Object.keys(graphqlDrafts()).length)
+    )
       throw Error("请先修正或撤回 GraphQL 草稿中的编辑错误");
   }
   function pendingGraphql(
@@ -434,7 +440,22 @@ export function createWorkspace(session: string, desktop?: any) {
         () => {},
       );
   }
-  function closeTab(id: string) {
+  function closeTab(id: string, discard = false, force = false) {
+    if (force) pendingGraphql(id);
+    if (discard && unlistedRequests().includes(id)) {
+      unlistedRequests.set(unlistedRequests().filter((key) => key !== id));
+      const schemas = { ...schemaInputs() },
+        designs = { ...designInputs() };
+      delete schemas[id];
+      delete designs[id];
+      schemaInputs.set(schemas);
+      designInputs.set(designs);
+      pendingGraphql(id);
+      clearResult(id);
+      updateProject({
+        requests: project()!.requests.filter((r: RecordData) => r.id !== id),
+      });
+    }
     localGraphQLSchemas.delete(id);
     const list = tabs(),
       index = list.indexOf(id);
@@ -609,6 +630,7 @@ export function createWorkspace(session: string, desktop?: any) {
     projectEdited.set(false);
     project.set(data);
     tabs.set([]);
+    unlistedRequests.set([]);
     folderTabs.set([]);
     activeFolder.set("");
     pane.set("apis");
@@ -814,9 +836,14 @@ export function createWorkspace(session: string, desktop?: any) {
                   : item,
               ),
             },
-      payload = { ...patchRules(p), history: [], runs: [] };
+      payload: RecordData = { ...patchRules(p), history: [], runs: [] };
     const savedDrafts = new Set(
       unlistedDocuments().filter((id) => workspaceDocumentById(payload, id)),
+    );
+    const savedRequests = new Set(
+      unlistedRequests().filter((id) =>
+        payload.requests.some((r: RecordData) => r.id === id && !r.deletedAt),
+      ),
     );
     const examples = exampleDrafts.pinSave(p, payload);
     saving.set(true);
@@ -832,13 +859,26 @@ export function createWorkspace(session: string, desktop?: any) {
         if (!sameProjectData(confirmed?.mockRules, stage.rules))
           throw Error("条件响应规则的保存回执不完整，请重新读取项目");
       }
+      for (const id of savedRequests) {
+        if (
+          data.requests.filter((r: RecordData) => r.id === id && !r.deletedAt)
+            .length !== 1
+        )
+          throw Error("服务没有确认接口草稿已保存");
+      }
+      for (const id of savedDrafts) {
+        if (!workspaceDocumentById(data, id))
+          throw Error("服务没有确认文档草稿已保存");
+      }
       examples.confirm(data);
       if (epoch !== generation || disposed) return;
+      if (savedRequests.size)
+        unlistedRequests.set(
+          unlistedRequests().filter((id) => !savedRequests.has(id)),
+        );
       if (savedDrafts.size)
         unlistedDocuments.set(
-          unlistedDocuments().filter(
-            (id) => !savedDrafts.has(id) || !workspaceDocumentById(data, id),
-          ),
+          unlistedDocuments().filter((id) => !savedDrafts.has(id)),
         );
       if (revision === change) {
         project.set(data);
@@ -1017,6 +1057,7 @@ export function createWorkspace(session: string, desktop?: any) {
     r.queryAddEqual = prefs.queryAddEqual;
     r.statusId = interfaceDefaultStatus(p.settings?.statuses || [])?.id || "";
     const id = r.id;
+    unlistedRequests.set([...unlistedRequests(), id]);
     updateProject({ requests: [...(p.requests || []), r] });
     select(id);
   }
@@ -1029,6 +1070,7 @@ export function createWorkspace(session: string, desktop?: any) {
       id: crypto.randomUUID(),
       folder,
     };
+    unlistedRequests.set([...unlistedRequests(), value.id]);
     updateProject({ requests: [...p.requests, value] });
     select(value.id);
     parameter.set(value.graphqlEditorVersion === 1 ? "graphql" : "body");
@@ -1902,6 +1944,8 @@ export function createWorkspace(session: string, desktop?: any) {
     loadOptions,
     loadRun,
     newRequest,
+    listedRequests,
+    unlistedRequests,
     api,
     projectPath,
     projectDirectory,

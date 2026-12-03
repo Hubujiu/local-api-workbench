@@ -167,9 +167,11 @@ test("the native GraphQL editor retains invalid input on its own tab and only su
   expect(app.requests().filter((r) => r.url.endsWith("/execute")).length).toBe(
     0,
   );
-  await app.press("label:创建用户");
+  await app.press("id:http-tab-first");
   expect(app.shows("id:body-code")).toBe(true);
-  await app.press("label:未命名 GraphQL 查询");
+  await app.press(
+    "id:workspace-tab-strip >> label:GraphQL 未命名 GraphQL 查询",
+  );
   await app.waitFor("label:GraphQL variablesSource");
   expect(app.value("label:GraphQL variablesSource")).toBe("[");
   await app.clear("label:GraphQL variablesSource");
@@ -260,8 +262,10 @@ test("a locally picked GraphQL type directory survives tab switches without cont
   ]);
   await app.press("text:打开本地 Schema JSON");
   await app.waitFor("text:LocalQuery · OBJECT");
-  await app.press("label:创建用户");
-  await app.press("label:未命名 GraphQL 查询");
+  await app.press("id:http-tab-first");
+  await app.press(
+    "id:workspace-tab-strip >> label:GraphQL 未命名 GraphQL 查询",
+  );
   await app.waitFor("text:LocalQuery · OBJECT");
   await app.press("text:清除");
   await app.waitFor("text:暂无数据");
@@ -471,7 +475,7 @@ test("folder labels open native tabs while the independent disclosure control on
   await app.press("id:directory-request-first");
   await app.waitFor("id:send");
   await app.press("id:folder-tab-示例接口");
-  await app.press("label:关闭目录标签");
+  await app.press("label:关闭 示例接口");
   await app.waitFor("id:send");
   expect(app.shows("id:folder-tab-示例接口")).toBe(false);
 });
@@ -3396,7 +3400,7 @@ test("saved Markdown shares the API tab strip, opens in preview and applies meta
     preview = app.layout("id:workspace-document-preview")!;
   expect([tool.x, tool.y, tool.width, tool.height]).toEqual([545, 185, 36, 32]);
   expect(source.y).toBe(preview.y);
-  await app.press("label:创建用户");
+  await app.press("id:http-tab-first");
   await app.waitFor("id:send");
   await app.press("id:document-tab-guide");
   await app.waitFor("id:workspace-document-text");
@@ -3753,4 +3757,111 @@ test("raw helper previews a stored rule in its owner scope and removes only that
   expect(saved.body).toBe("[," + keep + ",]");
   expect(saved.bodyDynamic).toEqual({ keep: { ...spec, value: "keep" } });
   expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+});
+
+test("workspace tabs follow opening order across kinds, arrow keys move in that order and closing selects a neighbor", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1550,
+    height: 925,
+    platform: "linux",
+    network: server({
+      documents: [
+        { id: "guide", title: "Guide", content: "# Guide", folder: "" },
+      ],
+    }),
+  });
+  await app.waitFor("id:http-tab-first");
+  await app.press("id:sidebar-document-guide");
+  await app.press("label:新建接口标签页");
+  await app.press("id:new-request");
+  await app.press("label:示例接口");
+  await app.waitFor("id:folder-tab-示例接口");
+  const positions = [
+    "id:http-tab-first",
+    "id:document-tab-guide",
+    "label:未命名接口",
+    "id:folder-tab-示例接口",
+  ].map((s) => app.layout(s)!.x);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  await app.press("id:folder-tab-示例接口");
+  await app.keyboard.press("ArrowLeft");
+  await app.waitFor("id:send");
+  await app.keyboard.press("ArrowLeft");
+  await app.waitFor("id:document-preview");
+  await app.press("id:close-tab-doc/guide");
+  await app.waitFor("id:send");
+  expect(app.accessibility("label:未命名接口")?.selected).toBe(true);
+  await app.press("id:tab-list");
+  await app.waitFor("id:workspace-list-http/first");
+  await app.press("id:workspace-list-http/first");
+  await app.waitUntil(
+    () => app.accessibility("id:http-tab-first")?.selected === true,
+  );
+  expect(app.requests().some((r) => ["PUT", "POST"].includes(r.method))).toBe(
+    false,
+  );
+});
+
+test("workspace tab actions ask before discarding an unpublished HTTP draft and publish only the acknowledged save", async () => {
+  const app = await launch(1363, 1023);
+  await app.waitFor("id:http-tab-first");
+  async function add() {
+    await app.press("label:新建接口标签页");
+    await app.press("id:new-request");
+    await app.waitFor("label:未命名接口");
+  }
+  async function action(id: string) {
+    await app.press("id:tab-actions");
+    await app.waitFor("id:workspace-action-" + id);
+    await app.press("id:workspace-action-" + id);
+  }
+  await add();
+  await app.press("id:http-tab-first");
+  app.onDialog(() => "取消");
+  await action("close-others");
+  expect(app.shows("label:未命名接口")).toBe(true);
+  await action("force-others");
+  await app.waitFor("label:未命名接口", { state: "gone" });
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+  await add();
+  await app.type("id:url", "http://127.0.0.1:1/demo");
+  await action("save");
+  await app.waitFor("text:已保存打开的标签");
+  const writes = app.requests().filter((r) => r.method === "PUT");
+  expect(writes.length).toBe(1);
+  expect(JSON.parse(writes[0].body!).requests.map((r: any) => r.url)).toEqual([
+    request.url,
+    "http://127.0.0.1:1/demo",
+  ]);
+  await action("close-all");
+  await app.waitFor("id:welcome-title");
+  await app.keyboard.press("enter");
+  await app.waitFor("id:new-request");
+  expect(app.requests().filter((r) => r.method === "PUT").length).toBe(1);
+  expect(app.requests().some((r) => r.url.endsWith("/execute"))).toBe(false);
+});
+
+test("workspace welcome lays out its four real setup steps at desktop and phone widths and opens settings without enabling MCP", async () => {
+  const app = await open("./workbench-fixture.tsx", {
+    width: 1363,
+    height: 1023,
+    platform: "linux",
+    network: server({ requests: [] }),
+  });
+  await app.waitFor("id:welcome-card");
+  const wide = app.layout("id:welcome-card")!;
+  expect([Math.round(wide.x), Math.round(wide.y), wide.width]).toEqual([
+    544, 329, 620,
+  ]);
+  expect(Math.abs(wide.height - 464) < 5).toBe(true);
+  await app.setViewport(430, 760);
+  const small = app.layout("id:welcome-card")!;
+  expect([small.x, small.width]).toEqual([211, 207]);
+  await app.press("id:welcome-mcp");
+  await app.waitFor("text:本机 MCP 服务");
+  expect(
+    app
+      .requests()
+      .some((r) => ["PUT", "POST", "PATCH", "DELETE"].includes(r.method)),
+  ).toBe(false);
 });

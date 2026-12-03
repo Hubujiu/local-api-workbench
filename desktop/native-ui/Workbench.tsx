@@ -1,3 +1,10 @@
+import {
+  WorkspaceTabItem,
+  WorkspaceTabMenu,
+  type WorkspaceTab,
+} from "./WorkspaceTabs";
+import { WorkspaceWelcome } from "./WorkspaceWelcome";
+import { adjacentTab } from "./DesignTabs";
 import { wireTabBadges } from "../../public/protocol-tab-model.js";
 import {
   Clipboard,
@@ -5,6 +12,7 @@ import {
   Scroll,
   View,
   cleanup,
+  computed,
   effect,
   keymap,
   platform,
@@ -202,16 +210,17 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     refSearch: any,
     refStrip: any,
     refSeparator: any,
-    refList: any,
     refTabAdd: any,
-    refTabActions: any,
     refTrash: any,
     refAppearance: any,
     refPanelClose: any,
     panelSequence = 0;
-  const narrowDocument = () => w.pane() === "docs" && width() <= 680;
-  const railWidth = () => (narrowDocument() ? 44 : 50);
-  const visibleSide = () => width() >= 610 || w.pane() === "docs";
+  const welcome = () =>
+    w.pane() === "apis" && !!w.project() && !w.current() && !activeWire();
+  const documentOrWelcome = () => w.pane() === "docs" || welcome();
+  const narrowWorkspace = () => documentOrWelcome() && width() <= 680;
+  const railWidth = () => (narrowWorkspace() ? 44 : 50);
+  const visibleSide = () => width() >= 610 || documentOrWelcome();
   const narrowChrome = () => width() < (610 * textScale()) / 100;
   const sideLimit = () =>
     Math.min(370, Math.max(124, Math.floor(width() * 0.42)));
@@ -228,10 +237,11 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                 (w.pane() === "docs" ||
                   (w.pane() === "apis" &&
                     !activeWire() &&
+                    !!w.current() &&
                     w.mode() === "调试" &&
                     !split()))
               ? 305
-              : activeWire() || w.pane() === "docs"
+              : activeWire() || documentOrWelcome()
                 ? 286
                 : 263),
     );
@@ -353,8 +363,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     if (name === "create") createOpener?.focus();
     if (name === "trash") refTrash?.focus();
     if (name === "appearance") refAppearance?.focus();
-    if (name === "tabs") refList?.focus();
-    if (name === "tab-actions") refTabActions?.focus();
   };
   const settingsPage = w.settingsSection;
   function enterPage(page: Pane, section = "basic") {
@@ -413,13 +421,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   }
   const popupWidth = () =>
     Math.min(
-      popup() === "trash"
-        ? 800
-        : popup() === "create"
-          ? 446
-          : ["tabs", "tab-actions"].includes(popup())
-            ? 238
-            : 390,
+      popup() === "trash" ? 800 : popup() === "create" ? 446 : 390,
       width() - 24,
     );
   const panelTop = () =>
@@ -582,40 +584,70 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           await state.save(key);
     if (id !== w.project()?.id || unsaved()) throw Error("仍有未保存的修改");
   }
-  async function closeTabs(
-    ids: string[],
-    tabs: Wire[],
+  async function closeWorkspaceTabs(
+    targets: WorkspaceTab[],
     force = false,
-    folders: string[] = [],
-    docs: string[] = [],
+    bulk = false,
   ) {
-    const owner = w.project()?.id;
-    if (docs.length && w.saving()) throw Error("请等待当前保存完成");
-    if (tabs.some((t) => t.pending())) throw Error("请等待协议操作完成");
-    await Promise.all(tabs.map((t) => (t.stream || t.socket)?.initialize(w)));
-    const changes = tabs.filter((t) => t.dirty()),
-      sessions = tabs.filter(
-        (t) => t.session() || (t.stream || t.socket)?.needsClosure(),
-      );
-    const discardDocuments =
-      !force && docs.some((id) => w.unlistedDocuments().includes(id));
-    if (changes.length || sessions.length || discardDocuments) {
+    if (!targets.length) return;
+    const owner = w.project()?.id,
+      keys = new Set(targets.map((t) => t.key));
+    const order = workspaceTabs(),
+      selected = selectedTabKey();
+    const index = order.findIndex((t) => t.key === selected);
+    const next = keys.has(selected)
+      ? order.slice(index + 1).find((t) => !keys.has(t.key)) ||
+        order
+          .slice(0, index)
+          .reverse()
+          .find((t) => !keys.has(t.key))
+      : undefined;
+    const http = targets.filter((t) => t.kind === "http");
+    const wiresToClose = projectWires().filter((t) => keys.has("wire/" + t.id));
+    const changed = wiresToClose.filter((t) => t.dirty());
+    const unlisted = targets.filter(
+      (t) => t.draft && (t.kind === "doc" || t.kind === "http"),
+    );
+    if (w.saving() && (http.length || targets.some((t) => t.kind === "doc")))
+      throw Error("请等待当前保存完成");
+    for (const t of http) {
+      if (!w.unlistedRequests().includes(t.id)) w.checkDraft(t.id, force);
+      else if (!force && w.graphqlDrafts()[t.id])
+        throw Error("请先修正或撤回 GraphQL 草稿中的编辑错误");
+    }
+    if (wiresToClose.some((t) => t.pending()))
+      throw Error("请等待协议操作完成");
+    await Promise.all(
+      wiresToClose.map((t) => (t.stream || t.socket)?.initialize(w)),
+    );
+    const sessions = wiresToClose.filter(
+      (t) => t.session() || (t.stream || t.socket)?.needsClosure(),
+    );
+    if (bulk && sessions.length)
+      throw Error("请先断开连接并核对结果，再关闭涉及的标签");
+    if (sessions.length || (!force && (unlisted.length || changed.length))) {
       const choice = await AlertDialog.show({
         title: "关闭标签",
         description: [
-          changes.length ? "选中的标签有未保存的协议修改。" : "",
-          discardDocuments ? "关闭并丢弃选中的 Markdown 文档草稿？" : "",
+          unlisted.length
+            ? bulk
+              ? "关闭并丢弃这些标签中的未保存草稿？"
+              : unlisted[0].kind === "doc"
+                ? "关闭并丢弃此 Markdown 草稿？"
+                : "关闭并丢弃此接口草稿？"
+            : "",
+          changed.length ? "选中的标签有未保存的协议修改。" : "",
           sessions.length ? "关闭标签将断开正在使用的连接。" : "",
         ].join(""),
         actions: [
           { id: "cancel", label: "取消", role: "cancel" },
-          ...(changes.length && !force
+          ...(!bulk && changed.length
             ? [{ id: "save", label: "保存并关闭" }]
             : []),
           {
             id: "close",
             label:
-              changes.length || discardDocuments ? "放弃并关闭" : "关闭连接",
+              changed.length || unlisted.length ? "放弃并关闭" : "关闭连接",
             role: "destructive",
           },
         ],
@@ -623,29 +655,25 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       if (
         !choice.action ||
         choice.action === "cancel" ||
-        w.project()?.id !== owner
+        owner !== w.project()?.id
       )
         return;
       if (choice.action === "save")
-        for (const t of changes) await saveWire(w, t);
+        for (const t of changed) await saveWire(w, t);
     }
+    if (owner !== w.project()?.id || w.saving()) return;
     await disconnect(sessions);
     if (owner !== w.project()?.id) return;
-    for (const id of docs) {
-      tabNodes.delete("doc/" + id);
-      w.closeDocument(id, docs.length > 1 || force);
+    for (const t of targets) {
+      if (t.kind === "doc") w.closeDocument(t.id, bulk || force);
+      else if (t.kind === "http") w.closeTab(t.id, true, force);
+      else if (t.kind === "folder") w.closeFolder(t.id);
     }
-    for (const id of ids) {
-      tabNodes.delete("http/" + id);
-      w.closeTab(id);
-    }
-    for (const t of tabs) tabNodes.delete("wire/" + t.id);
-    for (const folder of folders) {
-      tabNodes.delete("folder/" + folder);
-      w.closeFolder(folder);
-    }
-    wires.set(wires().filter((t) => !tabs.includes(t)));
+    if (wiresToClose.length)
+      wires.set(wires().filter((t) => !wiresToClose.includes(t)));
     if (!activeWire()) protocol.set("");
+    if (keys.has(selected) && next) activateWorkspaceTab(next);
+    focusWorkspaceTab();
   }
   async function disconnect(sessions: Wire[]) {
     for (const t of sessions) {
@@ -663,6 +691,119 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       await w.api(url, "POST", {});
       t.session.set("");
     }
+  }
+  let previousOrder: string[] = [],
+    orderOwner = "";
+  const workspaceTabs = computed<WorkspaceTab[]>(() => {
+    const project = w.project(),
+      owner = project?.id || "";
+    if (owner !== orderOwner) {
+      orderOwner = owner;
+      previousOrder = [];
+    }
+    const live = new Map<string, WorkspaceTab>();
+    function add(
+      kind: WorkspaceTab["kind"],
+      id: string,
+      name: string,
+      badge: string,
+      draft = false,
+    ) {
+      const key = kind + "/" + id;
+      live.set(key, { key, kind, id, name, badge, draft });
+    }
+    const requests = new Map(w.requests().map((r) => [r.id, r]));
+    for (const id of w.tabs()) {
+      const r = requests.get(id);
+      if (r)
+        add(
+          "http",
+          id,
+          r.name,
+          r.graphqlEditorVersion === 1 ? "GQL" : r.method,
+          w.unlistedRequests().includes(id),
+        );
+    }
+    for (const id of w.documentTabs()) {
+      const d = w.documentById(id);
+      if (d)
+        add(
+          "doc",
+          id,
+          d.title || "未命名文档",
+          "MD",
+          w.unlistedDocuments().includes(id),
+        );
+    }
+    for (const t of projectWires())
+      add(
+        "wire",
+        t.id,
+        t.def().name,
+        (wireTabBadges as Record<string, string>)[t.type],
+        t.dirty(),
+      );
+    for (const id of w.folderTabs())
+      add("folder", id, folderDisplayName(id, project?.settings), "目录");
+    previousOrder = [
+      ...new Set([...previousOrder.filter((k) => live.has(k)), ...live.keys()]),
+    ];
+    return previousOrder.map((k) => live.get(k)!);
+  });
+  const tabSwitches = new Map<string, any>();
+  function activateWorkspaceTab(t: WorkspaceTab) {
+    if (!workspaceTabs().some((v) => v.key === t.key)) return;
+    if (t.kind === "http") chooseRequest(t.id);
+    if (t.kind === "doc") chooseDocument(t.id);
+    if (t.kind === "folder") openFolder(t.id);
+    if (t.kind === "wire") {
+      protocol.set(t.id);
+      w.pane.set("apis");
+    }
+  }
+  function focusWorkspaceTab() {
+    setTimeout(() => {
+      (tabSwitches.get(selectedTabKey()) || refTabAdd)?.focus();
+      revealTab();
+    }, 0);
+  }
+  function moveWorkspaceTab(key: string, from: string) {
+    const tabs = workspaceTabs();
+    const target = adjacentTab(
+      tabs.map((t) => t.key),
+      from,
+      key,
+    );
+    const t = tabs.find((t) => t.key === target);
+    if (t) {
+      activateWorkspaceTab(t);
+      focusWorkspaceTab();
+    }
+  }
+  function tabAction(action: string) {
+    w.act(async () => {
+      if (action === "save") {
+        const owner = w.project()?.id,
+          tabs = projectWires();
+        if (tabs.some((t) => (t.stream || t.socket) && t.dirty()))
+          throw Error("请先在各协议标签保存 gRPC 或 Socket.IO 定义");
+        if (w.dirty()) await w.save();
+        for (const t of tabs) {
+          if (owner !== w.project()?.id)
+            throw Error("已切换项目，停止保存其他标签");
+          if (t.dirty()) await saveWire(w, t);
+        }
+        w.say("已保存打开的标签");
+        return;
+      }
+      const onlyOthers = action.endsWith("others"),
+        current = selectedTabKey();
+      await closeWorkspaceTabs(
+        workspaceTabs().filter((t) => !onlyOthers || t.key !== current),
+        action.startsWith("force"),
+        true,
+      );
+    });
   }
   const tabNodes = new Map<string, any>();
   const selectedTabKey = () =>
@@ -697,6 +838,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   cleanup(() => {
     if (revealTimer) clearTimeout(revealTimer);
     tabNodes.clear();
+    tabSwitches.clear();
   });
   function bindTab(key: string, node: any) {
     if (!node) {
@@ -886,7 +1028,7 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
   });
   function folderRows(folder: string) {
     return w
-      .requests()
+      .listedRequests()
       .filter((r) => (r.folder || "") === folder && matches(r));
   }
   function chooseDocument(id: string) {
@@ -905,7 +1047,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
     );
   const activeDocument = (id: string) =>
     w.pane() === "docs" && w.documentId() === id;
-  const docTitle = (id: string) => w.documentById(id)?.title || "未命名文档";
   function tabTools() {
     return (
       <View
@@ -918,16 +1059,15 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           borderRadius: 5,
         }}
       >
-        <Button
-          id="tab-list"
-          title={caption("已打开的标签")}
-          icon="chevron-down"
-          size={11}
-          style={{ width: 23, height: 24, paddingHorizontal: 0 }}
-          bind={(v) => {
-            refList = v;
+        <WorkspaceTabMenu
+          list
+          tabs={workspaceTabs()}
+          selected={selectedTabKey()}
+          choose={(t) => {
+            activateWorkspaceTab(t);
+            focusWorkspaceTab();
           }}
-          onPress={() => show("tabs", refList)}
+          action={tabAction}
         />
         <Button
           title={caption("新建接口标签页")}
@@ -939,17 +1079,13 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
           }}
           onPress={() => openCreate("", refTabAdd)}
         />
-        <Button
-          title={caption("标签操作")}
-          icon="more"
-          size={13}
-          style={{ width: 24, height: 24, paddingHorizontal: 0 }}
-          bind={(v) => {
-            refTabActions = v;
-          }}
-          onPress={() => show("tab-actions", refTabActions)}
+        <WorkspaceTabMenu
+          tabs={workspaceTabs()}
+          selected={selectedTabKey()}
+          choose={activateWorkspaceTab}
+          action={tabAction}
         />
-        <If when={width() >= 960}>
+        <If when={width() > 800}>
           {() => (
             <View style={row}>
               <Button
@@ -1027,8 +1163,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
         save: "保存选项",
         "curl-preview": "生成 cURL",
         row: "接口操作",
-        tabs: "已打开的标签",
-        "tab-actions": "标签操作",
         env: "环境管理",
         status: "本地 MCP",
         curl: "从 cURL 导入接口",
@@ -1731,8 +1865,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   ].includes(w.pane())
                     ? "none"
                     : "flex",
-                  height: activeWire() || w.pane() === "docs" ? 43 : 38,
-                  paddingRight: narrowDocument() ? 8 : 16,
+                  height: activeWire() || documentOrWelcome() ? 43 : 38,
+                  paddingRight: narrowWorkspace() ? 8 : 16,
                   backgroundColor: colors().panel,
                   borderBottomWidth: 1,
                   borderColor: colors().line,
@@ -1756,258 +1890,38 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                   style={{ flex: 1, minWidth: 0 }}
                 >
                   <View
+                    role="tablist"
+                    accessibilityLabel="工作区标签"
                     style={{
                       ...row,
-                      height: activeWire() || w.pane() === "docs" ? 42 : 37,
+                      height: activeWire() || documentOrWelcome() ? 42 : 37,
                       alignItems: "flex-end",
                       gap: 2,
                     }}
                   >
-                    <Each of={w.tabs()} key={(id) => id}>
-                      {(id) => (
-                        <View
-                          ref={(v) => bindTab("http/" + id(), v)}
-                          style={{
-                            ...row,
-                            height: 32,
-                            borderWidth: 1,
-                            borderTopWidth: 2,
-                            borderBottomWidth: 0,
-                            borderTopColor: activeHttp(id())
-                              ? colors().blue
-                              : colors().line,
-                            borderColor: colors().line,
-                            backgroundColor: activeHttp(id())
-                              ? colors().bg
-                              : colors().panel,
-                            borderTopLeftRadius: 6,
-                            borderTopRightRadius: 6,
+                    <Each of={workspaceTabs()} key={(t) => t.key}>
+                      {(tab) => (
+                        <WorkspaceTabItem
+                          tab={tab()}
+                          active={selectedTabKey() === tab().key}
+                          bind={(v) => bindTab(tab().key, v)}
+                          bindSwitch={(v) =>
+                            v
+                              ? tabSwitches.set(tab().key, v)
+                              : tabSwitches.delete(tab().key)
+                          }
+                          select={() => {
+                            activateWorkspaceTab(tab());
+                            focusWorkspaceTab();
                           }}
-                        >
-                          <Button
-                            style={{ height: 29, paddingHorizontal: 12 }}
-                            onPress={() => chooseRequest(id())}
-                          >
-                            <Label
-                              color={
-                                w.requests().find((r) => r.id === id())
-                                  ?.method === "POST"
-                                  ? colors().amber
-                                  : colors().green
-                              }
-                              size={10}
-                              bold
-                            >
-                              {w.requests().find((r) => r.id === id())?.method}
-                            </Label>
-                            <Label size={13} bold>
-                              {w.requests().find((r) => r.id === id())?.name}
-                            </Label>
-                          </Button>
-                          <Button
-                            title="关闭标签"
-                            icon="close"
-                            size={11}
-                            style={{
-                              height: 24,
-                              width: 24,
-                              paddingHorizontal: 0,
-                            }}
-                            onPress={() => w.closeTab(id())}
-                          />
-                        </View>
-                      )}
-                    </Each>
-                    <Each of={w.documentTabs()} key={(id) => id}>
-                      {(id) => (
-                        <View
-                          ref={(v) => bindTab("doc/" + id(), v)}
-                          style={{
-                            ...row,
-                            height: 32,
-                            minWidth: 0,
-                            maxWidth: 234,
-                            borderWidth: 1,
-                            borderTopWidth: 2,
-                            borderBottomWidth: 0,
-                            borderColor: colors().line,
-                            borderTopColor: activeDocument(id())
-                              ? colors().blue
-                              : colors().line,
-                            borderTopLeftRadius: 6,
-                            borderTopRightRadius: 6,
-                            backgroundColor: activeDocument(id())
-                              ? colors().bg
-                              : colors().panel,
-                          }}
-                        >
-                          <Button
-                            id={"document-tab-" + id()}
-                            title={docTitle(id())}
-                            role="tab"
-                            selected={activeDocument(id())}
-                            style={{
-                              height: 29,
-                              minWidth: 0,
-                              flexShrink: 1,
-                              paddingHorizontal: 9,
-                              backgroundColor: "transparent",
-                            }}
-                            onPress={() => chooseDocument(id())}
-                          >
-                            <Label size={10} bold color={colors().green}>
-                              MD
-                            </Label>
-                            <Label size={13} style={{ flexShrink: 1 }}>
-                              {docTitle(id())}
-                            </Label>
-                          </Button>
-                          <Button
-                            title={"关闭 " + docTitle(id())}
-                            icon="close"
-                            size={11}
-                            style={{
-                              width: 23,
-                              height: 28,
-                              paddingHorizontal: 0,
-                            }}
-                            onPress={() =>
-                              w.act(() => closeTabs([], [], false, [], [id()]))
-                            }
-                          />
-                        </View>
-                      )}
-                    </Each>
-                    <Each of={projectWires()} key={(t) => t.id}>
-                      {(tab) => {
-                        const active = () =>
-                          w.pane() === "apis" && activeWire() === tab();
-                        return (
-                          <View
-                            testID={"wire-tab-" + tab().id}
-                            ref={(v) => bindTab("wire/" + tab().id, v)}
-                            style={{
-                              ...row,
-                              height: 32,
-                              borderWidth: 1,
-                              borderTopWidth: 2,
-                              borderBottomWidth: 0,
-                              borderColor: colors().line,
-                              borderTopColor: active()
-                                ? colors().blue
-                                : colors().line,
-                              backgroundColor: active()
-                                ? colors().bg
-                                : colors().panel,
-                              borderTopLeftRadius: 6,
-                              borderTopRightRadius: 6,
-                            }}
-                          >
-                            <Button
-                              role="tab"
-                              title={tab().def().name}
-                              selected={active()}
-                              style={{
-                                height: 29,
-                                paddingHorizontal: 10,
-                                backgroundColor: "transparent",
-                              }}
-                              onPress={() => {
-                                protocol.set(tab().id);
-                                w.pane.set("apis");
-                              }}
-                            >
-                              <Label bold size={10} color={colors().green}>
-                                {
-                                  (wireTabBadges as Record<string, string>)[
-                                    tab().type
-                                  ]
-                                }
-                              </Label>
-                              <Label
-                                bold={active()}
-                                color={
-                                  active() ? colors().text : colors().secondary
-                                }
-                              >
-                                {tab().def().name}
-                              </Label>
-                            </Button>
-                            <Button
-                              title="关闭协议标签"
-                              size={11}
-                              style={{ width: 24, paddingHorizontal: 0 }}
-                              onPress={() =>
-                                w.act(() => closeTabs([], [tab()]))
-                              }
-                            >
-                              <If
-                                when={tab().dirty()}
-                                else={<Glyph name="close" size={11} />}
-                              >
-                                {() => (
-                                  <View
-                                    style={{
-                                      width: 5,
-                                      height: 5,
-                                      borderRadius: 3,
-                                      backgroundColor: colors().red,
-                                    }}
-                                  />
-                                )}
-                              </If>
-                            </Button>
-                          </View>
-                        );
-                      }}
-                    </Each>
-                    <Each of={w.folderTabs()} key={(folder) => folder}>
-                      {(folder) => (
-                        <View
-                          ref={(v) => bindTab("folder/" + folder(), v)}
-                          style={{
-                            ...row,
-                            height: 32,
-                            borderWidth: 1,
-                            borderBottomWidth: 0,
-                            borderTopWidth: 2,
-                            borderColor: colors().line,
-                            borderTopColor:
-                              w.pane() === "directory" &&
-                              w.activeFolder() === folder()
-                                ? colors().blue
-                                : colors().line,
-                            borderTopLeftRadius: 6,
-                            borderTopRightRadius: 6,
-                            backgroundColor:
-                              w.pane() === "directory" &&
-                              w.activeFolder() === folder()
-                                ? colors().bg
-                                : colors().panel,
-                          }}
-                        >
-                          <Button
-                            id={"folder-tab-" + folder()}
-                            icon="folder"
-                            label={folderDisplayName(
-                              folder(),
-                              w.project()?.settings,
-                            )}
-                            onPress={() => openFolder(folder())}
-                          />
-                          <Button
-                            icon="close"
-                            title={caption("关闭目录标签")}
-                            size={11}
-                            style={{ width: 22, paddingHorizontal: 0 }}
-                            onPress={() => w.closeFolder(folder())}
-                          />
-                        </View>
+                          move={(key) => moveWorkspaceTab(key, tab().key)}
+                          close={() => w.act(() => closeWorkspaceTabs([tab()]))}
+                        />
                       )}
                     </Each>
                   </View>
                 </Scroll>
-                <If when={narrowDocument()} else={tabTools()}>
+                <If when={narrowWorkspace()} else={tabTools()}>
                   {() => (
                     <Scroll
                       horizontal
@@ -2094,31 +2008,47 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       <If
                         when={current()}
                         else={
-                          <View
-                            style={{
-                              flex: 1,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              gap: 12,
-                            }}
+                          <If
+                            when={w.project() && !w.problem()}
+                            else={
+                              <View
+                                style={{
+                                  flex: 1,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: 12,
+                                }}
+                              >
+                                <Label color={colors().muted}>
+                                  {w.problem() ||
+                                    (w.project()
+                                      ? "选择或新建接口"
+                                      : "打开本地项目")}
+                                </Label>
+                                <Button
+                                  label={w.problem() ? "重试" : "＋ 新建"}
+                                  onPress={() =>
+                                    w.problem()
+                                      ? void w.start()
+                                      : w.project()
+                                        ? openCreate()
+                                        : show("newProject")
+                                  }
+                                />
+                              </View>
+                            }
                           >
-                            <Label color={colors().muted}>
-                              {w.problem() ||
-                                (w.project()
-                                  ? "选择或新建接口"
-                                  : "打开本地项目")}
-                            </Label>
-                            <Button
-                              label={w.problem() ? "重试" : "＋ 新建"}
-                              onPress={() =>
-                                w.problem()
-                                  ? void w.start()
-                                  : w.project()
-                                    ? openCreate()
-                                    : show("newProject")
-                              }
-                            />
-                          </View>
+                            {() => (
+                              <WorkspaceWelcome
+                                settings={() => enterPage("settings", "mcp")}
+                                importProject={() => show("file")}
+                                create={() => {
+                                  folderTarget.set("");
+                                  make("HTTP");
+                                }}
+                              />
+                            )}
+                          </If>
                         }
                       >
                         {() => (
@@ -2585,130 +2515,6 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                                         dismiss();
                                         w.say("项目已导出");
                                       }
-                                    })
-                                  }
-                                />
-                              )}
-                            </Each>
-                          )}
-                        </If>
-                        <If when={popup() === "tabs"}>
-                          {() => (
-                            <Scroll style={{ maxHeight: 260 }}>
-                              <Each of={w.folderTabs()} key={(f) => f}>
-                                {(folder) => (
-                                  <Button
-                                    icon="folder"
-                                    label={folderDisplayName(
-                                      folder(),
-                                      w.project()?.settings,
-                                    )}
-                                    selected={
-                                      w.pane() === "directory" &&
-                                      w.activeFolder() === folder()
-                                    }
-                                    onPress={() => {
-                                      openFolder(folder());
-                                      dismiss();
-                                    }}
-                                  />
-                                )}
-                              </Each>
-                              <Each of={w.documentTabs()} key={(id) => id}>
-                                {(id) => (
-                                  <Button
-                                    icon="protocol-markdown"
-                                    label={docTitle(id())}
-                                    selected={activeDocument(id())}
-                                    onPress={() => {
-                                      chooseDocument(id());
-                                      dismiss();
-                                    }}
-                                  />
-                                )}
-                              </Each>
-                              <Each of={w.tabs()} key={(id) => id}>
-                                {(id) => (
-                                  <Button
-                                    label={
-                                      w.requests().find((r) => r.id === id())
-                                        ?.name
-                                    }
-                                    selected={activeHttp(id())}
-                                    onPress={() => {
-                                      chooseRequest(id());
-                                      dismiss();
-                                    }}
-                                  />
-                                )}
-                              </Each>
-                              <Each of={projectWires()} key={(t) => t.id}>
-                                {(t) => (
-                                  <Button
-                                    label={t().def().name}
-                                    selected={activeWire() === t()}
-                                    onPress={() => {
-                                      protocol.set(t().id);
-                                      w.pane.set("apis");
-                                      dismiss();
-                                    }}
-                                  />
-                                )}
-                              </Each>
-                            </Scroll>
-                          )}
-                        </If>
-                        <If when={popup() === "tab-actions"}>
-                          {() => (
-                            <Each
-                              of={[
-                                "关闭所有标签",
-                                "强制关闭所有标签",
-                                "关闭其他标签",
-                                "强制关闭其他所有标签",
-                                "保存所有标签",
-                              ]}
-                            >
-                              {(action) => (
-                                <Button
-                                  label={action()}
-                                  onPress={() =>
-                                    w.act(async () => {
-                                      dismiss();
-                                      if (action() === "保存所有标签") {
-                                        await saveAll();
-                                        return;
-                                      }
-                                      const others = action().includes("其他");
-                                      await closeTabs(
-                                        w
-                                          .tabs()
-                                          .filter(
-                                            (id) =>
-                                              !others ||
-                                              activeWire() ||
-                                              w.pane() !== "apis" ||
-                                              id !== w.selected(),
-                                          ),
-                                        projectWires().filter(
-                                          (t) => !others || t !== activeWire(),
-                                        ),
-                                        action().startsWith("强制"),
-                                        w
-                                          .folderTabs()
-                                          .filter(
-                                            (f) =>
-                                              !others ||
-                                              w.pane() !== "directory" ||
-                                              f !== w.activeFolder(),
-                                          ),
-                                        w
-                                          .documentTabs()
-                                          .filter(
-                                            (id) =>
-                                              !others || !activeDocument(id),
-                                          ),
-                                      );
                                     })
                                   }
                                 />

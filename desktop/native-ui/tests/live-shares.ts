@@ -19,6 +19,7 @@ export async function exerciseDocumentShares(app: App) {
   await app.type("label:搜索目录或接口", "Native A");
   await app.press("label:选择 Native A");
   await app.press("id:share-confirm");
+  await app.waitFor("id:share-copy");
   await app.waitUntil(() => app.enabled("id:share-copy"));
   await app.press("text:选择接口");
   await app.press("label:选择 Native A");
