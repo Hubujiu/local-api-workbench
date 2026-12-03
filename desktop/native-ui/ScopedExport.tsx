@@ -7,6 +7,7 @@ import {
   cleanup,
   reduceMotion,
   type JSX,
+  type ViewRef,
 } from "nsh";
 import { Checkbox } from "nsh/base";
 import {
@@ -64,28 +65,17 @@ function ExportCheck(p: {
   label: string;
   checked: boolean;
   disabled?: boolean;
-  revealOnFocus?: boolean;
+  bind?: (view: ViewRef) => void;
   change: (on: boolean) => void;
   children: JSX.Element;
 }) {
-  let control: any;
   return (
     <Checkbox
-      ref={(v) => (control = v)}
+      ref={p.bind}
       testID={p.id}
       accessibilityLabel={p.label}
       checked={p.checked}
       disabled={p.disabled}
-      onFocus={
-        p.revealOnFocus
-          ? () =>
-              control?.reveal({
-                vertical: "nearest",
-                horizontal: "nearest",
-                animated: !reduceMotion(),
-              })
-          : undefined
-      }
       onChange={(event) => p.change(event.checked)}
       style={{
         ...row,
@@ -178,8 +168,10 @@ function ExportScopeRows(p: {
                   •
                 </Label>
                 <Label size={13} style={{ flexShrink: 1, minWidth: 0 }}>
-                  {kindLabel(item().kind)} ·{" "}
-                  {p.names.get(scopedExportKey(item())) || item().id}
+                  {p.pinnedDirectory && item().kind === "folder"
+                    ? caption("目录")
+                    : kindLabel(item().kind)}{" "}
+                  · {p.names.get(scopedExportKey(item())) || item().id}
                 </Label>
                 <Label
                   size={11}
@@ -249,6 +241,7 @@ export function ScopedExport(p: {
     tabRefs = new Map<string, any>();
   let pending = () => false;
   let reviewSummary: any;
+  let acceptance: ViewRef | undefined;
   let scrollToTop: (() => void) | undefined;
   const compact = () => windowSize().width < 640;
   const directoryHeight = () =>
@@ -314,7 +307,18 @@ export function ScopedExport(p: {
       });
       return false;
     }
-    if (!accepted()) throw Error("请先明确接受范围、依赖及敏感信息警告");
+    if (!accepted()) {
+      requestAnimationFrame(() => {
+        if (approval() !== review) return;
+        acceptance?.reveal({
+          vertical: "nearest",
+          horizontal: "nearest",
+          animated: !reduceMotion(),
+        });
+        acceptance?.focus();
+      });
+      throw Error("请先明确接受范围、依赖及敏感信息警告");
+    }
     if (uncertain()) throw Error("本次下载结果尚未确认，请取消并重新预览");
     if (!w.desktop?.saveFile) throw Error("当前窗口无法打开系统保存对话框");
     const result = await w.api(
@@ -357,9 +361,7 @@ export function ScopedExport(p: {
             disabled={pending()}
           >
             <Label size={13} color={colors().muted}>
-              {p.pinnedDirectory && item().kind === "folder"
-                ? caption("目录")
-                : kindLabel(item().kind)}
+              {kindLabel(item().kind)}
             </Label>
             <Label size={13} style={{ minWidth: 0, flexShrink: 1 }}>
               {item().name}
@@ -502,7 +504,9 @@ export function ScopedExport(p: {
               label={caption(acceptLabel)}
               checked={accepted()}
               change={accepted.set}
-              revealOnFocus
+              bind={(v) => {
+                acceptance = v;
+              }}
               disabled={pending()}
             >
               <Label wrap style={{ flex: 1 }}>
