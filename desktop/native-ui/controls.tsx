@@ -8,10 +8,11 @@ import {
   signal,
   Text,
   View,
+  windowSize,
   type JSX,
   type ViewStyle,
 } from "nsh";
-import { Input, Select, Tooltip } from "nsh/base";
+import { Input, Menu, MenuItem, Select, Tooltip } from "nsh/base";
 import { icon } from "../../public/icons.js";
 import { workspaceMarkdownIcon } from "../../public/workspace-markdown-icons.js";
 import { english } from "../../public/workbench-english.js";
@@ -365,7 +366,7 @@ export function Field(p: {
     />
   );
 }
-export function Choice(p: {
+type ChoiceProps = {
   id?: string;
   label: string;
   value: string;
@@ -376,7 +377,8 @@ export function Choice(p: {
   disabled?: boolean;
   menuWidth?: number;
   bind?: (v: any) => void;
-}) {
+};
+export function Choice(p: ChoiceProps) {
   const selected = () =>
     p.options.find((x) => x.value === p.value)?.label || p.value;
   return (
@@ -432,6 +434,145 @@ export function Choice(p: {
         </View>
       }
     />
+  );
+}
+export function MenuChoice(
+  p: ChoiceProps & {
+    onFocusChange?: (focused: boolean) => void;
+    fontSize?: number;
+    triggerStyle?: ViewStyle;
+  },
+) {
+  const open = signal(false),
+    width = signal(0);
+  const entries = new Map<string, any>();
+  let trigger: any;
+  effect(() => {
+    if (!open()) return;
+    requestAnimationFrame(() => {
+      if (open())
+        (entries.get(p.value) || entries.values().next().value)?.focus();
+    });
+  });
+  const ink = () => p.color || colors().secondary;
+  return (
+    <Menu
+      align="start"
+      offset={2}
+      margin={5}
+      open={open()}
+      onOpenChange={(event) => {
+        open.set(event.open);
+        if (!event.open && event.reason === "cancel")
+          requestAnimationFrame(() => trigger?.focus());
+      }}
+      trigger={
+        <View
+          testID={p.id}
+          role="button"
+          focusable={!p.disabled}
+          disabled={p.disabled}
+          ref={(v) => {
+            trigger = v;
+            p.bind?.(v);
+          }}
+          onLayout={(e) => width.set(e.bounds.size.width)}
+          accessibilityLabel={p.label}
+          accessibilityState={{ expanded: open(), hasPopup: true }}
+          captureKeys={["ArrowDown", "ArrowUp"]}
+          onKeyDown={() => {
+            if (!p.disabled) open.set(true);
+          }}
+          onFocus={() => p.onFocusChange?.(true)}
+          onBlur={() => p.onFocusChange?.(false)}
+          style={{
+            ...row,
+            height: 30,
+            paddingHorizontal: 8,
+            gap: 5,
+            borderRadius: 4,
+            cursor: "pointer",
+            ...p.style,
+            ...p.triggerStyle,
+          }}
+          focusVisibleStyle={{
+            outlineColor: colors().blue,
+            outlineWidth: 2,
+            outlineOffset: -2,
+          }}
+        >
+          <Label
+            style={{ flex: 1, minWidth: 0 }}
+            size={p.fontSize || 13}
+            color={ink()}
+          >
+            {p.options.find((item) => item.value === p.value)?.label || p.value}
+          </Label>
+          <Glyph name="chevron-down" color={ink()} size={12} />
+        </View>
+      }
+      popupStyle={{
+        width: Math.min(p.menuWidth || width(), windowSize().width - 12),
+        maxHeight: Math.min(340, windowSize().height * 0.6),
+        padding: 4,
+        backgroundColor: colors().surface,
+        borderWidth: 1,
+        borderColor: colors().line,
+        borderRadius: 5,
+        boxShadow: colors().shadow,
+        transitionProperty: "opacity",
+        transitionDuration: reduceMotion() ? 0 : 100,
+      }}
+      popupStartingStyle={{ opacity: 0 }}
+      popupEndingStyle={{ opacity: 0 }}
+    >
+      <Each of={p.options} key={(option) => option.value}>
+        {(option) => {
+          const key = option().value;
+          return (
+            <MenuItem
+              ref={(v) => {
+                if (v) entries.set(key, v);
+                else entries.delete(key);
+              }}
+              testID={p.id ? p.id + "-" + key : undefined}
+              accessibilityLabel={option().label}
+              role="menuitemradio"
+              disabled={option().disabled}
+              checked={p.value === key}
+              indicatorStyle={{ display: "none" }}
+              onSelect={() => {
+                p.change(key);
+                requestAnimationFrame(() => trigger?.focus());
+              }}
+              style={{
+                ...row,
+                height: 28,
+                paddingHorizontal: 8,
+                gap: 4,
+                borderRadius: 4,
+                backgroundColor:
+                  p.value === key ? colors().soft : "transparent",
+              }}
+              hoverStyle={{ backgroundColor: colors().hover }}
+              focusVisibleStyle={{
+                backgroundColor: colors().soft,
+                outlineColor: colors().blue,
+                outlineWidth: 1,
+                outlineOffset: -1,
+              }}
+            >
+              <Label size={13} style={{ flex: 1 }}>
+                {option().label}
+              </Label>
+              <If when={p.value === key}>
+                {() => <Glyph name="check" size={12} color={colors().blue} />}
+              </If>
+            </MenuItem>
+          );
+        }}
+      </Each>
+    </Menu>
   );
 }
 export const options = (items: readonly string[]) =>

@@ -33,11 +33,17 @@ export function ProjectDialog(p: {
   width?: number;
   submitLabel?: string;
   canSave?: boolean;
+  cancelFocus?: boolean;
+  padding?: number;
+  footerHeight?: number;
+  titleSize?: number;
   fileReview?: boolean;
   bindSubmit?: (fn: () => void) => void;
+  bindPending?: (pending: () => boolean) => void;
 }) {
   const pending = signal(false),
     error = signal("");
+  let cancel: any;
   async function submit() {
     if (pending() || p.canSave === false) return;
     pending.set(true);
@@ -64,6 +70,7 @@ export function ProjectDialog(p: {
     ),
   );
   p.bindSubmit?.(() => void submit());
+  p.bindPending?.(pending);
   const inset = () => (windowSize().width <= 570 ? 12 : 24);
   const width = () => Math.min(p.width || 520, windowSize().width - 24);
   const height = () =>
@@ -78,7 +85,10 @@ export function ProjectDialog(p: {
       animation={reduceMotion() ? "none" : "fade"}
       closeOnEscape={!pending()}
       closeOnBackdropPress={!pending()}
-      onOpen={() => p.focus?.()}
+      onOpen={() => {
+        if (p.cancelFocus) cancel?.focus();
+        else p.focus?.();
+      }}
       onOpenChange={(e) => {
         if (!e.open && !pending()) p.close();
       }}
@@ -113,13 +123,13 @@ export function ProjectDialog(p: {
           style={{
             ...row,
             height: p.fileReview ? 52 : 51,
-            paddingHorizontal: p.fileReview ? inset() : 18,
+            paddingHorizontal: p.fileReview ? inset() : (p.padding ?? 18),
             justifyContent: "space-between",
             borderBottomWidth: p.fileReview ? 0 : 1,
             borderColor: colors().line,
           }}
         >
-          <Label size={16} bold>
+          <Label size={p.titleSize || 16} bold>
             {caption(p.title)}
           </Label>
           <Button
@@ -133,8 +143,8 @@ export function ProjectDialog(p: {
           style={{
             flex: 1,
             minHeight: 0,
-            paddingVertical: p.fileReview ? 0 : 16,
-            paddingHorizontal: p.fileReview ? inset() : 16,
+            paddingVertical: p.fileReview ? 0 : (p.padding ?? 16),
+            paddingHorizontal: p.fileReview ? inset() : (p.padding ?? 16),
           }}
         >
           <View style={{ gap: 9 }}>{p.children}</View>
@@ -156,18 +166,21 @@ export function ProjectDialog(p: {
             ...row,
             justifyContent: "flex-end",
             gap: 8,
-            height: p.fileReview ? 69 : 52,
+            height: p.fileReview ? 69 : (p.footerHeight ?? 52),
             paddingBottom: p.fileReview ? 6 : 0,
-            paddingHorizontal: p.fileReview ? inset() : 16,
+            paddingHorizontal: p.fileReview ? inset() : (p.padding ?? 16),
             borderTopWidth: p.fileReview ? 0 : 1,
             borderColor: colors().line,
           }}
         >
           <Button
             label={caption("取消")}
+            bind={(v) => (cancel = v)}
             outline
             style={
-              p.fileReview ? { height: 35, paddingHorizontal: 13 } : undefined
+              p.fileReview || p.footerHeight
+                ? { height: 35, paddingHorizontal: 13 }
+                : undefined
             }
             disabled={pending()}
             onPress={p.close}
@@ -177,7 +190,9 @@ export function ProjectDialog(p: {
             label={caption(pending() ? "保存中…" : p.submitLabel || "确定")}
             primary
             style={
-              p.fileReview ? { height: 35, paddingHorizontal: 13 } : undefined
+              p.fileReview || p.footerHeight
+                ? { height: 35, paddingHorizontal: 13 }
+                : undefined
             }
             disabled={pending() || p.canSave === false}
             onPress={() => void submit()}

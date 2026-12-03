@@ -19,6 +19,7 @@ from native_project_creation_input import exercise_project_creation
 from native_manual_import_input import exercise_manual_import, exercise_settings_file_import
 from native_window_input import window_controls
 from native_document_input import exercise_documents
+from native_folder_actions_input import exercise_folder_actions
 from native_workspace_tabs_input import exercise_workspace_tabs
 from native_workspace_tree_input import exercise_workspace_tree, seed_workspace_tree
 from native_http_debug_input import exercise_debug
@@ -35,7 +36,7 @@ def until(read, description, timeout=25):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False):
+def run_journey(package, profile, evidence, crash, http_modes=False, debug=False, reduced_motion=False, forms=False, actions=False, documents=False, raw_helper=False, workspace_tabs=False, manual_import=False, settings_import=False, project_creation=False, workspace_tree=False, folder_actions=False):
     launcher = (package / "LocalAPI").resolve(strict=True)
     renderer = (package / "resources/native/LocalAPI").resolve(strict=True)
     env = dict(os.environ, LOCAL_API_DESKTOP_DATA=str(profile / "data"),
@@ -52,8 +53,8 @@ def run_journey(package, profile, evidence, crash, http_modes=False, debug=False
     if manual_import or settings_import or project_creation:
         env.update(LANGUAGE="C", LC_ALL="C.UTF-8")
 
-    if workspace_tree:
-        seed_workspace_tree(package, projects, command)
+    if workspace_tree or folder_actions:
+        seed_workspace_tree(package, projects, command, folder_actions)
 
     if reduced_motion:
         settings = profile / "config/gtk-4.0/settings.ini"
@@ -95,7 +96,15 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
     def window():
         tree = command(["xwininfo", "-root", "-tree"], capture_output=True, text=True).stdout
         windows = re.findall(r'^\s*(0x\w+) "Local API · 本地接口工作台"', tree, re.MULTILINE)
-        return windows[0] if len(windows) == 1 else None
+        if len(windows) != 1:
+            return None
+        # GTK can name its X11 window before mapping it. XSetInputFocus
+        # requires a viewable window even when the title is already present.
+        try:
+            info = command(["xwininfo", "-id", windows[0]], capture_output=True, text=True).stdout
+        except subprocess.CalledProcessError:
+            return None
+        return windows[0] if "Map State: IsViewable" in info else None
 
     def capture(win, name):
         command(["import", "-window", win, str(evidence / (name + ".png"))])
@@ -451,6 +460,9 @@ print('GTK_REDUCED_MOTION_CONFIRMED')
                 until(lambda: not window(), "the previous window to close")
 
     with launch() as (proc, win):
+        if folder_actions:
+            exercise_folder_actions(win, keys, paste_text, capture, plan_records, until)
+            return
         if workspace_tree:
             exercise_workspace_tree(win, keys, paste_text, capture, plan_records, until)
             return
@@ -573,6 +585,7 @@ if __name__ == "__main__":
     parser.add_argument("--project-creation", action="store_true")
     parser.add_argument("--settings-import", action="store_true")
     parser.add_argument("--manual-import", action="store_true")
+    parser.add_argument("--folder-actions", action="store_true")
     parser.add_argument("--workspace-tree", action="store_true")
     parser.add_argument("--workspace-tabs", action="store_true")
     parser.add_argument("--raw-helper", action="store_true")
@@ -584,7 +597,7 @@ if __name__ == "__main__":
     parser.add_argument("--http-modes", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="local-api-nsh-") as profile:
-        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree)
-    journeys = ("workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
+        run_journey(args.package_root, Path(profile), args.evidence, args.crash, args.http_modes, args.http_debug, args.reduced_motion, args.http_forms, args.http_actions, args.documents, args.raw_helper, args.workspace_tabs, args.manual_import, args.settings_import, args.project_creation, args.workspace_tree, args.folder_actions)
+    journeys = ("folder_actions", "workspace_tree", "project_creation", "settings_import", "manual_import", "workspace_tabs", "raw_helper", "documents", "http_actions", "http_forms", "http_debug", "http_modes")
     tested = next((name.upper() for name in journeys if getattr(args, name)), None)
     print("PACKAGED_NSH_" + tested + "_PASS" if tested else "PACKAGED_NSH_RESTART_PASS " + ("crash" if args.crash else "clean"))

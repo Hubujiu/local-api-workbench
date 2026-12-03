@@ -2,7 +2,8 @@ import { uiHTML, uiText } from "./workbench-language.js";
 import { highlightJSON } from "./code-format.js";
 import { prettyResponseJSON } from "./http-success-response.js";
 import { icon } from "./icons.js";
-import { activeFolderPaths, folderDisplayPath } from "./folder-tree.js";
+import { directoryOptions } from "./folder-tree.js";
+export { directoryOptions };
 import {
   directoryDescriptionHTML,
   directoryListHTML,
@@ -28,9 +29,15 @@ export const sseMethods = [
   "HEAD",
   "OPTIONS",
 ];
-import { formatProtocolEventTime, wireTabBadges } from "./protocol-tab-model.js";
-export { formatProtocolEventTime, wireTabBadges, wireTabTitles } from "./protocol-tab-model.js";
-
+import {
+  formatProtocolEventTime,
+  wireTabBadges,
+} from "./protocol-tab-model.js";
+export {
+  formatProtocolEventTime,
+  wireTabBadges,
+  wireTabTitles,
+} from "./protocol-tab-model.js";
 
 const options = (entries, selected) =>
   entries
@@ -77,15 +84,6 @@ function strip(entries, active, attribute, label) {
   return `<div class="wire-panel-tabs" role="group" aria-label="${label}">${entries.map(([key, name]) => `<button type="button" class="ghost ${active === key ? "active" : ""}" aria-pressed="${active === key}" ${attribute}="${key}">${name}</button>`).join("")}</div>`;
 }
 
-export function directoryOptions(project) {
-  const options = [...activeFolderPaths(project)].map((path) => [
-    path,
-    folderDisplayPath(path, project.settings),
-  ]);
-  options.sort((a, b) => a[1].localeCompare(b[1]));
-  return [["", "根目录"], ...options];
-}
-
 export function renderDirectoryTab(tab, project) {
   const tabs = [
     ["settings", "目录设置"],
@@ -103,8 +101,7 @@ export function renderDirectoryTab(tab, project) {
     "上级目录",
     directoryOptions(project).filter(
       ([path]) =>
-        !tab.path ||
-        (path !== tab.path && !path.startsWith(tab.path + "/")),
+        !tab.path || (path !== tab.path && !path.startsWith(tab.path + "/")),
     ),
     tab.folder,
   )}</div>${directoryDescriptionHTML(tab)}`;

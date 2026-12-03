@@ -1,4 +1,13 @@
-import { WorkspaceTree, WorkspaceTypeFilter } from "./WorkspaceTree";
+import { WorkspaceTree } from "./WorkspaceTree";
+import { workspaceTreeTypes } from "../../public/workspace-tree-items.js";
+import {
+  FolderActionDialog,
+  insideFolder,
+  pasteFolder,
+  type FolderIntent,
+} from "./FolderActions";
+import { openSavedShare } from "./share-data";
+import { isDirectoryClipboard } from "../../public/directory-clipboard.js";
 import {
   WorkspaceTabItem,
   WorkspaceTabMenu,
@@ -33,6 +42,7 @@ import {
   Field,
   Glyph,
   Label,
+  MenuChoice,
   caption,
   colors,
   locale,
@@ -61,6 +71,7 @@ import { ProjectSettings } from "./ProjectSettings";
 import { Resources } from "./Resources";
 import { RecycleBin } from "./RecycleBin";
 import {
+  activeFolderPaths,
   allocateFolderPath,
   folderDisplayName,
   reservedFolderPaths,
@@ -206,6 +217,10 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       collapsedByProject.set({ ...collapsedByProject(), [owner]: paths });
   }
   let locateTreeRow: ((id: string) => void) | undefined;
+  let focusTreeFolder: ((path: string) => void) | undefined;
+  const folderAction = signal<FolderIntent | null>(null);
+  let folderCommandSequence = 0,
+    folderReturnPath: string | null = null;
   let searchOwner: string | undefined;
   effect(() => {
     const id = w.project()?.id;
@@ -1011,6 +1026,138 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
       dismiss();
     }
   }
+  const canRebaseFolder = (path: string) =>
+    !projectWires().some(
+      (tab) =>
+        insideFolder(tab.def().folder, path) &&
+        (tab.dirty() ||
+          tab.pending() ||
+          tab.session() ||
+          (tab.stream || tab.socket)?.needsClosure()),
+    );
+  function revealFolder(path: string) {
+    setClosed(closed().filter((item) => !insideFolder(path, item)));
+  }
+  function folderChanged(
+    path: string,
+    destination: string | null,
+    trashed: boolean,
+  ) {
+    w.syncDirectoryTabs(path, destination, !trashed);
+    setClosed(
+      closed().flatMap((item) =>
+        insideFolder(item, path)
+          ? destination === null
+            ? []
+            : [destination + item.slice(path.length)]
+          : [item],
+      ),
+    );
+    const affected = projectWires().filter((t) =>
+      insideFolder(t.def().folder, path),
+    );
+    if (trashed) {
+      wires.set(wires().filter((tab) => !affected.includes(tab)));
+      if (!activeWire()) protocol.set("");
+    } else {
+      for (const tab of affected) {
+        const definition = tab.def();
+        const next = {
+          ...definition,
+          folder:
+            destination === null
+              ? ""
+              : destination + definition.folder.slice(path.length),
+        };
+        tab.def.set(next);
+        tab.socket?.acceptSaved(next);
+      }
+    }
+    if (destination !== path) {
+      const parent = path.split("/").slice(0, -1).join("/");
+      folderReturnPath = destination || parent;
+      if (destination) {
+        const upper = destination.split("/").slice(0, -1).join("/");
+        revealFolder(upper);
+      }
+    }
+  }
+  function closeFolderAction() {
+    const intent = folderAction(),
+      next = folderReturnPath;
+    folderAction.set(null);
+    folderReturnPath = null;
+    if (!intent || w.project()?.id !== intent.owner.id) return;
+    if (next === null) requestAnimationFrame(() => intent.opener?.focus());
+    else if (next && activeFolderPaths(w.project()!).has(next))
+      focusTreeFolder?.(next);
+    else requestAnimationFrame(() => refAdd?.focus());
+  }
+  function folderCommand(path: string, action: string, opener: any) {
+    const owner = w.project(),
+      seq = ++folderCommandSequence;
+    const available = () =>
+      seq === folderCommandSequence &&
+      w.project() === owner &&
+      treePane() &&
+      !popup() &&
+      !projectFormDepth() &&
+      !w.shareEditor() &&
+      !topMenuOpen() &&
+      !!owner &&
+      activeFolderPaths(owner).has(path);
+    const restore = () =>
+      requestAnimationFrame(() => {
+        if (w.project()?.id === owner?.id && treePane()) opener?.focus();
+      });
+    if (!owner || !available() || folderAction()) return;
+    if (action === "create") {
+      openCreate(path, opener, true);
+      return;
+    }
+    if (action === "edit" || action === "move" || action === "trash") {
+      folderAction.set({ action, owner, path, opener });
+      return;
+    }
+    w.act(async () => {
+      if (action === "share") {
+        await openSavedShare(w, "folder", path, available, restore);
+      } else if (action === "copy") {
+        const result = await w.api(
+          w.projectPath() +
+            "/directory-clipboard?folder=" +
+            encodeURIComponent(path),
+        );
+        if (!available()) return;
+        if (
+          typeof result.text !== "string" ||
+          !isDirectoryClipboard(result.text)
+        )
+          throw Error("没有读取到所选目录的复制内容");
+        await Clipboard.write({ text: result.text });
+        if (available()) {
+          restore();
+          w.say("复制成功");
+        }
+      } else if (action === "paste") {
+        const text = await Clipboard.readText().catch(() => "");
+        if (!available()) return;
+        if (!isDirectoryClipboard(text)) {
+          folderAction.set({ action, owner, path, opener });
+          return;
+        }
+        await pasteFolder(
+          w,
+          owner,
+          path,
+          text,
+          () => available() && !unsaved(),
+        );
+        revealFolder(path);
+        restore();
+      }
+    });
+  }
   function createFolder() {
     const owner = w.project();
     if (!owner) return;
@@ -1553,10 +1700,20 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                           fontSize: 12,
                         }}
                       />
-                      <WorkspaceTypeFilter
+                      <MenuChoice
+                        id="tree-type"
+                        label={caption("内容类型")}
                         value={filter()}
                         change={filter.set}
-                        focus={treeSearchFocused.set}
+                        onFocusChange={treeSearchFocused.set}
+                        fontSize={12}
+                        menuWidth={125}
+                        color={colors().muted}
+                        style={{ width: 72, paddingLeft: 8, paddingRight: 4 }}
+                        options={workspaceTreeTypes.map(([value, label]) => ({
+                          value,
+                          label: caption(label),
+                        }))}
                       />
                     </View>
                     <Button
@@ -1631,6 +1788,8 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
                       newInFolder={(path, anchor) =>
                         openCreate(path, anchor, true)
                       }
+                      folderCommand={folderCommand}
+                      bindFolderFocus={(fn) => (focusTreeFolder = fn)}
                       chooseHTTP={chooseRequest}
                       chooseDocument={chooseDocument}
                       chooseWire={chooseTreeWire}
@@ -2598,6 +2757,24 @@ export function Workbench(p: { session?: string; desktop?: any } = {}) {
               保存当前接口快照，后续接口变更不会影响计划。
             </Label>
           </ProjectDialog>
+        )}
+      </If>
+      <If when={folderAction() && folderAction()?.owner.id === w.project()?.id}>
+        {() => (
+          <FolderActionDialog
+            w={w}
+            intent={folderAction()!}
+            current={() => treePane() && folderAction()?.owner === w.project()}
+            clean={() =>
+              !unsaved() && !planState()?.activeRun() && !planState()?.pending()
+            }
+            canRebase={() =>
+              !!folderAction() && canRebaseFolder(folderAction()!.path)
+            }
+            changed={folderChanged}
+            revealPasted={revealFolder}
+            close={closeFolderAction}
+          />
         )}
       </If>
       <If

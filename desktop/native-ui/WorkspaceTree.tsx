@@ -1,9 +1,8 @@
-import { computed, reduceMotion, signal, View } from "nsh";
+import { computed, effect, reduceMotion, signal, View } from "nsh";
 import { Menu, MenuItem, Tooltip } from "nsh/base";
 import {
   workspaceTreeGroups,
   workspaceTreeItems,
-  workspaceTreeTypes,
 } from "../../public/workspace-tree-items.js";
 import { folderDisplayPath } from "../../public/folder-tree.js";
 import { Button, Glyph, Label, caption, colors, row } from "./controls";
@@ -55,160 +54,52 @@ function treeBadge(item: RecordData) {
   return { ink, fill, text: kind === "socketio" ? "IO" : item.label };
 }
 
-export function WorkspaceTypeFilter(p: {
-  value: string;
-  change: (type: string) => void;
-  focus: (on: boolean) => void;
-}) {
-  const open = signal(false);
-  const entries = new Map<string, any>();
-  let trigger: any;
-  function focusSelected() {
-    setTimeout(() => {
-      if (open()) entries.get(p.value)?.focus();
-    }, 0);
-  }
-  return (
-    <Menu
-      align="start"
-      offset={2}
-      margin={5}
-      open={open()}
-      onOpenChange={(e) => {
-        open.set(e.open);
-        if (e.open) focusSelected();
-        else if (e.reason === "cancel") setTimeout(() => trigger?.focus(), 0);
-      }}
-      trigger={
-        <View
-          testID="tree-type"
-          role="button"
-          focusable
-          ref={(v) => (trigger = v)}
-          accessibilityLabel={caption("内容类型")}
-          accessibilityState={{ expanded: open() }}
-          onFocus={() => p.focus(true)}
-          onBlur={() => p.focus(false)}
-          captureKeys={["ArrowDown", "ArrowUp"]}
-          onKeyDown={() => {
-            open.set(true);
-            focusSelected();
-          }}
-          style={{
-            ...row,
-            height: 30,
-            width: 72,
-            paddingLeft: 8,
-            paddingRight: 4,
-            gap: 4,
-            cursor: "pointer",
-          }}
-          focusVisibleStyle={{
-            outlineColor: colors().blue,
-            outlineWidth: 2,
-            outlineOffset: -2,
-            borderRadius: 4,
-          }}
-        >
-          <Label
-            size={12}
-            color={colors().muted}
-            style={{ flex: 1, minWidth: 0 }}
-          >
-            {caption(
-              workspaceTreeTypes.find(([value]) => value === p.value)?.[1] ||
-                "全部",
-            )}
-          </Label>
-          <Glyph name="chevron-down" size={12} />
-        </View>
-      }
-      popupStyle={{
-        width: 125,
-        padding: 4,
-        backgroundColor: colors().surface,
-        borderWidth: 1,
-        borderColor: colors().line,
-        borderRadius: 5,
-        boxShadow: colors().shadow,
-        transitionProperty: "opacity",
-        transitionDuration: reduceMotion() ? 0 : 100,
-      }}
-      popupStartingStyle={{ opacity: 0 }}
-      popupEndingStyle={{ opacity: 0 }}
-    >
-      <Each of={workspaceTreeTypes} key={(option) => option[0]}>
-        {(option) => {
-          const value = option()[0];
-          return (
-            <MenuItem
-              ref={(v) => {
-                if (v) entries.set(value, v);
-                else entries.delete(value);
-              }}
-              testID={"tree-type-" + value}
-              accessibilityLabel={caption(option()[1])}
-              role="menuitemradio"
-              checked={p.value === value}
-              indicatorStyle={{ display: "none" }}
-              onSelect={() => {
-                p.change(value);
-                setTimeout(() => trigger?.focus(), 0);
-              }}
-              style={{
-                ...row,
-                height: 28,
-                paddingHorizontal: 8,
-                gap: 4,
-                borderRadius: 4,
-                backgroundColor:
-                  p.value === value ? colors().soft : "transparent",
-              }}
-              hoverStyle={{ backgroundColor: colors().hover }}
-              focusVisibleStyle={{
-                backgroundColor: colors().soft,
-                outlineColor: colors().blue,
-                outlineWidth: 1,
-                outlineOffset: -1,
-              }}
-            >
-              <Label size={13} style={{ flex: 1 }}>
-                {caption(option()[1])}
-              </Label>
-              <If when={p.value === value}>
-                {() => <Glyph name="check" size={12} color={colors().blue} />}
-              </If>
-            </MenuItem>
-          );
-        }}
-      </Each>
-    </Menu>
-  );
-}
-
 const requestActions = [
-  ["clone", "copy-request", "克隆"],
-  ["trash", "♲", "删除"],
+  ["clone", "copy-request", "克隆", ""],
+  ["trash", "♲", "删除", "divider"],
 ];
 
-function RequestRowMenu(p: {
+const folderActions = [
+  ["create", "folder-add", "新建", ""],
+  ["paste", "import-paste", "粘贴接口/文本", ""],
+  ["share", "share", "分享", "divider"],
+  ["move", "folder-move", "移动至", "divider"],
+  ["copy", "copy-request", "复制", ""],
+  ["edit", "settings", "编辑", ""],
+  ["trash", "♲", "删除", "divider"],
+];
+
+function TreeRowMenu(p: {
+  folder?: boolean;
   name: string;
   visible: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
   focus: (on: boolean) => void;
-  choose: (action: string) => void;
+  choose: (action: string, trigger: any) => void;
 }) {
   let trigger: any, first: any;
+  const actions = p.folder ? folderActions : requestActions;
   function openAtFirst() {
     p.setOpen(true);
-    requestAnimationFrame(() => {
-      if (p.open) first?.focus();
-    });
   }
+  effect(() => {
+    if (p.open)
+      requestAnimationFrame(() => {
+        if (p.open) first?.focus();
+      });
+  });
+  const size = p.folder ? 24 : 28;
+  const height = p.folder ? 24 : 30;
   return (
     <View
-      style={{ position: "absolute", right: 4, top: 0, width: 28, height: 30 }}
+      style={{
+        position: "absolute",
+        right: p.folder ? 2 : 4,
+        top: p.folder ? 3 : 0,
+        width: size,
+        height,
+      }}
     >
       <Menu
         open={p.open}
@@ -228,7 +119,11 @@ function RequestRowMenu(p: {
             role="button"
             focusable
             ref={(v) => (trigger = v)}
-            accessibilityLabel={caption("更多操作") + "：" + p.name}
+            accessibilityLabel={
+              p.folder
+                ? p.name + " 的目录操作"
+                : caption("更多操作") + "：" + p.name
+            }
             accessibilityState={{ expanded: p.open }}
             captureKeys={["ArrowDown"]}
             onKeyDown={openAtFirst}
@@ -236,8 +131,8 @@ function RequestRowMenu(p: {
             onBlur={() => p.focus(false)}
             style={{
               ...row,
-              width: 28,
-              height: 30,
+              width: size,
+              height,
               borderRadius: 5,
               justifyContent: "center",
               cursor: "pointer",
@@ -254,7 +149,7 @@ function RequestRowMenu(p: {
           </View>
         }
         popupStyle={{
-          width: 133,
+          width: p.folder ? 172 : 133,
           padding: 4,
           borderWidth: 1,
           borderColor: colors().line,
@@ -267,10 +162,10 @@ function RequestRowMenu(p: {
         popupStartingStyle={{ opacity: 0 }}
         popupEndingStyle={{ opacity: 0 }}
       >
-        <Each of={requestActions} key={(v) => v[0]}>
+        <Each of={actions} key={(v) => v[0]}>
           {(action, index) => (
             <View>
-              <If when={index() > 0}>
+              <If when={action()[3] === "divider"}>
                 {() => (
                   <View
                     style={{
@@ -285,13 +180,18 @@ function RequestRowMenu(p: {
                 ref={(v) => {
                   if (index() === 0) first = v;
                 }}
-                testID={"tree-action-" + action()[0]}
+                testID={
+                  "tree-" +
+                  (p.folder ? "folder-" : "") +
+                  "action-" +
+                  action()[0]
+                }
                 accessibilityLabel={caption(action()[2])}
                 style={{ ...row, height: 31, paddingHorizontal: 10, gap: 8 }}
                 hoverStyle={{ backgroundColor: colors().hover }}
                 focusVisibleStyle={{ backgroundColor: colors().hover }}
                 onSelect={() => {
-                  p.choose(action()[0]);
+                  p.choose(action()[0], trigger);
                 }}
               >
                 <Glyph name={action()[1]} size={15} />
@@ -316,10 +216,12 @@ export function WorkspaceTree(p: {
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
   newInFolder: (path: string, anchor: any) => void;
+  folderCommand: (path: string, action: string, anchor: any) => void;
   chooseHTTP: (id: string) => void;
   chooseDocument: (id: string) => void;
   chooseWire: (kind: string, id: string) => void;
   bindLocate: (fn: (id: string) => void) => void;
+  bindFolderFocus: (fn: (path: string) => void) => void;
 }) {
   const w = p.w,
     hover = signal(""),
@@ -402,7 +304,10 @@ export function WorkspaceTree(p: {
     requestAnimationFrame(() => {
       if (pendingLocate !== key || refs.get(key) !== control) return;
       pendingLocate = "";
-      if (p.search || p.type !== "all" || key !== "http/" + w.selected())
+      if (
+        key.startsWith("http/") &&
+        (p.search || p.type !== "all" || key !== "http/" + w.selected())
+      )
         return;
       control.reveal({
         horizontal: "nearest",
@@ -414,6 +319,10 @@ export function WorkspaceTree(p: {
   }
   p.bindLocate((id) => {
     pendingLocate = "http/" + id;
+    focusLocated(pendingLocate);
+  });
+  p.bindFolderFocus((path) => {
+    pendingLocate = "folder/" + path;
     focusLocated(pendingLocate);
   });
   const actionVisible = (r: TreeRow) =>
@@ -560,7 +469,7 @@ export function WorkspaceTree(p: {
                     </View>
                     <If when={httpMenu()}>
                       {() => (
-                        <RequestRowMenu
+                        <TreeRowMenu
                           name={text()}
                           visible={actionVisible(value())}
                           open={menuOpen()}
@@ -616,6 +525,12 @@ export function WorkspaceTree(p: {
                         focusable
                         accessibilityLabel={text()}
                         testID={"tree-folder-" + path()}
+                        ref={(v) => {
+                          if (v) {
+                            refs.set(key, v);
+                            focusLocated(key);
+                          } else refs.delete(key);
+                        }}
                         accessibilityState={{
                           expanded: !!value().open,
                           selected: isSelected(value()),
@@ -623,6 +538,9 @@ export function WorkspaceTree(p: {
                         onFocus={() => focus.set(value().key)}
                         onBlur={() => focus.set("")}
                         onPress={() => p.openFolder(path())}
+                        onContextMenu={() => menuOpen.set(true)}
+                        captureKeys={["Shift+F10"]}
+                        onKeyDown={() => menuOpen.set(true)}
                         style={{
                           ...row,
                           height: 30,
@@ -630,7 +548,8 @@ export function WorkspaceTree(p: {
                           minWidth: 0,
                           gap: 4,
                           paddingLeft: 4,
-                          paddingRight: actionVisible(value()) ? 26 : 0,
+                          paddingRight:
+                            actionVisible(value()) || menuOpen() ? 51 : 0,
                           borderRadius: 5,
                           cursor: "pointer",
                         }}
@@ -667,14 +586,25 @@ export function WorkspaceTree(p: {
                         }
                         style={{
                           position: "absolute",
-                          right: 2,
+                          right: 27,
                           top: 3,
                           width: 24,
                           height: 24,
                           paddingHorizontal: 0,
-                          opacity: actionVisible(value()) ? 1 : 0,
+                          opacity: actionVisible(value()) || menuOpen() ? 1 : 0,
                         }}
                         onPress={() => p.newInFolder(path(), add)}
+                      />
+                      <TreeRowMenu
+                        folder
+                        name={text()}
+                        visible={actionVisible(value())}
+                        open={menuOpen()}
+                        setOpen={menuOpen.set}
+                        focus={(on) => focus.set(on ? key : "")}
+                        choose={(action, trigger) =>
+                          p.folderCommand(path(), action, trigger)
+                        }
                       />
                     </View>
                   );

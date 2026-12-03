@@ -108,6 +108,28 @@ export function folderDisplayPath(path = "", settings) {
     .join("/");
 }
 
+export function directoryOptions(project) {
+  const options = [...activeFolderPaths(project)].map((path) => [
+    path,
+    folderDisplayPath(path, project.settings),
+  ]);
+  options.sort((a, b) => a[1].localeCompare(b[1]));
+  return [["", "根目录"], ...options];
+}
+
+export function folderPathForWrite(owner, parent, name, previous) {
+  const previousParent = previous?.split("/").slice(0, -1).join("/");
+  if (
+    previous &&
+    parent === previousParent &&
+    name === folderDisplayName(previous, owner.settings)
+  )
+    return previous;
+  const occupied = reservedFolderPaths(owner);
+  occupied.delete(previous);
+  return allocateFolderPath(occupied, parent, name);
+}
+
 export function setFolderDisplayName(settings, path, name) {
   validateFolderDisplayName(name);
   if (name !== path.split("/").at(-1)) {

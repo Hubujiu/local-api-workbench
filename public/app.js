@@ -126,9 +126,8 @@ import {
   directoryClipboardField,
   directoryClipboardFields,
   directoryClipboardProtocolFields,
-  directoryClipboardFormat,
   directoryProtocolMaps,
-  isApipostClipboardNode,
+  isDirectoryClipboard,
 } from "./directory-clipboard.js";
 import { bindPlanPickerTree } from "./plan-step-picker.js";
 import { unsentResponseData } from "./http-response-empty.js";
@@ -459,6 +458,7 @@ import { bindLocalDocumentImage } from "./document-local-image.js";
 import {
   allocateFolderPath,
   folderDisplayName,
+  folderPathForWrite,
   folderDisplayPath,
   folderSettingMaps,
   reservedFolderPaths,
@@ -1836,19 +1836,6 @@ function readClipboardText() {
   return window.desktop?.readClipboardText
     ? window.desktop.readClipboardText()
     : navigator.clipboard.readText();
-}
-
-function isDirectoryClipboard(text) {
-  const value = text?.trimStart();
-  if (value?.startsWith("[")) return true;
-  if (!value?.startsWith("{")) return false;
-  if (value.includes('"' + directoryClipboardFormat + '"')) return true;
-  if (!value.includes('"target_id"') || !value.includes('"target_type"')) return false;
-  try {
-    return isApipostClipboardNode(JSON.parse(value));
-  } catch {
-    return false;
-  }
 }
 
 function request() {
@@ -4510,19 +4497,6 @@ function openDirectoryExport(items, restoreFocus) {
 
 const insideDirectory = (path, root) =>
   path === root || path?.startsWith(root + "/");
-
-function folderPathForWrite(owner, parent, name, previous) {
-  const previousParent = previous?.split("/").slice(0, -1).join("/");
-  if (
-    previous &&
-    parent === previousParent &&
-    name === folderDisplayName(previous, owner.settings)
-  )
-    return previous;
-  const occupied = reservedFolderPaths(owner);
-  occupied.delete(previous);
-  return allocateFolderPath(occupied, parent, name);
-}
 
 async function editRetainedFolder(owner, source, parent, name, changes = {}) {
   const destination = folderPathForWrite(owner, parent, name, source.path);

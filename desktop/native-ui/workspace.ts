@@ -308,7 +308,17 @@ export function createWorkspace(session: string, desktop?: any) {
             ? value.error
             : "本地服务请求失败 (" + reply.status + ")",
         ),
-        { importRejected: value.import_rejected === true },
+        {
+          importRejected: value.import_rejected === true,
+          rejectedBeforeCommit:
+            reply.status === 400 &&
+            value.commit_outcome === undefined &&
+            value.code !== "PROJECT_RECOVERY_REQUIRED",
+          projectCommit:
+            value.commit_outcome === "not_committed"
+              ? value.project_id
+              : undefined,
+        },
       );
     if (expectedStatus !== undefined && reply.status !== expectedStatus)
       throw Error("本地服务返回的状态与操作不匹配");
@@ -1165,6 +1175,102 @@ export function createWorkspace(session: string, desktop?: any) {
     )
       throw Error("项目保存回执不完整，请刷新项目核对");
   }
+  async function commitDirectoryOperation(
+    owner: RecordData,
+    ready: () => boolean,
+    submit: (path: string, snapshot: RecordData) => Promise<RecordData>,
+    verify: (saved: RecordData, snapshot: RecordData) => boolean,
+  ) {
+    const epoch = generation,
+      version = change;
+    const current = () =>
+      owner === project() &&
+      epoch === generation &&
+      version === change &&
+      !disposed &&
+      !dirty() &&
+      ready();
+    if (lifecycle() || saving() || running() || !current())
+      throw Error("请先保存当前项目草稿，并等待其他操作完成");
+    checkDraft();
+    const operation = importGuard.beginSave(owner.id),
+      path = projectPath();
+    let submitted = false;
+    lifecycle.set(true);
+    try {
+      const snapshot = await api(path);
+      if (
+        !current() ||
+        snapshot.id !== owner.id ||
+        snapshot.archived ||
+        configVersion(snapshot) !== configVersion(owner) ||
+        snapshot._diskFingerprint !== owner._diskFingerprint
+      )
+        throw Error("项目已变化，请刷新后重新选择目录");
+      submitted = true;
+      const saved = await submit(path, snapshot);
+      checkReceipt(saved, snapshot);
+      if (!current() || !verify(saved, snapshot))
+        throw Error("未收到所选目录的完整回执");
+      project.set(saved);
+      return saved;
+    } catch (error) {
+      const result = error as {
+        projectCommit?: string;
+        rejectedBeforeCommit?: boolean;
+      };
+      if (
+        submitted &&
+        result.projectCommit !== owner.id &&
+        !result.rejectedBeforeCommit
+      ) {
+        operation.requireReconciliation();
+        throw Error(
+          "目录操作结果未确认，请重新加载原项目核对。 " +
+            (error as Error).message,
+        );
+      }
+      throw error;
+    } finally {
+      lifecycle.set(false);
+      operation.finish();
+    }
+  }
+  function syncDirectoryTabs(
+    root: string,
+    destination: string | null,
+    onlyUngroup = false,
+  ) {
+    const scope = (value: string) =>
+      value === root || value.startsWith(root + "/");
+    const rename = (value: string) => {
+      return scope(value)
+        ? destination === null
+          ? ""
+          : destination + value.slice(root.length)
+        : value;
+    };
+    const next = folderTabs().map(rename).filter(Boolean);
+    folderTabs.set([...new Set(next)]);
+    if (scope(activeFolder())) {
+      activeFolder.set(rename(activeFolder()) || next.at(-1) || "");
+      if (!activeFolder() && pane() === "directory") pane.set("apis");
+    }
+    if (destination !== null || onlyUngroup) return;
+    const requests = new Set(listedRequests().map((r) => r.id));
+    const documents = new Set(visibleDocuments().map((d) => d.id));
+    tabs.set(tabs().filter((id) => requests.has(id)));
+    documentTabs.set(documentTabs().filter((id) => documents.has(id)));
+    if (!requests.has(selected())) {
+      const id = tabs().at(-1) || "";
+      if (id) select(id, true);
+      else selected.set("");
+    }
+    if (!documents.has(documentId())) {
+      documentId.set(documentTabs().at(-1) || "");
+      if (!documentId() && pane() === "docs") pane.set("apis");
+    }
+  }
   async function commitProjectField(
     field: string,
     scope: "project" | "settings",
@@ -1970,6 +2076,8 @@ export function createWorkspace(session: string, desktop?: any) {
     openLocation,
     saveMetadata,
     commitProjectField,
+    commitDirectoryOperation,
+    syncDirectoryTabs,
     savePlan,
     adoptPlanExecution,
     archiveProject,

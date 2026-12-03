@@ -5,12 +5,12 @@ import time
 from native_window_input import window_controls
 
 
-def seed_workspace_tree(package, projects, command):
+def seed_workspace_tree(package, projects, command, folder_actions=False):
     resources = package.resolve() / "resources"
     fixture = Path(__file__).with_name("workspace-tree-fixture.js").resolve()
     command([str(resources / "node"), "--input-type=module", "-e", """
 import { pathToFileURL } from 'node:url';
-const [src, root, fixture] = process.argv.slice(1);
+const [src, root, fixture, folders] = process.argv.slice(1);
 const load = (file) => import(pathToFileURL(file).href);
 const { Store } = await load(src + '/runtime.mjs');
 const { normalizeRequest } = await load(src + '/core.mjs');
@@ -20,11 +20,15 @@ const store = new Store(root);
 await store.init();
 const owner = await store.create('默认项目');
 const data = workspaceTreeFixture('http://127.0.0.1:1');
+if (folders) {
+  owner.folders.push('示例接口', '归档', '交换目录');
+  data.protocols[0].folder = '交换目录';
+}
 owner.requests.push(...data.requests.map((r) => normalizeRequest(r)));
 owner.documents.push(...data.documents);
 owner.protocols.push(...data.protocols.map((r) => normalizeProtocol(r)));
 await store.save(owner);
-""", str(resources / "app/src"), str(projects), str(fixture)])
+""", str(resources / "app/src"), str(projects), str(fixture), "folders" if folder_actions else ""])
 
 
 def exercise_workspace_tree(win, keys, paste, capture, project, until):

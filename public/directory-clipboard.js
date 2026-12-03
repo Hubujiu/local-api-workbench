@@ -28,3 +28,17 @@ export function directoryClipboardField(project, key) {
     ? project.settings
     : project;
 }
+
+export function isDirectoryClipboard(text) {
+  const value = text?.trimStart();
+  if (value?.startsWith("[")) return true;
+  if (!value?.startsWith("{")) return false;
+  if (value.includes('"' + directoryClipboardFormat + '"')) return true;
+  if (!value.includes('"target_id"') || !value.includes('"target_type"'))
+    return false;
+  try {
+    return isApipostClipboardNode(JSON.parse(value));
+  } catch {
+    return false;
+  }
+}

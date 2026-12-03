@@ -16,6 +16,7 @@ export async function openSavedShare(
   kind: string,
   id: string,
   active: () => boolean,
+  restore?: () => void,
 ) {
   const owner = w.project()?.id;
   if (!owner) return;
@@ -32,7 +33,7 @@ export async function openSavedShare(
     w.say("请先保存要分享的内容");
     return;
   }
-  w.shareEditor.set({ project: owner, kind, ref, name });
+  w.shareEditor.set({ project: owner, kind, ref, name, restore });
 }
 export function shareAddress(
   w: Workspace,

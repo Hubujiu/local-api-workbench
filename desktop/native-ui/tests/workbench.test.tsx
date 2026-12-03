@@ -4640,3 +4640,96 @@ test("every native tree type isolates its collection and request actions stay on
   expect(app.shows("id:workspace-tree >> text:另一个接口 副本")).toBe(true);
   expect(app.requests().some((r) => r.method !== "GET")).toBe(false);
 });
+
+test("native folder edits follow the owning folder tab and are staged until Save", async () => {
+  const fixture = workspaceTreeFixture(origin);
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1363,
+    height: 1023,
+    network: server({
+      ...fixture,
+      folders: ["示例接口", "归档"],
+      servers: [{ id: "local", name: "本机服务", url: origin }],
+    }),
+  });
+  const actions = "label:示例接口 的目录操作";
+  await app.waitFor("id:tree-folder-示例接口");
+  await app.press("id:tree-folder-示例接口");
+  await app.press(actions);
+  await app.press("id:tree-folder-action-edit");
+  await app.waitFor("id:folder-action-name");
+  expect(app.value("id:folder-action-name")).toBe("示例接口");
+  expect(app.layout("id:project-form-frame")?.width).toBe(638);
+  await app.keyboard.press("Escape");
+  await app.waitFor("id:folder-action-name", { state: "gone" });
+  await app.keyboard.press("ArrowDown");
+  await app.press("id:tree-folder-action-edit");
+  await app.clear("id:folder-action-name");
+  await app.type("id:folder-action-name", "接口示例");
+  await app.press("id:folder-action-service");
+  await app.press("text:本机服务");
+  await app.press("id:project-form-submit");
+  await app.waitFor("id:tree-folder-接口示例");
+  expect(app.shows("id:tree-folder-示例接口")).toBe(false);
+  expect(app.shows("id:folder-tab-接口示例")).toBe(true);
+  expect(app.requests().filter((r) => r.method !== "GET").length).toBe(0);
+  await app.press("id:save-project");
+  await app.waitFor("text:已保存到本地");
+  const write = app.requests().find((r) => r.method === "PUT");
+  const saved = JSON.parse(write!.body!);
+  expect(saved.settings.folderServices["接口示例"]).toBe("local");
+  expect(saved.requests.find((r: any) => r.id === "create").folder).toBe(
+    "接口示例",
+  );
+  expect(saved.documents[0]).toEqual(fixture.documents[0]);
+});
+
+test("an uncertain native folder paste cannot post again before reloading its original project", async () => {
+  const fixture = workspaceTreeFixture(origin);
+  const clipboard =
+    '[{"target_id":"1","target_type":"folder","name":"待核对"}]';
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux",
+    width: 1188,
+    height: 848,
+    network: {
+      ...server({
+        ...fixture,
+        folders: ["示例接口"],
+        configRevision: 1,
+        _diskFingerprint: "a".repeat(64),
+      }),
+      ["POST " + origin + "/api/projects/demo/directory-clipboard"]: () => ({
+        status: 500,
+        body: {
+          error: "回执中断",
+          project_id: "demo",
+          commit_outcome: "unknown",
+        },
+      }),
+    },
+  });
+  await app.waitFor("id:tree-folder-示例接口");
+  await app.press("label:示例接口 的目录操作");
+  await app.press("id:tree-folder-action-paste");
+  await app.waitFor("id:folder-action-text");
+  await app.paste("id:folder-action-text", { text: clipboard });
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/目录操作结果未确认/");
+  const posts = () => app.requests().filter((r) => r.method === "POST");
+  expect(posts().length).toBe(1);
+  expect(JSON.parse(posts()[0].body!)).toEqual({
+    folder: "示例接口",
+    text: clipboard,
+    configRevision: 1,
+    fingerprint: "a".repeat(64),
+  });
+  await app.press("id:project-form-submit");
+  await app.waitFor("text:/请重新加载原项目核对/");
+  expect(posts().length).toBe(1);
+  await app.keyboard.press("Escape");
+  await app.press("id:save-project");
+  await app.waitFor("text:/请重新加载原项目核对/");
+  expect(app.requests().some((r) => r.method === "PUT")).toBe(false);
+});

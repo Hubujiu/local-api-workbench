@@ -604,6 +604,9 @@ jobs:
       - name: Verify the packaged native resource tree, filters, keyboard location and narrow layout
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --workspace-tree --reduced-motion --evidence dist/native-desktop-evidence/workspace-tree
+      - name: Exercise folder commands, clipboard, and recycle and restore from the packaged window
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --folder-actions --reduced-motion --evidence dist/native-desktop-evidence/folder-actions
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash
