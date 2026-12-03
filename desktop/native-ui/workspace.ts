@@ -338,6 +338,7 @@ export function createWorkspace(session: string, desktop?: any) {
     data?: unknown,
     signal?: AbortSignal,
     expectedStatus?: number,
+    protocolReceiptRunId?: string,
   ) {
     const reply = await transport("/api" + path, {
       method,
@@ -346,7 +347,11 @@ export function createWorkspace(session: string, desktop?: any) {
       ...(data === undefined ? {} : { body: JSON.stringify(data) }),
     });
     const value = await reply.json();
-    if (!reply.ok)
+    if (!reply.ok) {
+      if (
+        reply.status === 400 && protocolReceiptRunId &&
+        value?.runId === protocolReceiptRunId && typeof value.recordSaved === "boolean"
+      ) return value;
       throw Object.assign(
         Error(
           typeof value.error === "string"
@@ -365,6 +370,7 @@ export function createWorkspace(session: string, desktop?: any) {
               : undefined,
         },
       );
+    }
     if (expectedStatus !== undefined && reply.status !== expectedStatus)
       throw Error("本地服务返回的状态与操作不匹配");
     return value;

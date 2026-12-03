@@ -657,6 +657,9 @@ jobs:
       - name: Verify native TCP client and method settings persist together
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --tcp-workspace --reduced-motion --evidence dist/native-desktop-evidence/tcp-workspace
+      - name: Verify framed native TCP dispatch, script console, examples and cancellation
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- /usr/bin/python3 tests/desktop-nsh-journey.py --package-root "${{ runner.temp }}/localapi-launch-package" --tcp-method --reduced-motion --evidence dist/native-desktop-evidence/tcp-method
       - name: Verify recovery in the downloaded NSH window
         if: runner.os != 'Linux'
         run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/native-desktop-evidence/system-crash

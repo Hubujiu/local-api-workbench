@@ -7,16 +7,15 @@ import {
   signal,
   type ListRef,
 } from "nsh";
-import { Editor } from "nsh/base";
 import {
   formatProtocolEventTime,
   wireEventData,
   wireEventName,
 } from "../../public/protocol-tab-model.js";
 import { prettyResponseJSON } from "../../public/response-json.js";
-import { codeMarks } from "./code-colors";
 import { WirePanelTabs } from "./WirePanelTabs";
-import { Button, Glyph, Label, caption, colors, points, row } from "./controls";
+import { WireResponseCode as ResponseCode } from "./WireResponseCode";
+import { Button, Glyph, Label, caption, colors, row } from "./controls";
 import type { Wire } from "./Protocols";
 import type { RecordData, Workspace } from "./workspace";
 
@@ -30,41 +29,6 @@ const responsePanels: [string, string][] = [
 ];
 const bar = { ...row, gap: 7, minHeight: 36, paddingHorizontal: 8 };
 const encoder = new TextEncoder();
-
-function ResponseCode(p: {
-  id: string;
-  label: string;
-  text: string;
-  json?: boolean;
-  height?: number;
-}) {
-  const marks = computed(() => (p.json ? codeMarks(p.text, "response") : []));
-  return (
-    <Editor
-      testID={p.id}
-      accessibilityLabel={caption(p.label)}
-      readOnly
-      value={p.text}
-      language={p.json ? "json" : "text"}
-      decorations={marks()}
-      highlighting={false}
-      softWrap
-      lineNumbers={false}
-      folding={false}
-      activeLine={false}
-      indentGuides={false}
-      scrollBeyondLastLine={false}
-      fontFamily="monospace"
-      fontSize={points(12)}
-      lineHeight={points(17)}
-      style={{ height: p.height ?? 235, backgroundColor: colors().bg }}
-      styles={{
-        line: { color: colors().text },
-        content: { padding: 9 },
-      }}
-    />
-  );
-}
 
 export function SSEResponse(p: { w: Workspace; tab: Wire }) {
   const { w, tab } = p;

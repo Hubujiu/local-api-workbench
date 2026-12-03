@@ -24,16 +24,6 @@ export function TCPSettings(p: {
   const editor = tab.tcp!;
   const def = tab.def;
   const compact = () => windowSize().width <= 650;
-  const parent = () =>
-    editor.parent?.definition() ||
-    w
-      .project()
-      ?.protocols?.find(
-        (entry: RecordData) =>
-          entry.type === "tcp" &&
-          entry.id === editor.parentId &&
-          !entry.deletedAt,
-      );
   const busy = () => tab.pending() || w.lifecycle();
   function setText(update: (value: string) => void, value: string) {
     if (busy()) return;
@@ -48,20 +38,6 @@ export function TCPSettings(p: {
   const box = () => ({ flexGrow: 1, minWidth: compact() ? 135 : 162, gap: 5 });
   return (
     <View testID="tcp-settings" style={{ gap: 9, minWidth: 0 }}>
-      <If when={editor.parentId && parent()}>
-        {() => (
-          <View style={{ ...row, gap: 7, minWidth: 0 }}>
-            <Label color={colors().muted}>{caption("上级客户端")}</Label>
-            <Button
-              id="tcp-parent"
-              label={parent()!.name}
-              outline
-              disabled={busy()}
-              onPress={() => p.open(editor.parentId)}
-            />
-          </View>
-        )}
-      </If>
       <View
         style={{ ...row, flexWrap: "wrap", alignItems: "flex-start", gap: 8 }}
       >

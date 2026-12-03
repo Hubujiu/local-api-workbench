@@ -582,6 +582,7 @@ test("native TCP keeps its client and method linked through one scoped save", as
   await app.waitFor("id:tcp-parent");
   expect(app.value("id:protocol-url")).toBe("127.0.0.1");
   expect(app.value("label:端口")).toBe("9001");
+  await app.press("id:tcp-panel-settings");
   expect(app.value("id:tcp-timeout")).toBe("8.5");
   expect(app.value("id:tcp-delimiter")).toBe("0D0A");
   expect(app.shows("id:tcp-description")).toBe(false);
@@ -629,6 +630,7 @@ test("native TCP preserves a standalone legacy method without inventing a client
   await app.press("id:tree-tcp-legacy-tcp");
   await app.waitFor("id:protocol-save");
   expect(app.shows("id:wire-new-method")).toBe(false);
+  await app.press("id:tcp-panel-settings");
   expect(app.value("id:tcp-timeout")).toBe("1.75");
   await app.press("id:protocol-save");
   await app.waitFor("text:项目设置已保存");
@@ -638,6 +640,62 @@ test("native TCP preserves a standalone legacy method without inventing a client
   expect(saved.protocols.length).toBe(1);
   expect(saved.protocols[0].message).toBe("preserved legacy message");
   expect(saved.settings.tcpWorkspaces["legacy-tcp"]).toBe(undefined);
+});
+
+test("native TCP sends one framed method and persists only the selected response example and editor", async () => {
+  const definition = { id: "tcp-method", type: "tcp", name: "报文查询", url: "127.0.0.1", port: 9001, duration: 2500, completion: "delimiter", delimiterHex: "0d0a" };
+  const body = '{"fields":["HELLO","WORLD"],"delimiter":"|","trailing":true}';
+  const script = 'console.log("framed-method");';
+  const out = '{"ok":true}\r\n';
+  const dispatch = origin + "/api/projects/demo/protocol";
+  const untouched = { after: "keep this other editor" };
+  const incoming = server({ protocols: [definition], settings: { wireTabEditors: { other: untouched } } });
+  const app = await open("./workbench-fixture.tsx", {
+    platform: "linux", width: 1363, height: 1023,
+    network: {
+      ...incoming,
+      ["POST " + dispatch]: (req: any) => ({ body: {
+        body: out, size: 13, runId: JSON.parse(req.body).runId,
+        recordSaved: true, recordId: "tcp-receipt",
+        framing: { matched: true, trailingSize: 4 }, scriptLogs: [{ level: "log", message: "framed-method" }],
+      } }),
+    },
+  });
+  await app.waitFor("id:tree-tcp-tcp-method");
+  await app.press("id:tree-tcp-tcp-method");
+  await app.press("id:tcp-message-format");
+  await app.press("id:tcp-message-format-delimited");
+  await app.type("id:tcp-message-body", body);
+  await app.press("id:tcp-panel-after");
+  await app.type("id:tcp-after", script);
+  await app.press("id:tcp-send");
+  await app.waitFor("text:已结束");
+  expect(app.value("id:tcp-result-body")).toContain('"ok": true');
+  expect(app.texts().some((entry) => entry.includes("4 B 尾随数据"))).toBe(true);
+  await app.press("id:tcp-response-console");
+  expect(app.value("id:tcp-console")).toContain("framed-method");
+  await app.press("id:tcp-response-actual");
+  const actual = JSON.parse(app.value("id:tcp-actual")!);
+  expect(actual.message).toEqual({ format: "delimited", ...JSON.parse(body) });
+  await app.press("id:tcp-response-examples");
+  await app.press("id:tcp-example-save");
+  expect(app.value("id:tcp-example-content-0")).toContain('{"ok":true}');
+  const operations = app.requests().filter((entry) => entry.method !== "GET");
+  expect(operations.map(({ method, url }) => [method, url])).toEqual([["POST", dispatch]]);
+  const sent = JSON.parse(operations[0].body!);
+  expect(sent).toEqual({ ...actual, name: definition.name, runId: sent.runId, protocolScripts: { version: 1, before: "", after: script } });
+  expect(typeof sent.runId).toBe("string");
+  await app.press("id:protocol-save");
+  await app.waitFor("text:项目设置已保存");
+  const writes = app.requests().filter((entry) => entry.method === "PUT");
+  expect(writes.length).toBe(1);
+  const owner = JSON.parse(writes[0].body!);
+  expect(owner.protocols).toEqual([{ ...definition, folder: "", message: actual.message }]);
+  expect(owner.settings.wireTabEditors).toEqual({ other: untouched, "tcp-method": { after: script, examples: [out] } });
+  await app.press("label:关闭 报文查询");
+  await app.press("id:tree-tcp-tcp-method");
+  expect(app.shows("id:tcp-message-format >> text:分隔符报文")).toBe(true);
+  expect(JSON.parse(app.value("id:tcp-message-body")!)).toEqual(JSON.parse(body));
 });
 
 test("gRPC calls the selected unary method without saving a draft or sending HTTP", async () => {

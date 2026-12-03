@@ -23,6 +23,7 @@ import { SSERequestEditor } from "./SSERequestEditor";
 import { SSEResponse } from "./SSEResponse";
 import { WebSocketWorkspace } from "./WebSocketWorkspace";
 import { TCPSettings } from "./TCPSettings";
+import { TCPMethod } from "./TCPMethod";
 import {
   createSSERequest,
   sseDefinition,
@@ -37,6 +38,7 @@ import {
 import {
   createTCPWorkspace,
   tcpDefinition,
+  tcpScripts,
   type TCPMetadata,
   type TCPParentDraft,
 } from "./tcp-workspace";
@@ -110,7 +112,7 @@ export function createWireTab(
     def,
     sse: type === "sse" ? createSSERequest(def(), editor) : undefined,
     websocket: type === "websocket" ? createWebSocketRequest(def(), editor) : undefined,
-    tcp: type === "tcp" ? createTCPWorkspace(def(), !!saved, tcpMetadata, tcpParent) : undefined,
+    tcp: type === "tcp" ? createTCPWorkspace(def(), !!saved, tcpMetadata, tcpParent, editor) : undefined,
     stream: type === "grpc" ? createNativeGrpcStream(project, id) : undefined,
     socket:
       type === "socketio"
@@ -217,11 +219,24 @@ async function saveTCP(w: Workspace, tab: Wire, fields: RecordData) {
   const current = tab.def();
   const parent = editor.parent;
   const parentDraft = parent?.definition();
-  const definition = tcpDefinition(fields, editor.timeout(), editor.method);
+  const definition = tcpDefinition(
+    editor.parentId ? fields : { ...fields, folder: current.folder || "" },
+    editor.timeout(), editor.method,
+  );
+  const message = editor.message(),
+    after = editor.after(),
+    examples = editor.examples();
+  if (editor.method) {
+    tcpScripts(editor.before, after);
+    const payload = editor.payload();
+    if (payload === undefined) delete definition.message;
+    else definition.message = payload;
+  }
   const match = (item: RecordData, id: string) =>
     item.type === "tcp" && !item.deletedAt && item.id === id;
   const ownFields = ["name", "url", "port", "folder", "duration", "completion", "delimiterHex", "receiveEncoding", "message"];
   let newParent: RecordData | undefined;
+  let methodEditor: RecordData | undefined;
   await w.commitProjectField(
     "tcpWorkspaces",
     "settings",
@@ -241,6 +256,16 @@ async function saveTCP(w: Workspace, tab: Wire, fields: RecordData) {
       }
       if (!editor.method || editor.parentId) references[tab.id] = editor.details();
       else delete references[tab.id];
+      if (editor.method) {
+        const own = { ...snapshot.settings?.wireTabEditors?.[tab.id] };
+        if (after) own.after = after;
+        else delete own.after;
+        if (examples.length) own.examples = examples;
+        else delete own.examples;
+        if (message.format === "Text" || message.format === "JSON") own.messageFormat = message.format;
+        else delete own.messageFormat;
+        if (Object.keys(own).length) methodEditor = own;
+      }
       return references;
     },
     (project, saved) => {
@@ -254,14 +279,24 @@ async function saveTCP(w: Workspace, tab: Wire, fields: RecordData) {
           : [...before, incoming];
       };
       const before = project.protocols || [];
+      const editors = project.settings?.wireTabEditors;
+      if (editor.method && saved && !sameProjectData(saved.settings?.wireTabEditors?.[tab.id], methodEditor))
+        throw Error("TCP 方法编辑器的保存回执不匹配");
+      const nextEditors = { ...editors };
+      if (methodEditor) nextEditors[tab.id] = methodEditor;
+      else if (editor.method) delete nextEditors[tab.id];
       return {
         ...project,
         protocols: update(newParent ? update(before, newParent) : before, definition),
+        ...(editor.method && (editors || methodEditor) ? {
+          settings: { ...project.settings, wireTabEditors: nextEditors },
+        } : {}),
       };
     },
   );
   const saved = w.project()?.protocols?.find((item: RecordData) => match(item, tab.id));
-  if (!saved || w.project()?.id !== tab.project || tab.def() !== current)
+  if (!saved || w.project()?.id !== tab.project || tab.def() !== current ||
+    editor.message() !== message || editor.after() !== after || editor.examples() !== examples)
     throw Error("协议草稿已经变化，请核对保存结果");
   if (newParent && parent && parentDraft) {
     const persistedParent = w.project()?.protocols?.find((item: RecordData) => match(item, parent.id));
@@ -381,6 +416,8 @@ export function ProtocolEditor(p: {
         save={() => saveWire(w, t)}
       />
     );
+  if (t.tcp?.method)
+    return <TCPMethod w={w} tab={t} register={p.register} openTCP={p.openTCP} save={() => saveWire(w, t)} />;
   const root = "/projects/" + encodeURIComponent(t.project);
   const endpoint = "protocol-sessions";
   const httpWire = t.sse || t.websocket;
@@ -813,7 +850,7 @@ export function ProtocolEditor(p: {
     >
       <View style={{ ...row, gap: 8, flexWrap: t.tcp && windowSize().width <= 650 ? "wrap" : "nowrap" }}>
         <Label bold size={16}>
-          {t.tcp?.method ? caption("TCP方法") : protocolNames[t.type]}
+          {protocolNames[t.type]}
         </Label>
         <Field
           label="定义名称"
@@ -823,7 +860,7 @@ export function ProtocolEditor(p: {
           maxLength={200}
           style={{ flex: 1, minWidth: t.tcp ? 112 : undefined }}
         />
-        <If when={t.tcp && !t.tcp.method}>
+        <If when={t.tcp}>
           {() => (
             <Button id="wire-new-method" label={caption("新建TCP方法")} outline disabled={t.pending()} onPress={p.newTCPMethod} />
           )}
