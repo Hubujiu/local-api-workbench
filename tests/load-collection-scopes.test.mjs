@@ -41,7 +41,7 @@ function project() {
     },
   };
 }
-async function fixture(t) {
+async function fixture(t, { waitForOverlap = false } = {}) {
   const seen = [];
   let active = 0,
     peak = 0,
@@ -49,16 +49,29 @@ async function fixture(t) {
   const arrived = new Promise((resolve) => {
     started = resolve;
   });
+  let firstResponse;
+  const reply = (res) => {
+    if (res.destroyed) return;
+    res.setHeader("content-type", "application/json");
+    res.end('{"ok":true}');
+  };
   const server = http.createServer((req, res) => {
     seen.push({ url: req.url, headers: req.headers });
     peak = Math.max(peak, ++active);
     res.on("close", () => active--);
     started();
     if (req.url === "/hold") return;
-    setTimeout(() => {
-      res.setHeader("content-type", "application/json");
-      res.end('{"ok":true}');
-    }, 40);
+    // Measure actual overlap without assuming two script workers finish their
+    // setup inside the same short timer window.
+    if (waitForOverlap && seen.length === 1) {
+      firstResponse = res;
+      return;
+    }
+    if (firstResponse) {
+      reply(firstResponse);
+      firstResponse = undefined;
+    }
+    setTimeout(() => reply(res), 40);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -101,7 +114,7 @@ const afterScript = `
 `;
 
 test("bound HTTP load preserves collection layers and isolates concurrent and later iterations", async (t) => {
-  const f = await fixture(t),
+  const f = await fixture(t, { waitForOverlap: true }),
     p = project(),
     original = structuredClone(p);
   for (const concurrency of [3, 1]) {

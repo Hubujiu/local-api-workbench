@@ -14,7 +14,7 @@
 
 在源码目录运行 `node scripts/delivery-index.mjs` 可直接取得三个下载链接。保存此次输出，后面的校验都使用其中同一个 `head`。索引同时给出源码树、成功的构建编号、各平台外层 ZIP 的 SHA-256 和到期时间。主线正在构建或包已过期时，命令会报告原因。[验收索引](DELIVERY-STATUS.md)
 
-CI 的协议草稿关闭旅程通过真实 Electron 关闭事件和取消结果验证，但 OS 对话框响应由测试适配；不代表人工点击原生安全警告/系统模态已验。便携包仍非安装器，无正式签名/公证保证，完整产品未交付。
+便携包使用 NSH。CI 通过实机窗口输入验证发送请求、正常重启和崩溃恢复。正式签名的安装介质走独立的发行流程。
 
 ## 核对与展开
 
@@ -47,7 +47,7 @@ macOS 可用 `shasum -a 256`，Linux 可用 `sha256sum`，将结果与索引中�
 
 ## 首次试用与数据保护
 
-便携程序不意味着数据默认写在程序旁边。默认项目位置在 Electron 的用户数据目录下 `projects`。试用前关闭正在运行的 Local API；应用有单实例保护，不要让旧实例与候选混用。
+默认项目位置在应用数据目录的 `local-api-desktop-nsh/projects`。试用前关闭正在运行的 Local API，确保单实例保护选中本次启动的版本。
 
 建议用新的绝对路径作为 `LOCAL_API_DESKTOP_DATA`，只在当前启动终端设置，不使用已有生产项目目录。启动入口以实际展开方式为准：
 
@@ -67,7 +67,7 @@ LOCAL_API_DESKTOP_DATA="$HOME/LocalAPI-Trial-Data" "$HOME/LocalAPI-Trial/LocalAP
 macOS（人工展开后，直接启动包内进程使变量传递明确）：
 
 ```sh
-LOCAL_API_DESKTOP_DATA="$HOME/LocalAPI-Trial-Data" "$HOME/LocalAPI-Trial/LocalAPI/LocalAPI.app/Contents/MacOS/Electron"
+LOCAL_API_DESKTOP_DATA="$HOME/LocalAPI-Trial-Data" "$HOME/LocalAPI-Trial/LocalAPI/LocalAPI.app/Contents/MacOS/LocalAPI"
 ```
 
 这些路径是示例，目录应由你选择且保持独立。不要删除既有数据来排除问题。项目界面另选目录会改变该项目实际位置；使用空白试用项目而非直接迁移真实数据。

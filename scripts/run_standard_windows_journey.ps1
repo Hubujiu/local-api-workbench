@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$PlanSha,
   [Parameter(Mandatory)][string]$Evidence,
   [string]$Node,
+  [string]$Python,
   [switch]$Rollback,
   [switch]$Child
 )
@@ -29,6 +30,7 @@ if ($Child) {
   $env:LOCALAPPDATA = $resolvedLocal.Trim()
   $env:TEMP = $Evidence
   $env:TMP = $Evidence
+  $env:WORKBENCH_INSTALLED_TEST_PYTHON = $Python
   $context = @{ standardUserAcceptance=$false; isAdministrator=$false; accountSid=$identity.User.Value; userProfile=$env:USERPROFILE; localAppData=$env:LOCALAPPDATA; os=[Environment]::OSVersion.VersionString; architecture=[Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString(); packageArchitecture='x64'; node=(& $Node -v) }
   $record = Join-Path $Evidence 'standard-context.json'
   $context | ConvertTo-Json | Set-Content -LiteralPath $record
@@ -61,9 +63,11 @@ try {
   $credential = [PSCredential]::new(("$env:COMPUTERNAME\" + $name),$password)
   $nodePath = (& node -p 'process.execPath').Trim()
   if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($nodePath)) { throw 'Cannot locate the selected Node runtime' }
+  $pythonPath = (& python -c 'import sys; print(sys.executable)').Trim()
+  if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($pythonPath)) { throw 'Cannot locate the selected Python runtime' }
   $arguments = @('-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-Child',
     '-Plan',('"' + $Plan + '"'),'-PlanSha',$PlanSha,'-Evidence',('"' + $childEvidence + '"'),
-    '-Node',('"' + $nodePath + '"'))
+    '-Node',('"' + $nodePath + '"'),'-Python',('"' + $pythonPath + '"'))
   if ($Rollback) { $arguments += '-Rollback' }
   $process = Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList $arguments -Credential $credential -LoadUserProfile -Wait -PassThru -WindowStyle Hidden -WorkingDirectory $PWD.Path -RedirectStandardOutput (Join-Path $childEvidence 'child-stdout.log') -RedirectStandardError (Join-Path $childEvidence 'child-stderr.log')
   if ($process.ExitCode -ne 0) { throw "Standard-user installed journey failed ($($process.ExitCode))" }

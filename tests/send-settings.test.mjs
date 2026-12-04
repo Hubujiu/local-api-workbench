@@ -17,7 +17,7 @@ test("the local new manual HTTP default is bounded and failure does not replace 
     setItem: values.set.bind(values),
     removeItem: values.delete.bind(values),
   };
-  assert.equal(readNewHTTPTimeout(storage), 15000);
+  assert.equal(readNewHTTPTimeout(storage), 10000);
   assert.equal(normalizeRequest().timeout, 15000);
   for (const [raw, runtime] of [
     ["100", 100],
@@ -36,7 +36,7 @@ test("the local new manual HTTP default is bounded and failure does not replace 
   assert.equal(saveNewHTTPTimeout(storage, defaultNewHTTPTimeout), true);
   assert(!values.has(newHTTPTimeoutKey));
   values.set(newHTTPTimeoutKey, "bad local value");
-  assert.equal(readNewHTTPTimeout(storage), 15000);
+  assert.equal(readNewHTTPTimeout(storage), 10000);
 });
 
 test("only actual manual request creation consumes this preference; defaults and startup remain independent", async () => {
@@ -44,13 +44,13 @@ test("only actual manual request creation consumes this preference; defaults and
     new URL("../public/app.js", import.meta.url),
     "utf8",
   );
-  assert.equal(app.match(/readNewHTTPTimeout\(localStorage\)/g).length, 1);
+  assert.equal(app.match(/readNewHTTPTimeout\(workbenchStorage\)/g).length, 1);
   const start = app.indexOf("function addRequest() {");
   const end = app.indexOf("function assertExecutionReady()", start);
   assert(start >= 0 && end > start);
   assert.match(
     app.slice(start, end),
-    /r\.timeout = readNewHTTPTimeout\(localStorage\)/,
+    /r\.timeout = readNewHTTPTimeout\(workbenchStorage\)/,
   );
   assert.match(
     app,

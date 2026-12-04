@@ -1,5 +1,15 @@
 export const globalParameterKinds = ["headers", "query", "cookies", "form"];
-export function validateGlobalParameters(value = {}) {
+export const directoryParameterTypes = [
+  "string",
+  "number",
+  "integer",
+  "boolean",
+  "object",
+  "array",
+  "null",
+  "any",
+];
+export function validateGlobalParameters(value = {}, { folder = false } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw Error("全局参数必须是对象");
   if (Object.keys(value).some((key) => !globalParameterKinds.includes(key)))
@@ -20,7 +30,11 @@ export function validateGlobalParameters(value = {}) {
             typeof row !== "object" ||
             Array.isArray(row) ||
             Object.keys(row).some(
-              (key) => !["key", "value", "enabled"].includes(key),
+              (key) =>
+                !["key", "value", "enabled"].includes(key) &&
+                !(
+                  folder && ["description", "required", "schema"].includes(key)
+                ),
             )
           )
             throw Error("全局参数仅接受 key、value、enabled");
@@ -32,6 +46,22 @@ export function validateGlobalParameters(value = {}) {
             typeof row.value !== "string"
           )
             throw Error("全局参数名和值必须为文本，名称不可为空");
+          if (
+            folder &&
+            ((row.required !== undefined &&
+              typeof row.required !== "boolean") ||
+              (row.description !== undefined &&
+                (typeof row.description !== "string" ||
+                  row.description.length > 10000)) ||
+              (row.schema !== undefined &&
+                (!row.schema ||
+                  typeof row.schema !== "object" ||
+                  Array.isArray(row.schema) ||
+                  Object.keys(row.schema).some((key) => key !== "type") ||
+                  (row.schema.type !== undefined &&
+                    !directoryParameterTypes.includes(row.schema.type)))))
+          )
+            throw Error("目录参数类型、必填标识或说明无效");
           if (row.enabled !== undefined && typeof row.enabled !== "boolean")
             throw Error("参数启用状态必须为布尔值");
           if (
@@ -52,6 +82,15 @@ export function validateGlobalParameters(value = {}) {
             key: row.key,
             value: row.value,
             enabled: row.enabled !== false,
+            ...(folder && row.schema !== undefined
+              ? { schema: { ...row.schema } }
+              : {}),
+            ...(folder && row.description !== undefined
+              ? { description: row.description }
+              : {}),
+            ...(folder && row.required !== undefined
+              ? { required: row.required }
+              : {}),
           };
         }),
       ];
@@ -76,7 +115,7 @@ export function validateFolderParameters(value = {}) {
         ["__proto__", "prototype", "constructor"].includes(name)
       )
         throw Error("目录参数名称无效");
-      return [name, validateGlobalParameters(parameters)];
+      return [name, validateGlobalParameters(parameters, { folder: true })];
     }),
   );
 }

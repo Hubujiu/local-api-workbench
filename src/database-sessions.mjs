@@ -95,6 +95,7 @@ export class DatabaseSessions {
         "sqlite",
         "postgres",
         "mysql",
+        "goldendb",
         "redis",
         "mongodb",
         "clickhouse",
@@ -147,10 +148,11 @@ export class DatabaseSessions {
       throw Error("TLS选项必须为布尔值");
     config.ssl = input.ssl === true;
     if (type === "postgres") explicitPostgresOptions(config);
-    if (type === "mysql") validateMySQLConnectionText(config);
+    if (type === "mysql" || type === "goldendb")
+      validateMySQLConnectionText(config);
     if (type === "sqlserver") validateSQLServerSession(config);
     if (input.ssh !== undefined) {
-      if (!["postgres", "mysql", "redis"].includes(type))
+      if (!["postgres", "mysql", "goldendb", "redis"].includes(type))
         throw Error("SSH 通道目前仅支持 PostgreSQL/MySQL/Redis");
       config.ssh = databaseSSHConfig(input.ssh);
     }

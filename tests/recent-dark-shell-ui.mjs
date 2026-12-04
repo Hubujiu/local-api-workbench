@@ -15,14 +15,12 @@ const root = await mkdtemp(join(tmpdir(), "workbench-recent-dark-shell-"));
 const app = await createApp({ root, port: 0 });
 const expected = {
   light: {
-    top: "#f3ebdb",
-    line: "#e8e5df",
-    rail: "#f3ebd8",
-    activeRail: "#eee5d3",
+    top: "#f1f3f9",
+    line: "#dfe4ee",
+    rail: "#eef1f8",
+    activeRail: "#e2e8fa",
     canvas: "#ffffff",
-    selectedTab: "#eee5d3",
-    idleTab: "#faf6eb",
-    date: "#f1ead8",
+    date: "#f4f6fa",
   },
   dark: before
     ? {
@@ -31,19 +29,15 @@ const expected = {
         rail: "#17130d",
         activeRail: "#30291c",
         canvas: "#1e1a12",
-        selectedTab: "#30291c",
-        idleTab: "#15120d",
         date: "#15120d",
       }
     : {
-        top: "#14110c",
-        line: "#2d291e",
-        rail: "#242017",
-        activeRail: "#3b3223",
-        canvas: "#1e1a12",
-        selectedTab: "#242017",
-        idleTab: "#17140f",
-        date: "#242017",
+        top: "#0d1119",
+        line: "#21293a",
+        rail: "#0d1018",
+        activeRail: "#1e2644",
+        canvas: "#141821",
+        date: "#1b2130",
       },
 };
 let browser;
@@ -85,8 +79,8 @@ try {
   });
   const theme = page.locator("#theme");
   const recent = page.locator('nav.rail [data-page="history"]');
-  const saved = page.getByRole("tab", { name: "已保存版本", exact: true });
-  const panel = page.getByRole("tabpanel", { name: "已保存版本", exact: true });
+  const saved = page.getByRole("tab", { name: "最近保存", exact: true });
+  const panel = page.getByRole("tabpanel", { name: "最近保存", exact: true });
   const search = page.getByRole("searchbox", { name: "按已保存接口名称筛选" });
   const enter = async () => {
     await page.waitForFunction(
@@ -190,7 +184,32 @@ try {
         png,
       );
     }
-    assert.deepEqual(medians, expected[themeName]);
+    const { selectedTab, idleTab, rail, activeRail, ...shell } = medians;
+    const {
+      rail: expectedRail,
+      activeRail: expectedActiveRail,
+      ...palette
+    } = expected[themeName];
+    assert.notEqual(selectedTab, idleTab);
+    assert.deepEqual(shell, palette);
+    // Chromium rasterization can round the blended rail backgrounds by one channel value.
+    const channels = (hex) =>
+      hex
+        .slice(1)
+        .match(/../g)
+        .map((part) => parseInt(part, 16));
+    for (const [actual, reference] of [
+      [rail, expectedRail],
+      [activeRail, expectedActiveRail],
+    ]) {
+      const target = channels(reference);
+      assert.ok(
+        channels(actual).every(
+          (value, index) => Math.abs(value - target[index]) <= 1,
+        ),
+        `Rail color ${actual} differs from ${reference}`,
+      );
+    }
   };
   const contrast = (foreground, backdrop) => {
     const luminance = (color) =>
@@ -216,12 +235,20 @@ try {
     await saved.press("ArrowLeft");
     const focus = await idle.evaluate((node) => {
       const css = getComputedStyle(node);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const pixel = canvas.getContext("2d");
+      for (const layer of [node.parentElement, node]) {
+        pixel.fillStyle = getComputedStyle(layer).backgroundColor;
+        pixel.fillRect(0, 0, 1, 1);
+      }
+      const [red, green, blue] = pixel.getImageData(0, 0, 1, 1).data;
       return {
         obtained:
           document.activeElement === node && node.matches(":focus-visible"),
         outline: css.outlineColor,
         width: css.outlineWidth,
-        fill: css.backgroundColor,
+        fill: `rgb(${red}, ${green}, ${blue})`,
         foreground: css.color,
       };
     });

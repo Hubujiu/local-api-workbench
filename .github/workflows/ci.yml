@@ -1,7 +1,7 @@
 name: Validate Local API
 on:
   push:
-    branches: [main, wip/backend-integration]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -268,7 +268,7 @@ jobs:
             /tmp/local-api-restart-journey-trace.zip
             /tmp/local-api-video/
   desktop:
-    timeout-minutes: 15
+    timeout-minutes: 35
     env:
       NPM_CONFIG_FETCH_TIMEOUT: "30000"
       NPM_CONFIG_FETCH_RETRIES: "1"
@@ -277,21 +277,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24.22.3"
+      - run: rustup update stable
       - run: npm ci --ignore-scripts --no-audit
       - run: npm ci --prefix desktop --no-audit
       - run: npm run audit:ci
       - run: npm run audit:ci -- --prefix desktop
-      - run: npx --no install-electron
-        working-directory: desktop
-      - run: npm install --no-save --ignore-scripts playwright@1.64.1
-      - name: Install only production dependencies for the package
+      - name: Install GTK and the native window test tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev libclang-dev xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
+      - run: npm run check --prefix desktop
+      - run: npm test --prefix desktop
+      - name: Install production dependencies
         run: |
           node -e "const fs=require('fs');fs.mkdirSync('production',{recursive:true});for(const f of ['package.json','package-lock.json'])fs.copyFileSync(f,'production/'+f)"
           npm ci --omit=dev --ignore-scripts --prefix production --no-audit
@@ -302,27 +305,25 @@ jobs:
       - run: node scripts/build-manifest.mjs
         env:
           BUILD_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-      - run: node tests/desktop-shutdown-smoke.mjs
+      - run: node scripts/verify-portable.mjs
+      - uses: actions/setup-python@v5
         if: runner.os != 'Linux'
-      - run: xvfb-run --auto-servernum node tests/desktop-shutdown-smoke.mjs
-        if: runner.os == 'Linux'
-      - run: node tests/desktop-smoke.mjs
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - name: Verify the packaged window, runtime libraries and clean restart
         if: runner.os != 'Linux'
-      - run: xvfb-run --auto-servernum node tests/desktop-smoke.mjs
-        if: runner.os == 'Linux'
-      - run: node tests/desktop-restart-journey.mjs
+        run: python tests/desktop-native-runtime.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/system-clean
+      - name: Verify the packaged window after a hard stop
         if: runner.os != 'Linux'
-      - run: xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs
+        run: python tests/desktop-native-runtime.py --package-root dist/LocalAPI --crash --evidence dist/native-desktop-evidence/system-crash
+      - name: Verify packaged Linux runtime, clean restart and crash recovery
         if: runner.os == 'Linux'
-      - name: Packaged crash recovery journey
-        run: node tests/desktop-restart-journey.mjs --crash
-        if: runner.os != 'Linux'
-      - name: Packaged crash recovery journey (Xvfb)
-        run: xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs --crash
-        if: runner.os == 'Linux'
-      - name: Verify complete portable contents before archive/upload
-        run: node scripts/verify-portable.mjs
-      - name: Archive desktop executable permissions
+        shell: bash
+        run: |
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root dist/LocalAPI --evidence dist/native-desktop-evidence/system-clean
+          xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root dist/LocalAPI --crash --evidence dist/native-desktop-evidence/system-crash
+      - name: Preserve executable permissions in the portable artifact
         if: runner.os != 'Windows'
         run: tar -czf dist/LocalAPI-${{ runner.os }}.tar.gz -C dist LocalAPI
       - uses: actions/upload-artifact@v4
@@ -333,14 +334,12 @@ jobs:
           path: |
             desktop/package-lock.json
             dist/LocalAPI/build-manifest.json
-            dist/desktop-failure.png
-            dist/desktop-restart-evidence/
-            dist/desktop-crash-evidence/
+            dist/native-desktop-evidence/
       - uses: actions/upload-artifact@v4
         with:
-          retention-days: 7
           name: LocalAPI-${{ runner.os }}-portable
           include-hidden-files: true
+          retention-days: 7
           path: |
             dist/LocalAPI-${{ runner.os }}.tar.gz
             ${{ runner.os == 'Windows' && 'dist/LocalAPI' || 'dist/LocalAPI/build-manifest.json' }}
@@ -494,7 +493,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             artifact: Linux
             platform: linux
           - os: windows-latest
@@ -540,19 +539,22 @@ jobs:
         with:
           node-version: "24.22.3"
       - run: npm ci --ignore-scripts --no-audit
-      - run: npm install --no-save --ignore-scripts playwright@1.64.1
+      - run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - name: Install Linux window tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-1 xdotool imagemagick python3-tk python3-gi gir1.2-atspi-2.0 xvfb xauth x11-utils
       - name: Launch downloaded portable and verify clean restart
         if: runner.os != 'Linux'
-        run: node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"
+        run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence
       - name: Launch downloaded portable and verify clean restart (Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --evidence dist/desktop-restart-evidence
       - name: Launch downloaded portable and verify crash recovery
         if: runner.os != 'Linux'
-        run: node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package" --crash
+        run: python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/desktop-crash-evidence
       - name: Launch downloaded portable and verify crash recovery (Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package" --crash
+        run: xvfb-run --auto-servernum -s "-screen 0 1440x1100x24" dbus-run-session -- python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package" --crash --evidence dist/desktop-crash-evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:

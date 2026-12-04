@@ -361,10 +361,17 @@ try {
       .waitFor();
     await page.setViewportSize({ width: 1363, height: 1023 });
     await page.locator('.rail [data-page="docs"]').click();
+    await page.locator("#preview-docs").click();
     await page
-      .getByRole("heading", { name: "接口文档", exact: true })
+      .getByRole("heading", { name: "项目文档", exact: true })
       .waitFor();
-    assert.equal(await page.locator('[data-edit-document="1"]').count(), 1);
+    const article = page.locator("article").filter({
+      has: page.getByRole("heading", { name: newTitle, exact: true }),
+    });
+    assert.equal(
+      await article.getByRole("button", { name: "在 APIs 中打开" }).count(),
+      1,
+    );
     assert.equal(await page.locator("#export-docs").count(), 1);
   }
   assert.deepEqual(errors, []);

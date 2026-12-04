@@ -8,6 +8,7 @@ export async function exerciseProjectDraftSave(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Initial saved request");
   const id = await page.locator("#project-select").inputValue();
   const endpoint = new URL("/api/projects/" + id, page.url()).href;

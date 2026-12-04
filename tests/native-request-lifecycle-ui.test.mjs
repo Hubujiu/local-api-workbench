@@ -319,6 +319,13 @@ test("actual application wiring awaits native controller and guards ordinary sav
     app.indexOf("function ordinaryRequestRowOwner("),
     app.indexOf("function bindTree()"),
   );
+  const restoreTrash = app.slice(
+    app.indexOf("async function restoreRecycleBinEntry("),
+    app.indexOf(
+      "function render(",
+      app.indexOf("async function restoreRecycleBinEntry("),
+    ),
+  );
   const execute = new Function(
     "project",
     "changeNativeRequestLifecycle",
@@ -332,10 +339,21 @@ test("actual application wiring awaits native controller and guards ordinary sav
     `let current="r1",activeDocumentId=null,response, editVersion=0, modalRevision=0, page="apis", busy=false, saving=false;
       const handlers={};const on=(s,e,f)=>handlers[s]=f;
       const workspaceDocument=()=>null, $=()=>({ open:true, focus(){} });
+      const visibleExtraTab=()=>null;
+      const apiWorkspaceVisible=()=>page==="apis";
       const modal=(title,_html,submit)=>{modalRevision++;handlers.title=title;handlers.confirm=submit};
       const collect=()=>{};
+      const toast=()=>{};
+      const writeProjectPreference=async (id,key,uptake,options)=>{
+        const rows=uptake(structuredClone(project));
+        if(!options.verify(rows)) throw Error("incorrect restore");
+        await save();
+        options.adopt(rows,project);
+      };
       ${ordinaryTrash};
+      ${restoreTrash};
       ${handlers};
+      handlers.restore=(id)=>restoreRecycleBinEntry(project.id,{kind:"request",id});
       handlers.openOther=(target,opener)=>confirmOrdinaryRequestTrash(target,opener);
       handlers.selection=()=>current;
       handlers.select=(id)=>{current=id};
@@ -348,7 +366,12 @@ test("actual application wiring awaits native controller and guards ordinary sav
   let marks = 0;
   const native = execute(
     p,
-    async (...x) => calls.push(x),
+    async (id, restore) => {
+      calls.push([id, restore]);
+      const target = p.requests.find((item) => item.id === id);
+      if (restore) delete target.deletedAt;
+      else target.deletedAt = "2026-01-01T00:00:00.000Z";
+    },
     () => p.requests[0],
     () => marks++,
     () => {},
@@ -364,7 +387,7 @@ test("actual application wiring awaits native controller and guards ordinary sav
   assert.equal(p.requests[0].deletedAt, undefined);
   assert.equal(graphqlDrafts.discard(p.requests[0]), true);
   await native["#delete"]();
-  await native["[data-restore]"](null, { dataset: { restore: "r1" } });
+  await native.restore("r1");
   assert.deepEqual(calls, [
     ["r1", false],
     ["r1", true],
@@ -403,7 +426,7 @@ test("actual application wiring awaits native controller and guards ordinary sav
   old.confirm();
   assert(ordinary.requests[0].deletedAt);
   assert.equal(saved, 0);
-  await old["[data-restore]"](null, { dataset: { restore: "r1" } });
+  await old.restore("r1");
   assert.equal(ordinary.requests[0].deletedAt, undefined);
   assert.equal(saved, 1);
   const other = { id: "other", name: "Another request" };

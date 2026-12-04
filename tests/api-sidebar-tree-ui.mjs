@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApp } from "../src/server.mjs";
 import { normalizeRequest } from "../src/core.mjs";
 import { normalizeProtocol } from "../src/protocol-definitions.mjs";
+import { workspaceTreeFixture } from "./workspace-tree-fixture.js";
 
 const { chromium } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_PACKAGE || "playwright",
@@ -16,43 +17,14 @@ try {
   app = await createApp({ root, port: 0 });
   const project = await app.store.create("默认项目");
   const endpoint = "http://127.0.0.1:38982";
-  const title = "什么是Apipost单机版？";
-  const verification = normalizeRequest({
-    id: "verification",
-    name: "Verification",
-    method: "GET",
-    url: endpoint + "/verification",
-  });
+  const fixture = workspaceTreeFixture(endpoint);
+  const title = fixture.documents[0].title;
   project.requests.push(
-    verification,
-    ...[
-      ["create", "创建用户", "POST"],
-      ["read", "获取用户信息", "GET"],
-      ["update", "修改用户信息", "PUT"],
-      ["remove", "删除用户", "DELETE"],
-    ].map(([id, name, method]) =>
-      normalizeRequest({
-        id,
-        name,
-        method,
-        url: endpoint + "/" + id,
-        folder: "示例接口",
-      }),
-    ),
+    ...fixture.requests.map((record) => normalizeRequest(record)),
   );
-  project.documents.push({
-    id: "fixture-document",
-    title,
-    content: "# 本地测试用文档\n\n本文仅为界面验证生成。",
-  });
+  project.documents.push(...fixture.documents);
   project.protocols.push(
-    normalizeProtocol({
-      id: "sse-sample",
-      type: "sse",
-      name: "SSE调试示例",
-      folder: "示例接口",
-      url: endpoint + "/sse",
-    }),
+    ...fixture.protocols.map((record) => normalizeProtocol(record)),
   );
   await app.store.save(project);
   const initial = await app.store.get(project.id);
@@ -92,6 +64,7 @@ try {
   const doc = tree.locator(':scope > [data-document-index="0"]');
   const folder = tree.locator(':scope > [data-tree-folder="示例接口"]');
   const summary = folder.locator(":scope > summary");
+  const caret = summary.locator(".tree-folder-caret");
   const drafts = editor.locator("#request-name");
   const labels = () =>
     tree
@@ -154,7 +127,7 @@ try {
   };
   await page.evaluate(() => document.activeElement?.blur());
   await capture("expanded");
-  await summary.press("Enter");
+  await caret.click();
   await page.waitForFunction(
     () => !document.querySelector('[data-tree-folder="示例接口"]').open,
   );
@@ -203,12 +176,12 @@ try {
     () => !document.querySelector('[data-tree-folder="示例接口"]').open,
   );
   assert.deepEqual(await labels(), collapsed);
-  await summary.press("Space");
+  await caret.click();
   await child.click();
   const owningTab = await child.getAttribute("data-request");
   assert.equal(await drafts.inputValue(), "创建用户");
   await drafts.fill("本地未保存草稿");
-  await summary.press("Space");
+  await caret.click();
   assert.equal(await folder.locator(".tree-item.active").isVisible(), false);
   await type.selectOption("document");
   await search.fill("筛选遮住当前接口");
@@ -229,8 +202,12 @@ try {
   const dialog = page.locator("#dialog");
   const close = () =>
     dialog.getByRole("button", { name: "关闭", exact: true }).click();
-  const settings = summary.getByRole("button", { name: "编辑目录 示例接口" });
+  const settings = summary.getByRole("button", { name: "示例接口 的目录操作" });
   await settings.press("Enter");
+  await page
+    .locator("#api-folder-row-menu")
+    .getByRole("menuitem", { name: "编辑", exact: true })
+    .press("Enter");
   await dialog.getByText("编辑目录", { exact: true }).waitFor();
   assert.equal(await dialog.locator("#folder-name").inputValue(), "示例接口");
   await close();
@@ -242,18 +219,22 @@ try {
   }
   await createControl.press("Space");
   await sidebar.locator("#new-folder").click();
-  await dialog.getByText("新建目录", { exact: true }).waitFor();
-  await close();
+  assert.equal(
+    await page.locator('[data-wire-field="name"]').inputValue(),
+    "未命名目录",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".tab.selected [data-close-extra-tab]").click();
 
   await type.selectOption("sse");
   assert.deepEqual(await labels(), ["SSE SSE调试示例"]);
   await tree.getByRole("button", { name: "SSE SSE调试示例" }).click();
   assert.equal(
-    await page.locator("#protocol-name").inputValue(),
+    await page.locator('[data-wire-field="name"]').inputValue(),
     "SSE调试示例",
   );
   assert.equal(
-    await page.locator("#protocol-url").inputValue(),
+    await page.locator('[data-wire-field="address"]').inputValue(),
     endpoint + "/sse",
   );
   await page.locator("#tree-type").selectOption("document");
@@ -282,7 +263,7 @@ try {
   await type.selectOption("sse");
   assert.deepEqual(await labels(), ["SSE SSE调试示例"]);
   await type.selectOption("all");
-  await summary.press("Space");
+  await caret.click();
   await page.waitForFunction(
     () => !document.querySelector('[data-tree-folder="示例接口"]').open,
   );
@@ -291,6 +272,28 @@ try {
   assert.equal(await child.isVisible(), true);
   assert.equal(await drafts.inputValue(), "本地未保存草稿");
   metrics.narrow = { sidebar: narrow, child: narrowChild };
+  const divider = page.getByRole("separator", { name: "调整接口树宽度" });
+  const handle = await divider.boundingBox();
+  const beforeResize = Math.round((await sidebar.boundingBox()).width);
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 38, handle.y + 50, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  const draggedWidth = Math.round((await sidebar.boundingBox()).width);
+  assert.equal(draggedWidth, beforeResize + 38);
+  await divider.press("ArrowLeft");
+  assert.equal(
+    await divider.getAttribute("aria-valuenow"),
+    String(draggedWidth - 12),
+  );
+  assert.equal(await drafts.inputValue(), "本地未保存草稿");
+  await page.locator('[data-param="body"]').click();
+  assert.equal(
+    await divider.getAttribute("aria-valuenow"),
+    String(draggedWidth - 12),
+  );
   assert.deepEqual(await app.store.get(project.id), initial);
   assert.deepEqual(errors, []);
   assert.deepEqual(blocked, []);

@@ -4,7 +4,7 @@ import {
   assertOpenAPIApplyReceipt,
   assertOpenAPIReview,
   openAPIReviewMarkup,
-  readOpenAPIReviewInput,
+  readDefinitionFileReviewInput,
 } from "../public/openapi-file-review.js";
 
 const preview = () => ({
@@ -21,16 +21,26 @@ const preview = () => ({
 });
 test("review freezes the exact UTF-8 file bytes, including CRLF and BOM", async () => {
   const text = '\uFEFF{\r\n  "openapi": "3.0.3"\r\n}\r\n';
-  const input = await readOpenAPIReviewInput(new File([text], "selected.json"));
+  const input = await readDefinitionFileReviewInput(
+    new File([text], "selected.json"),
+    "openapi",
+  );
+  assert.equal(input.format, "openapi");
   assert.equal(input.document, text);
   assert(Object.isFrozen(input) && Object.isFrozen(input.selection));
   assert.deepEqual(input.selection, { mode: "all" });
   await assert.rejects(
-    readOpenAPIReviewInput(new File([new Uint8Array([0xff])], "invalid.yaml")),
+    readDefinitionFileReviewInput(
+      new File([new Uint8Array([0xff])], "invalid.yaml"),
+      "openapi",
+    ),
     /encoded data|UTF-8/i,
   );
   await assert.rejects(
-    readOpenAPIReviewInput(new File(["123"], "not-supported.txt")),
+    readDefinitionFileReviewInput(
+      new File(["123"], "not-supported.txt"),
+      "openapi",
+    ),
     /JSON 或 YAML/,
   );
 });

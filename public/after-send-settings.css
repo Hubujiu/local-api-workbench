@@ -6,9 +6,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 20px;
-  margin-top: 20px;
-  padding: 18px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--line);
+}
+.after-send-example-policy {
+  margin-top: 20px;
 }
 .after-send-setting-row label {
   font-size: calc(14 * var(--app-type-unit));
@@ -16,7 +18,7 @@
 }
 .after-send-setting-row p {
   margin: 5px 0 0;
-  color: var(--after-send-secondary, #6d6252);
+  color: var(--after-send-secondary, var(--muted));
   font-size: calc(12 * var(--app-type-unit));
   line-height: 19px;
 }
@@ -32,7 +34,7 @@ body.dark .after-send-settings {
 }
 @media (forced-colors: none) {
   #after-send-open-response {
-    --after-send-track: #9c9080;
+    --after-send-track: var(--line-strong);
     --after-send-dot-start: 10px;
     appearance: none;
     border: 0;
@@ -46,7 +48,7 @@ body.dark .after-send-settings {
       var(--after-send-track);
   }
   #after-send-open-response:checked {
-    --after-send-track: #8b6c3b;
+    --after-send-track: var(--accent);
     --after-send-dot-start: 30px;
   }
 }

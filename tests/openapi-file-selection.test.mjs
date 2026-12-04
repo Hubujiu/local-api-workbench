@@ -6,10 +6,34 @@ import { join } from "node:path";
 import { createApp } from "../src/server.mjs";
 import {
   assertOpenAPISubsetPlan,
+  bindOpenAPISelection,
   openAPISelectionScope,
   scopedOpenAPIInput,
 } from "../public/openapi-file-selection.js";
 import { assertOpenAPIReview } from "../public/openapi-file-review.js";
+
+test("an approved selection still matches when the preview groups resources by kind", () => {
+  const control = (properties = {}) =>
+    Object.assign(new EventTarget(), properties);
+  const checks = [
+    control({ value: "model:response", checked: true }),
+    control({ value: "protocol-bundle:socketio", checked: true }),
+  ];
+  const elements = new Map();
+  const root = {
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, control());
+      return elements.get(selector);
+    },
+    querySelectorAll: (selector) =>
+      selector === "[data-openapi-review-check]" ? checks : [],
+  };
+  const selection = bindOpenAPISelection(root, true, { apipost: true });
+  assert(selection.matches(["protocol-bundle:socketio", "model:response"]));
+  assert(!selection.matches(["model:response", "model:response"]));
+  checks[0].checked = false;
+  assert(!selection.matches(["protocol-bundle:socketio", "model:response"]));
+});
 
 const doc = {
   openapi: "3.0.3",

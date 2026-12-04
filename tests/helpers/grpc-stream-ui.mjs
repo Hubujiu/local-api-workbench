@@ -89,7 +89,8 @@ export async function exerciseGrpcStreamUI(page) {
     await createImportOwnershipFixture(page);
     const owner = await page.locator("#project-select").inputValue();
     const projectURL = new URL(`/api/projects/${owner}`, page.url()).href;
-    await page.locator('.rail [data-page="grpc"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="grpc"]').click();
     await page.locator("#grpc-name").fill("Browser stream fixture");
     await page.locator("#grpc-target").fill(`grpc://127.0.0.1:${port}`);
     await page.locator("#grpc-timeoutMs").fill("30000");
@@ -210,7 +211,8 @@ export async function exerciseGrpcStreamUI(page) {
       const callsBefore = calls.length;
       await page.reload();
       await page.locator("#project-select").waitFor();
-      await page.locator('.rail [data-page="grpc"]').click();
+      await page.locator(".workspace-protocol-tools > summary").click();
+      await page.locator('[data-advanced-protocol="grpc"]').click();
       assert.equal(
         await page.locator("#grpc-stream-sessionId").inputValue(),
         sessionId,
@@ -237,7 +239,8 @@ export async function exerciseGrpcStreamUI(page) {
       .click();
     await page.locator("#grpc-stream-key").fill("fictional-stream-private-key");
     await page.locator('.rail [data-page="apis"]').click();
-    await page.locator('.rail [data-page="grpc"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="grpc"]').click();
     assert.equal(await page.locator("#grpc-stream-key").inputValue(), "");
     assert.equal(
       await page.locator("#grpc-stream-metadata").inputValue(),

@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 
 // Runs in Electron's main process. Only the native dialog response is replaced;
-// BrowserWindow.close and the renderer's beforeunload gate are real. This is NOT
+// Application quit and the renderer's beforeunload gate are real. This is NOT
 // an OS dialog interaction test. Never use this adapter in production code.
-export async function cancelProtocolWindowClose({ BrowserWindow, dialog }) {
+export async function cancelProtocolWindowClose({
+  app,
+  BrowserWindow,
+  dialog,
+}) {
   const windows = BrowserWindow.getAllWindows();
   if (windows.length !== 1) throw Error("expected exactly one desktop window");
   const win = windows[0];
@@ -31,7 +35,7 @@ export async function cancelProtocolWindowClose({ BrowserWindow, dialog }) {
         setImmediate(resolve);
       };
       win.webContents.once("will-prevent-unload", settled);
-      win.close();
+      app.quit();
     });
     return {
       calls,
@@ -73,7 +77,9 @@ export function assertProtocolCloseReceipt(receipt) {
 
 export async function exerciseProtocolDraftClose(application, page) {
   for (const protocol of ["grpc", "socketio"]) {
-    await page.locator(`.rail [data-page="${protocol}"]`).click();
+    await page.locator('.rail [data-page="apis"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator(`[data-advanced-protocol="${protocol}"]`).click();
     const input = page.locator(`#${protocol}-name`);
     const original = await input.inputValue();
     const value = `Unsaved desktop ${protocol}`;

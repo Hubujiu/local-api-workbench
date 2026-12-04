@@ -1,19 +1,14 @@
-import { debugPairFromKey } from "./debug-pair-composer.js";
-import { isDesignQueryScalarType } from "./design-query-metadata.js";
-
-export const provisionalQueryDefaults = Object.freeze({
-  type: "string",
-  required: false,
-  enabled: true,
-});
-
-export function changedProvisionalQuery(options) {
-  return (
-    options &&
-    (options.type !== "string" || options.required || !options.enabled)
-  );
-}
-
+import { uiHTML } from "./workbench-language.js";
+import {
+  isDesignQueryScalarType,
+  provisionalQueryDefaults,
+  changedProvisionalQuery,
+} from "./design-query-model.js";
+export {
+  provisionalQueryDefaults,
+  changedProvisionalQuery,
+  provisionalQueryRow,
+} from "./design-query-model.js";
 export function createProvisionalQuery() {
   let project, request, options;
   return {
@@ -55,15 +50,6 @@ export function createProvisionalQuery() {
   };
 }
 
-export function provisionalQueryRow(name, options = provisionalQueryDefaults) {
-  const row = debugPairFromKey(name);
-  if (!row) return null;
-  row.enabled = options.enabled;
-  if (options.type !== "string") row.schema = { type: options.type };
-  if (options.required) row.required = true;
-  return row;
-}
-
 export function provisionalQueryEnabled(options, header = false) {
   return `<input type="checkbox" class="design-provisional-query-enable" data-design-query-draft-enabled="${header ? "header" : "row"}" ${options.enabled ? "checked" : ""} aria-label="${header ? "启用待命名 Query 参数（表头）" : "启用待命名 Query 参数"}">`;
 }
@@ -73,11 +59,13 @@ export function provisionalQueryType(options) {
 }
 
 export function provisionalQueryRequired(options) {
-  return `<button type="button" class="ghost design-query-required" data-design-query-draft-required aria-pressed="${options.required}" title="是否必填" aria-label="待命名 Query 参数必填"><span aria-hidden="true">*</span></button>`;
+  return uiHTML`<button type="button" class="ghost design-query-required" data-design-query-draft-required aria-pressed="${options.required}" title="是否必填" aria-label="待命名 Query 参数必填"><span aria-hidden="true">*</span></button>`;
 }
 
 export function provisionalQueryNotice(options) {
   return changedProvisionalQuery(options)
-    ? '<div class="design-query-provisional-notice"><p role="status">待命名 Query 参数选项尚未加入接口；填写参数名后才能保存。</p><button type="button" class="ghost" data-design-query-draft-reset>重置待命名选项</button></div>'
+    ? uiHTML(
+        '<div class="design-query-provisional-notice"><p role="status">待命名 Query 参数选项尚未加入接口；填写参数名后才能保存。</p><button type="button" class="ghost" data-design-query-draft-reset>重置待命名选项</button></div>',
+      )
     : "";
 }

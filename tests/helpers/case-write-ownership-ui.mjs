@@ -1,9 +1,11 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
 export async function exerciseCaseWriteOwnership(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Case source");
   const id = await page.locator("#project-select").inputValue();
   const endpoint = new URL("/api/projects/" + id, page.url()).href;
@@ -128,7 +130,9 @@ export async function exerciseCaseWriteOwnership(page) {
     ]);
     assert.equal(puts, 1);
     assert.equal(posts, 1);
-    await page.screenshot({ path: "/tmp/local-api-case-write-ownership.png" });
+    await page.screenshot({
+      path: uiEvidencePath("local-api-case-write-ownership.png"),
+    });
     console.log("GUI_CASE_WRITE_OWNERSHIP_PASS");
   } finally {
     clearTimeout(timer);

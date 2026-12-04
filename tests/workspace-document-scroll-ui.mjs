@@ -13,10 +13,12 @@ const app = await createApp({ root, port: 0 });
 let browser;
 try {
   const captures = process.env.WORKSPACE_DOCUMENT_SCROLL_SCREENSHOTS;
-  const source = await readFile(
-    new URL("./fixtures/document-scroll.md", import.meta.url),
-    "utf8",
-  );
+  const source = (
+    await readFile(
+      new URL("./fixtures/document-scroll.md", import.meta.url),
+      "utf8",
+    )
+  ).replace(/\r\n/g, "\n");
   const project = await app.store.create("默认项目");
   project.requests = [
     normalizeRequest({
@@ -131,8 +133,8 @@ try {
   assert.deepEqual(visualMetrics, {
     footerY: 931,
     frameBottom: 958,
-    previewInk: "rgb(96, 98, 102)",
-    h2Rule: "rgb(220, 220, 226)",
+    previewInk: "rgb(23, 28, 38)",
+    h2Rule: "rgb(226, 230, 239)",
     h2RuleWidth: "1px",
   });
 

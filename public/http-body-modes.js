@@ -1,13 +1,6 @@
-export const httpBodyFamilies = Object.freeze([
-  "none",
-  "form-data",
-  "urlencoded",
-  "binary",
-  "msgpack",
-  "raw",
-]);
-
-export const httpBodyFamily = (type) => (type === "json" ? "raw" : type);
+import { uiHTML } from "./workbench-language.js";
+import { httpBodyFamilies, httpBodyFamily } from "./http-body-family.js";
+export { httpBodyFamilies, httpBodyFamily } from "./http-body-family.js";
 export const httpBodyRadios = 'input[name="body-type"]';
 export const compactHTTPBodySelector = "#http-split-body-family";
 
@@ -24,7 +17,7 @@ export function httpBodyModesHTML(
     )
     .join(
       "",
-    )}${compact ? `<select id="http-split-body-family" aria-label="请求正文类型"${supported ? "" : " disabled"}>${supported ? "" : '<option value="" selected>当前格式不受支持</option>'}${httpBodyFamilies.map((mode) => `<option value="${mode}"${family === mode ? " selected" : ""}>${mode}</option>`).join("")}</select>` : ""}${["json", "raw"].includes(type) ? `<select id="raw-format" aria-label="Raw格式"><option value="json"${type === "json" ? " selected" : ""}>JSON</option><option value="raw"${type === "raw" ? " selected" : ""}>Text</option></select>` : ""}</div>`;
+    )}${compact ? uiHTML`<select id="http-split-body-family" aria-label="请求正文类型"${supported ? "" : " disabled"}>${supported ? "" : uiHTML('<option value="" selected>当前格式不受支持</option>')}${httpBodyFamilies.map((mode) => `<option value="${mode}"${family === mode ? " selected" : ""}>${mode}</option>`).join("")}</select>` : ""}${["json", "raw"].includes(type) ? uiHTML`<select id="raw-format" aria-label="Raw格式"><option value="json"${type === "json" ? " selected" : ""}>JSON</option><option value="raw"${type === "raw" ? " selected" : ""}>Text</option></select>` : ""}</div>`;
 }
 
 export function focusHTTPBodyModeAfterLayout(editor, active, split) {

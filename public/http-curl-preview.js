@@ -1,7 +1,8 @@
+import { uiHTML } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
-const markup = `<header class="curl-preview-header">
-  <button type="button" class="ghost curl-preview-close" aria-label="关闭">×</button>
+const previewMarkup = () => uiHTML`<header class="curl-preview-header">
+  <button type="button" class="ghost curl-preview-close" aria-label="关闭">${icon("close")}</button>
   <h2 id="curl-preview-title">生成代码</h2>
   <button type="button" class="curl-preview-copy" disabled>${icon("copy-request")}<span>复制代码</span></button>
 </header>
@@ -42,7 +43,7 @@ export function createCurlPreview() {
     active = entry;
     const options = { signal: entry.listeners.signal };
     const select = (selector) => dialog.querySelector(selector);
-    dialog.innerHTML = markup;
+    dialog.innerHTML = previewMarkup();
     const close = select(".curl-preview-close"),
       copyButton = select(".curl-preview-copy"),
       state = select(".curl-preview-state"),

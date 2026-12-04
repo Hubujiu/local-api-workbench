@@ -14,7 +14,7 @@
 }
 body:not(.dark) .dictionary-page .dictionary-title-strip,
 body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
-  background: #f9f5ea;
+  background: var(--panel);
 }
 .dictionary-page .dictionary-title-strip h1 {
   display: flex;
@@ -34,7 +34,7 @@ body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
   flex: none;
 }
 .dictionary-title-strip svg {
-  color: #4b79bd;
+  color: var(--accent);
 }
 .dictionary-page .dictionary-model-shortcut {
   display: none;
@@ -107,16 +107,16 @@ body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
 }
 .dictionary-page .dictionary-search span {
   position: absolute;
-  top: 6px;
-  left: 10px;
-  font-size: calc(17 * var(--app-type-unit));
-  line-height: 18px;
+  top: 50%;
+  left: 9px;
+  transform: translateY(-50%);
+  color: var(--muted);
   pointer-events: none;
 }
 .dictionary-page .dictionary-search input {
   width: 100%;
   height: 32px;
-  padding: 4px 8px 4px 28px;
+  padding: 4px 8px 4px 30px;
 }
 .dictionary-page .dictionary-builtin-option input {
   width: 16px;
@@ -125,7 +125,7 @@ body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
 }
 @media (forced-colors: none) {
   body:not(.dark) .dictionary-page #builtin-dictionary {
-    --dictionary-track: #837965;
+    --dictionary-track: var(--line-strong);
     --dictionary-thumb-x: 8px;
     appearance: none;
     flex: 0 0 28px;
@@ -142,11 +142,11 @@ body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
     cursor: pointer;
   }
   body:not(.dark) .dictionary-page #builtin-dictionary:checked {
-    --dictionary-track: #896b3a;
+    --dictionary-track: var(--accent);
     --dictionary-thumb-x: 20px;
   }
   body:not(.dark) .dictionary-page #builtin-dictionary:focus-visible {
-    outline: 2px solid #896b3a;
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
     box-shadow: none;
   }
@@ -161,9 +161,10 @@ body:not(.dark) .sidebar:has(> .dictionary-side-nav) {
   display: grid;
 }
 .dictionary-page .dictionary-empty svg {
-  width: 46px;
-  height: 52px;
-  color: color-mix(in srgb, var(--muted), var(--bg) 30%);
+  width: 48px;
+  height: 48px;
+  color: var(--muted);
+  opacity: 0.65;
 }
 .dictionary-page .dictionary-table-wrap {
   overflow: auto;
@@ -281,6 +282,7 @@ body.compact-ui .dictionary-page .dictionary-model-shortcut {
 #dialog-content:has(.dictionary-entry-editor) {
   min-height: 0;
   max-height: none;
+  overflow: auto;
   padding: 8px 24px 0;
 }
 #dialog-content .dictionary-entry-editor {
@@ -292,15 +294,35 @@ body.compact-ui .dictionary-page .dictionary-model-shortcut {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.dictionary-entry-editor .dictionary-entry-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#dialog-content .dictionary-entry-editor [hidden] {
+  display: none;
+}
 #dialog-content .dictionary-entry-editor label {
   margin: 0 0 6px;
   color: var(--muted);
   font-size: calc(12 * var(--app-type-unit));
   line-height: 16px;
 }
-#dialog-content .dictionary-entry-editor :is(input, select) {
+#dialog-content
+  .dictionary-entry-editor
+  :is(input:not([type="checkbox"]), select) {
   height: 28px;
   padding-block: 2px;
+}
+#dialog-content .dictionary-entry-editor .dictionary-rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+#dialog-content .dictionary-entry-editor .dictionary-rule-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-secondary);
 }
 #dialog-content .dictionary-entry-editor textarea {
   min-height: 50px;

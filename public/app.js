@@ -1,3 +1,22 @@
+import { workspaceTreeTypes } from "./workspace-tree-items.js";
+import { scriptSandboxHelp } from "./script-dialect-model.js";
+import {
+  encodeSocketIOEvidence,
+  markSocketIOEvidenceUnavailable,
+  readSocketIOEvidence,
+} from "./socketio-session-model.js";
+import {
+  protocolOrganization,
+  directoryResourceList,
+} from "./protocol-organization.js";
+import { writeWorkbenchClipboard } from "./workbench-clipboard.js";
+import {
+  uiHTML,
+  uiText,
+  applyWorkbenchLanguage,
+  workbenchLanguageKey,
+} from "./workbench-language.js";
+import { bindDesktopClose } from "./desktop-close.js";
 import {
   formFileRepresentation,
   unsupportedURLencodedForm,
@@ -20,9 +39,25 @@ import {
   debugURLencodedEditor,
   isDebugURLencoded,
 } from "./debug-urlencoded-editor.js";
-import { readNewHTTPTimeout } from "./send-settings.js";
+import {
+  readNewHTTPRedirect,
+  readNewHTTPTimeout,
+  readMockRecognition,
+} from "./send-settings.js";
+import {
+  endpointMethods,
+  readWorkbenchSettings,
+} from "./workbench-settings.js";
+import { restoreWorkbenchStorage } from "./workbench-storage.js";
+import { bindSidebarResize } from "./sidebar-resize.js";
+import {
+  bindWorkspaceTabTools,
+  workspaceTabTools,
+} from "./workspace-tab-tools.js";
 import {
   createManualResponseView,
+  readAfterSendPresentation,
+  readAfterSendExample,
   readAfterSendResponse,
 } from "./after-send-settings.js";
 import { productBuild, updateProductVersion } from "./product-version.js";
@@ -34,11 +69,32 @@ import {
 } from "./project-create-settlement.js";
 const projectCreationFlow = createProjectCreationFlow(sessionStorage);
 import { apiCreateMenu, bindApiCreateMenu } from "./api-create-menu.js";
+import {
+  directoryOptions,
+  renderDirectoryTab,
+  renderWireTab,
+  wireMessage,
+  wireResponse,
+  wireStatus,
+  wireTabBadges,
+  wireTabTitles,
+  wireTarget,
+} from "./api-wire-tab.js";
+import {
+  applyDirectoryChanges,
+  bindDirectoryDescription,
+  bindDirectoryList,
+  bindDirectoryParameters,
+  bindDirectoryPicker,
+  directoryExportHTML,
+  directoryPickerHTML,
+} from "./directory-workspace.js";
 import { createGraphQLSchemaDirectory } from "./graphql-schema-directory.js";
 import { newGraphQLEditorRequest } from "./graphql-editor.js";
 import {
   prepareGraphQLNamedQueryChange,
   readGraphQLNamedQueries,
+  readGraphQLNamedResponse,
 } from "./graphql-named-queries.js";
 import {
   createGraphQLResponseFence,
@@ -68,8 +124,13 @@ import {
   projectSwitcherHTML,
   selectableProjects,
 } from "./project-switcher.js";
-import { hasVisibleTrash, openEmptyTrash } from "./empty-trash.js";
-import { databaseConnectionHTML } from "./database-connection-view.js";
+import { openRecycleBin, recycleBinEntries } from "./empty-trash.js";
+import {
+  databaseConnectionHTML,
+  loadDatabaseSSHKey,
+  readDatabaseSSH,
+  updateDatabaseSSH,
+} from "./database-connection-view.js";
 import {
   databaseManagerHTML,
   bindDatabaseManager,
@@ -78,7 +139,14 @@ import { selectedSSEWorkbench } from "./sse-workbench.js";
 import { createSSECaptureOwner, sseCaptureView } from "./sse-capture-owner.js";
 import { protocolDefinitionEdit } from "./protocol-definition-edit.js";
 import { renderWorkspaceTree } from "./api-sidebar-tree.js";
-import { bindApiRowMenu } from "./api-row-menu.js";
+import { bindApiRowMenu, bindFolderRowMenu } from "./api-row-menu.js";
+import {
+  directoryClipboardField,
+  directoryClipboardFields,
+  directoryClipboardProtocolFields,
+  directoryProtocolMaps,
+  isDirectoryClipboard,
+} from "./directory-clipboard.js";
 import { bindPlanPickerTree } from "./plan-step-picker.js";
 import { unsentResponseData } from "./http-response-empty.js";
 import {
@@ -234,9 +302,19 @@ import {
   recentHistoryPage,
 } from "./recent-history-view.js";
 import {
+  openRecentPreview,
+  savedPreviewContent,
+  sentPreviewContent,
+} from "./recent-preview.js";
+import {
   recentSavedTrashAvailable,
   recentSavedTrashTargets,
 } from "./recent-saved-trash.js";
+import {
+  encodeGrpcStreamEvidence,
+  readGrpcStreamEvidence,
+  markGrpcEvidenceUnavailable,
+} from "./grpc-stream-model.js";
 import {
   createGrpcStreamState,
   renderGrpcStream,
@@ -245,15 +323,27 @@ import {
 } from "./grpc-stream-workbench.js";
 import {
   createSocketIOState,
+  createSocketIOController,
   selectSocketIO,
+  socketIOCanSendTabMessage,
+  syncSocketIOTabPayloadControls,
   invalidateSocketIO,
+  socketIOResponseExampleBody,
   renderSocketIO,
   bindSocketIO,
 } from "./socketio-workbench.js";
+import { socketIOListenerRows } from "./socketio-listeners.js";
+import {
+  socketIOSchemaHasModels,
+  validateSocketIOExampleSchema,
+} from "./socketio-example-schema.js";
+import { bindSocketIOSchemaTable } from "./socketio-schema-table.js";
 import {
   createGrpcUnaryState,
+  createGrpcUnaryController,
   renderGrpcUnary,
   bindGrpcUnary,
+  prepareGrpcProtoSelection,
   selectGrpcUnary,
   invalidateGrpcUnary,
 } from "./grpc-unary-workbench.js";
@@ -285,6 +375,10 @@ let projectOpenRequestSequence = 0;
 let projectOpenSequence = 0;
 let bodyGenerationSequence = 0;
 import { mysqlPortInput, mongoPortInput } from "./mysql-port-input.js";
+import {
+  readDatabaseOperation,
+  checkEnabledDatabaseOperation,
+} from "./database-operation-model.js";
 import { parseDatabaseParameterJSON } from "./database-parameter-json.js";
 import {
   parseApipostFunctionTemplate,
@@ -299,11 +393,12 @@ import {
   assertOpenAPIApplyReceipt,
   assertOpenAPIReview,
   openAPIReviewMarkup,
-  readOpenAPIReviewInput,
+  readDefinitionFileReviewInput,
 } from "./openapi-file-review.js";
 import {
   assertOpenAPISubsetPlan,
   bindOpenAPISelection,
+  apipostFileSelectionScope,
   openAPISelectionScope,
   scopedOpenAPIInput,
 } from "./openapi-file-selection.js";
@@ -332,6 +427,7 @@ import { createScriptDraft, applyScriptDraft } from "./script-draft.js";
 import { mockURL, mockDebugTarget } from "./mock-target.js";
 import { editResponseExample } from "./response-example.js";
 import {
+  captureAfterSendExample,
   createDebugExampleDrafts,
   debugExampleChoices,
   debugExamplesHTML,
@@ -380,7 +476,17 @@ import { bindMCPSettings } from "./mcp-settings-view.js";
 import { scriptDialectOptions, scriptDialectNotice } from "./script-dialect.js";
 import { mountVisualization } from "./visualizer-view.js";
 import { bindLocalDocumentImage } from "./document-local-image.js";
-import { moveFolderTree } from "./folder-tree.js";
+import {
+  allocateFolderPath,
+  folderDisplayName,
+  folderPathForWrite,
+  folderDisplayPath,
+  folderSettingMaps,
+  reservedFolderPaths,
+  setFolderDisplayName,
+  moveFolderTree,
+  validateFolderPath,
+} from "./folder-tree.js";
 import { loadTiming } from "./load-timing.js";
 import { loadWorkspace } from "./load-workspace.js";
 import { parseLoadCSV } from "./load-data.js";
@@ -412,7 +518,11 @@ import {
   validateAttributeValues,
   attributeTypes,
 } from "./attribute-model.js";
-import { errorCodeHTML } from "./error-code-view.js";
+import {
+  createDocumentShareWorkspace,
+  documentSharePage,
+  projectDocumentationPreview,
+} from "./document-share-view.js";
 import { settingsPanel } from "./settings-view.js";
 import { adoptVariableWrites } from "./variable-write-receipt.js";
 import { stepEditor, bindStepEditor } from "./step-editor.js";
@@ -422,11 +532,11 @@ import {
   dictionarySidebar,
   dictionaryViewPosition,
   bindDictionaryView,
+  bindDictionaryEntryEditor,
   dictionaryValue,
   insertDictionaryField,
   effectiveParameterDictionary,
 } from "./dictionary-view.js";
-import { clientConfiguration, mcpClients } from "./mcp-client-config.js";
 import { renderPlans, renderRuns } from "./plan-view.js";
 import { bindPlanInspection } from "./plan-inspection.js";
 import {
@@ -443,7 +553,16 @@ import {
 } from "./raw-helper-view.js";
 import { createPlanHistoryRefresh } from "./plan-history-refresh.js";
 const refreshPlanHistory = createPlanHistoryRefresh();
-import { resources, settingsSidebar } from "./resource-view.js";
+import {
+  bindInterfaceStatusDraft,
+  defaultInterfaceStatuses,
+  interfaceDefaultStatus,
+  interfaceStatuses,
+  normalizeInterfaceTags,
+  requestStatusOptions,
+  resources,
+  settingsSidebar,
+} from "./resource-view.js";
 import { highlightJSON } from "./code-format.js";
 import {
   bindModelRawEditor,
@@ -456,6 +575,7 @@ import {
 } from "./document-export.js";
 import { createCurlPreview } from "./http-curl-preview.js";
 import { icon as lineIcon } from "./icons.js";
+import { workspaceMarkdownIcon } from "./workspace-markdown-icons.js";
 const $ = (s) => document.querySelector(s),
   esc = (v) =>
     String(v ?? "").replace(
@@ -528,7 +648,7 @@ function selectedInterfaceCases() {
 function caseSelectionToolbar() {
   const selected = selectedInterfaceCases(),
     all = (project.cases || []).filter((c) => c.sourceRequestId === current);
-  return `<div class="toolbar case-selection"><div class="case-batch-selection"><label><input type="checkbox" id="select-all-cases" ${all.length && selected.size === all.length ? "checked" : ""} ${busy || !all.length ? "disabled" : ""}> 全选</label><span role="status" data-case-selection-count${selected.size ? "" : " data-empty"}>已选 ${selected.size} 项</span><div class="case-selected-actions"${selected.size ? "" : " hidden"}><button id="run-selected-cases" ${busy || !selected.size ? "disabled" : ""}>运行所选</button><button id="move-selected-cases" ${busy || !selected.size ? "disabled" : ""}>移动所选</button><button id="delete-selected-cases" class="danger" ${busy || !selected.size ? "disabled" : ""}>删除所选</button></div></div><div class="case-list-actions"><button id="new-case-folder" ${busy ? "disabled" : ""}>添加分组</button><button id="new-interface-case" ${busy ? "disabled" : ""}>添加用例</button><button id="run-all-cases" class="primary" ${busy || !all.length ? "disabled" : ""}>全部运行</button>${canCancelCurrentCase() ? '<button type="button" id="cancel-case-run">取消运行</button>' : ""}</div></div>${caseBatch?.projectId === project.id && caseBatch?.sourceRequestId === current ? `<p id="case-batch-status" role="status">${caseBatch.running ? "运行中" : caseBatch.cancelled ? "已取消" : caseBatch.stoppedOnError ? "已停止（调用错误）" : "已完成"} ${caseBatch.completed} / ${caseBatch.total} · 通过 ${caseBatch.passed} · 未通过 ${caseBatch.failed}${caseBatch.currentName ? " · " + esc(caseBatch.currentName) : ""}</p>` : ""}`;
+  return uiHTML`<div class="toolbar case-selection"><div class="case-batch-selection"><label><input type="checkbox" id="select-all-cases" ${all.length && selected.size === all.length ? "checked" : ""} ${busy || !all.length ? "disabled" : ""}> 全选</label><span role="status" data-case-selection-count${selected.size ? "" : " data-empty"}>已选 ${selected.size} 项</span><div class="case-selected-actions"${selected.size ? "" : " hidden"}><button id="run-selected-cases" ${busy || !selected.size ? "disabled" : ""}>运行所选</button><button id="move-selected-cases" ${busy || !selected.size ? "disabled" : ""}>移动所选</button><button id="delete-selected-cases" class="danger" ${busy || !selected.size ? "disabled" : ""}>删除所选</button></div></div><div class="case-list-actions"><button id="new-case-folder" ${busy ? "disabled" : ""}>添加分组</button><button id="new-interface-case" ${busy ? "disabled" : ""}>添加用例</button><button id="run-all-cases" class="primary" ${busy || !all.length ? "disabled" : ""}>全部运行</button>${canCancelCurrentCase() ? uiHTML('<button type="button" id="cancel-case-run">取消运行</button>') : ""}</div></div>${caseBatch?.projectId === project.id && caseBatch?.sourceRequestId === current ? `<p id="case-batch-status" role="status">${uiText(caseBatch.running ? "运行中" : caseBatch.cancelled ? "已取消" : caseBatch.stoppedOnError ? "已停止（调用错误）" : "已完成")} ${caseBatch.completed} / ${caseBatch.total} · 通过 ${caseBatch.passed} · 未通过 ${caseBatch.failed}${caseBatch.currentName ? " · " + esc(caseBatch.currentName) : ""}</p>` : ""}`;
 }
 const temporaryParameters = new Map();
 const workspaceModelDrafts = new WorkspaceModelDrafts();
@@ -538,6 +658,11 @@ const parameterScopes = new Map();
 const pendingOAuth1 = new Set();
 let openedDocuments = [];
 let activeDocumentId = null;
+const extraTabs = new Map();
+let activeExtraTab = null;
+let protocolServiceInstance;
+let workspaceTabOrder = [];
+const unlistedWorkspaceDrafts = new WeakSet();
 const documentModes = new Map();
 let modalRevision = 0;
 const curlPreview = createCurlPreview();
@@ -583,6 +708,11 @@ let opened = [],
   responseLayout = "stacked",
   compactUI = false,
   settingsSection = "settings-basic";
+const collapsedSettingsGroups = new Set();
+const projectLocations = new Map();
+let documentPreview = false;
+let updateWorkspaceTabScroll;
+window.addEventListener("resize", () => updateWorkspaceTabScroll?.());
 const httpResponseLayoutMedia = globalThis.matchMedia?.(responseLayoutMedia);
 let releaseHTTPResponseLayout,
   releaseHTTPRequestOverflow,
@@ -604,6 +734,16 @@ const rawHelperMedia = globalThis.matchMedia?.(
 );
 let currentBuild = productBuild();
 const manualResponseView = createManualResponseView();
+const HTTPModes = new Map();
+const HTTPResponseFormats = new Map();
+const HTTPResponseEncodings = new Map();
+const planDrafts = new Map();
+const visiblePlanDraft = () => {
+  const draft = planDrafts.get(project?.id);
+  return draft?.id === planId ? draft : undefined;
+};
+const currentPlan = () =>
+  visiblePlanDraft() || project?.plans.find((plan) => plan.id === planId);
 let rawHelperOwner = null;
 let rawHelperState = { tab: "dictionary", query: "" };
 const useTabbedRawHelper = () =>
@@ -642,99 +782,39 @@ function socketioEvidenceKey(id) {
 function persistSocketIOEvidence(id, state) {
   sessionStorage.setItem(
     socketioEvidenceKey(id),
-    JSON.stringify({
-      version: 1,
-      pendingAckRecovery: state.pendingAckRecovery || null,
-      pendingSendRecovery: state.pendingSendRecovery || null,
-      creationIntent: state.creationIntent || null,
-      uncertainStart: !!state.uncertainStart,
-      uncertainSessions: state.uncertainSessions,
-      stopProblems: state.stopProblems,
-      sessionId: state.session?.id || null,
-      sessionClosed:
-        state.session?.state === "closed" || state.session?.state === "error",
-    }),
+    encodeSocketIOEvidence(state),
   );
   return true;
 }
 function restoreSocketIOEvidence(id, state) {
   try {
-    const raw = sessionStorage.getItem(socketioEvidenceKey(id));
-    if (!raw) return;
-    const value = JSON.parse(raw);
-    const boundedId = (id) =>
-      typeof id === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(id);
-    const uuid = (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
-    if (
-      value.version !== 1 ||
-      (value.creationIntent != null &&
-        (!uuid(value.creationIntent.instanceId) ||
-          !uuid(value.creationIntent.intentId) ||
-          !boundedId(value.creationIntent.definitionId))) ||
-      (value.pendingSendRecovery != null &&
-        (!uuid(value.pendingSendRecovery.id) ||
-          !boundedId(value.pendingSendRecovery.sessionId) ||
-          !Number.isSafeInteger(value.pendingSendRecovery.sequence) ||
-          value.pendingSendRecovery.sequence < 1)) ||
-      (value.pendingAckRecovery != null &&
-        (typeof value.pendingAckRecovery !== "object" ||
-          [
-            value.pendingAckRecovery.sessionId,
-            value.pendingAckRecovery.ackId,
-          ].some(
-            (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-          ))) ||
-      typeof value.uncertainStart !== "boolean" ||
-      !Array.isArray(value.uncertainSessions) ||
-      value.uncertainSessions.some(
-        (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-      ) ||
-      value.uncertainSessions.length > 100 ||
-      !Array.isArray(value.stopProblems) ||
-      value.stopProblems.length > 100 ||
-      value.stopProblems.some(
-        (x) => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(x),
-      ) ||
-      (value.sessionId !== null &&
-        (typeof value.sessionId !== "string" ||
-          !/^[A-Za-z0-9_-]{1,200}$/.test(value.sessionId)))
-    )
-      throw Error("无效恢复记录");
-    if (value.creationIntent) {
-      const { instanceId, intentId, definitionId } = value.creationIntent;
-      state.creationIntent = { instanceId, intentId, definitionId };
-    }
-    if (value.pendingSendRecovery) {
-      const { id, sequence, sessionId } = value.pendingSendRecovery;
-      state.pendingSendRecovery = { id, sequence, sessionId };
-    }
-    state.pendingAckRecovery = value.pendingAckRecovery
-      ? {
-          sessionId: value.pendingAckRecovery.sessionId,
-          ackId: value.pendingAckRecovery.ackId,
-        }
-      : null;
-    state.uncertainStart = value.uncertainStart;
-    state.uncertainSessions = value.uncertainSessions;
-    state.stopProblems = value.stopProblems;
-    if (value.sessionId)
-      state.session = {
-        id: value.sessionId,
-        type: "socketio",
-        state: value.sessionClosed ? "closed" : "connecting",
-        events: [],
-        definition: {},
-      };
-    state.notice =
-      "已恢复本页操作标记；状态尚未核实，请只读刷新或列出会话。不会自动重连或重发。";
+    readSocketIOEvidence(
+      state,
+      sessionStorage.getItem(socketioEvidenceKey(id)),
+    );
   } catch {
-    state.uncertainStart = true;
-    state.notice =
-      "无法读取操作恢复标记，新连接已阻止。请核对原服务会话，不会自动重试。";
+    markSocketIOEvidenceUnavailable(state);
   }
 }
 function syncSocketIOWorkbench() {
-  if (socketioWorkbenchProject !== project?.id) {
+  const tab = visibleExtraTab();
+  const tabState = tab?.type === "socketio" ? tab.state : null;
+  if (tabState && socketioWorkbenchState !== tabState) {
+    if (socketioWorkbenchState) invalidateSocketIO(socketioWorkbenchState);
+    if (!tab.recovered) {
+      restoreSocketIOEvidence(project.id + ":" + tab.id, tabState);
+      tab.recovered = true;
+    }
+    socketioWorkbenchState = tabState;
+    socketioWorkbenchProject = project.id;
+    socketioNavigationGeneration++;
+  } else if (
+    !tabState &&
+    (socketioWorkbenchProject !== project?.id ||
+      (page === "socketio" &&
+        socketioWorkbenchState !==
+          socketioProjectStates.get(project?.id || "")))
+  ) {
     if (socketioWorkbenchState) invalidateSocketIO(socketioWorkbenchState);
     socketioWorkbenchProject = project?.id || "";
     socketioWorkbenchState = socketioProjectStates.get(
@@ -756,9 +836,62 @@ function syncSocketIOWorkbench() {
   }
   socketioWasVisible = page === "socketio";
 }
+async function persistProtocolDefinition(owner, tab, field, definition) {
+  const previous = owner.settings?.[field];
+  const previousEditors = owner.settings?.wireTabEditors;
+  const existing = previous?.find((item) => item.id === definition.id);
+  const editor =
+    tab && (tab.dirty || previousEditors?.[definition.id])
+      ? protocolMessageEditor(tab)
+      : null;
+  owner.settings ??= {};
+  owner.settings[field] = [
+    ...(previous || []).filter((item) => item.id !== definition.id),
+    {
+      ...structuredClone(definition),
+      ...protocolOrganization(
+        existing || (tab?.folder ? { folder: tab.folder } : {}),
+      ),
+    },
+  ];
+  if (editor) {
+    owner.settings.wireTabEditors = {
+      ...previousEditors,
+      [definition.id]: editor,
+    };
+  }
+  mark();
+  try {
+    const receipt = await save();
+    if (receipt?.owner !== owner || receipt.applied !== project)
+      throw Error("项目或编辑已变化，请核对定义保存结果");
+    const saved = receipt.applied.settings[field].find(
+      (item) => item.id === definition.id,
+    );
+    if (tab && saved) {
+      tab.definition = saved;
+      tab.dirty = false;
+    }
+    return saved;
+  } catch (error) {
+    rollbackProjectSave(error, () => {
+      if (previous === undefined) delete owner.settings[field];
+      else owner.settings[field] = previous;
+      if (editor) {
+        if (previousEditors === undefined) delete owner.settings.wireTabEditors;
+        else owner.settings.wireTabEditors = previousEditors;
+      }
+    });
+    throw error;
+  }
+}
+
 function bindSocketIOWorkbench() {
   const root = $("#socketio-workbench");
   if (!root) return;
+  const tab = root.classList?.contains("api-wire-tab")
+    ? visibleExtraTab()
+    : null;
   const state = socketioWorkbenchState,
     navigation = socketioNavigationGeneration;
   let owner = project,
@@ -780,22 +913,43 @@ function bindSocketIOWorkbench() {
       version = editVersion;
     }
   };
-  bindSocketIO(root, {
+  const controller = bindSocketIO(root, {
     ownerReceipts: true,
+    draftId: tab?.id,
+    liveListeners: Boolean(tab),
     state,
     definitions: project.settings?.socketioDefinitions || [],
     uid,
+    onMessageEdit: tab
+      ? () => {
+          const message = tab.messages[tab.messageIndex];
+          message.body = state.tabPayload;
+          message.format = state.tabPayloadFormat;
+          markProtocolMessageDraft(tab);
+        }
+      : undefined,
+    onListenerEdit: tab ? () => markProtocolMessageDraft(tab) : undefined,
     confirmDiscard: () =>
       confirm("当前Socket.IO定义草稿未保存，确定切换定义？"),
     assertCurrent: current,
-    persistEvidence: (value) => persistSocketIOEvidence(owner.id, value),
-    onChange: () => {
+    persistEvidence: (value) =>
+      persistSocketIOEvidence(tab ? owner.id + ":" + tab.id : owner.id, value),
+    onChange: (preserveEditingFocus = false) => {
       if (
         page === "socketio" &&
         socketioWorkbenchState === state &&
         socketioNavigationGeneration === navigation
-      )
-        render();
+      ) {
+        const active = tab ? document.activeElement : null;
+        const editorFocus = active?.closest(
+          "#socketio-listeners,#socketio-example-editor,#socketio-payload-schema,#socketio-payload-generate",
+        )
+          ? active.id
+          : "";
+        render(preserveEditingFocus);
+        if (editorFocus && document.activeElement === document.body)
+          document.getElementById(editorFocus)?.focus({ preventScroll: true });
+      }
     },
     setBusy: (value, kind) => {
       if (value) {
@@ -808,7 +962,8 @@ function bindSocketIOWorkbench() {
             );
           nativeRequestLifecycle.assertCanSave(owner.id);
           projectImports.assertCanSave(owner.id);
-          if (dirty) throw Error("项目有未保存修改；请先保存，未自动保存");
+          if (dirty && !tab)
+            throw Error("项目有未保存修改；请先保存，未自动保存");
         }
         ownBusy = { state };
         socketioBusyToken = ownBusy;
@@ -839,11 +994,13 @@ function bindSocketIOWorkbench() {
       if (action === "socketio-creation-intents")
         return api("/projects/" + owner.id + "/" + action, "POST", body);
       if (
-        !/^socketio-sessions(?:\/[A-Za-z0-9_-]+\/(?:send|ack|stop))?$/.test(
+        !/^socketio-sessions(?:\/[A-Za-z0-9_-]+\/(?:send|ack|stop|watch))?$/.test(
           action,
         )
       )
         throw Error("未知Socket.IO操作");
+      if (action.endsWith("/watch"))
+        return api("/projects/" + owner.id + "/" + action, "POST", body);
       const stopping = action.endsWith("/stop");
       // A stop must remain possible while send is pending, or after uncertainty.
       const sharedOperation = stopping
@@ -877,30 +1034,42 @@ function bindSocketIOWorkbench() {
     },
     saveDefinition: async (definition) => {
       current();
-      if (dirty) throw Error("项目有未保存修改；未自动保存其他草稿");
-      const previous = owner.settings?.socketioDefinitions;
-      owner.settings ??= {};
-      owner.settings.socketioDefinitions = [
-        ...(previous || []).filter((item) => item.id !== definition.id),
-        structuredClone(definition),
-      ];
-      mark();
+      if (dirty && !tab) throw Error("项目有未保存修改；未自动保存其他草稿");
       try {
-        await save();
-        rebindSaved();
-        return project.settings.socketioDefinitions.find(
-          (item) => item.id === definition.id,
+        return await persistProtocolDefinition(
+          owner,
+          tab,
+          "socketioDefinitions",
+          definition,
         );
-      } catch (error) {
-        rollbackProjectSave(error, () => {
-          if (previous === undefined) delete owner.settings.socketioDefinitions;
-          else owner.settings.socketioDefinitions = previous;
-        });
+      } finally {
         rebindSaved();
-        throw error;
       }
     },
   });
+  if (tab) {
+    bindTabbedProtocolControls(tab, root, "#socketio-name");
+    bindProtocolMessageList(tab, root);
+    const session = state.session;
+    if (
+      !state.pending &&
+      !state.stopPending &&
+      session &&
+      ["connecting", "open"].includes(session.state)
+    ) {
+      const pollWhenIdle = () => {
+        if (!root.isConnected) return;
+        if (
+          document.activeElement?.matches(
+            'textarea, input:not([type="checkbox"]), select',
+          )
+        )
+          setTimeout(pollWhenIdle, 900);
+        else controller.poll({ background: true }).catch(() => {});
+      };
+      setTimeout(pollWhenIdle, 900);
+    }
+  }
 }
 
 let grpcWorkbenchState = null,
@@ -909,7 +1078,18 @@ let grpcWorkbenchState = null,
   grpcWasVisible = false,
   grpcBusyToken = null;
 function syncGrpcWorkbench() {
-  if (grpcWorkbenchProject !== project?.id) {
+  const tab = visibleExtraTab();
+  const tabState = tab?.type === "grpc" ? tab.state : null;
+  if (tabState && grpcWorkbenchState !== tabState) {
+    if (grpcWorkbenchState) invalidateGrpcUnary(grpcWorkbenchState);
+    grpcWorkbenchState = tabState;
+    grpcWorkbenchProject = project.id;
+    grpcNavigationGeneration++;
+  } else if (
+    !tabState &&
+    (grpcWorkbenchProject !== project?.id ||
+      (page === "grpc" && grpcWorkbenchState === activeExtraTab?.state))
+  ) {
     if (grpcWorkbenchState) invalidateGrpcUnary(grpcWorkbenchState);
     grpcWorkbenchState = createGrpcUnaryState();
     grpcWorkbenchProject = project?.id || "";
@@ -924,6 +1104,9 @@ function syncGrpcWorkbench() {
 function bindGrpcWorkbench() {
   const root = $("#grpc-unary-workbench");
   if (!root) return;
+  const tab = root.classList?.contains("api-wire-tab")
+    ? visibleExtraTab()
+    : null;
   const state = grpcWorkbenchState,
     navigation = grpcNavigationGeneration;
   let owner = project,
@@ -951,25 +1134,39 @@ function bindGrpcWorkbench() {
       version = editVersion;
     }
   };
-  bindGrpcUnary(root, {
+  const controller = bindGrpcUnary(root, {
+    allowDraft: Boolean(tab),
+    draftId: tab?.id,
     state,
     definitions: project.settings?.grpcDefinitions || [],
     uid,
+    onMessageEdit: tab
+      ? () => {
+          tab.messages[tab.messageIndex].body = state.message;
+          markProtocolMessageDraft(tab);
+        }
+      : undefined,
+    onMetadataEdit: tab
+      ? (rows) => {
+          tab.grpcMessageGroup.metadataRows = rows;
+          markProtocolMessageDraft(tab);
+        }
+      : undefined,
     confirmDiscard: () => confirm("当前gRPC定义草稿未保存，确定切换定义？"),
     assertCurrent: current,
-    onChange: () => {
+    onChange: (preserveEditingFocus = false) => {
       if (
         page === "grpc" &&
         grpcWorkbenchState === state &&
         grpcNavigationGeneration === navigation
       )
-        render();
+        render(preserveEditingFocus);
     },
     setBusy: (value) => {
       if (value) {
         assertCanStart();
         if (busy || saving) throw Error("请等待当前请求或保存结束");
-        if (dirty)
+        if (dirty && !tab)
           throw Error("项目有未保存修改；请先保存后重新操作，未自动保存");
         ownBusy = {};
         grpcBusyToken = ownBusy;
@@ -988,10 +1185,12 @@ function bindGrpcWorkbench() {
           "grpc-request-example",
           "grpc-reflection",
           "grpc-run",
+          "grpc-draft-run",
         ].includes(action)
       )
         throw Error("未知gRPC操作");
-      const network = action === "grpc-run" || action === "grpc-reflection";
+      const call = action === "grpc-run" || action === "grpc-draft-run";
+      const network = call || action === "grpc-reflection";
       const operation = network
         ? projectImports.begin(owner.id, "execution")
         : null;
@@ -1001,11 +1200,11 @@ function bindGrpcWorkbench() {
           "POST",
           body,
         );
-        if (action === "grpc-run" && result?.recordSaved !== true)
+        if (call && result?.recordSaved !== true)
           operation.requireReconciliation();
         return result;
       } catch (error) {
-        if (action === "grpc-run") operation.requireReconciliation();
+        if (call) operation.requireReconciliation();
         throw error;
       } finally {
         operation?.finish();
@@ -1014,29 +1213,574 @@ function bindGrpcWorkbench() {
     cancelRun: (runId) => api("/cancel", "POST", { id: runId }),
     saveDefinition: async (definition) => {
       current();
-      if (dirty) throw Error("项目有未保存修改；未自动保存其他草稿");
-      const previous = owner.settings?.grpcDefinitions;
-      const next = (previous || []).filter((item) => item.id !== definition.id);
-      next.push(structuredClone(definition));
-      owner.settings ??= {};
-      owner.settings.grpcDefinitions = next;
-      mark();
+      if (dirty && !tab) throw Error("项目有未保存修改；未自动保存其他草稿");
       try {
-        await save();
-        rebindSaved();
-        return project.settings.grpcDefinitions.find(
-          (item) => item.id === definition.id,
+        return await persistProtocolDefinition(
+          owner,
+          tab,
+          "grpcDefinitions",
+          definition,
         );
-      } catch (error) {
-        rollbackProjectSave(error, () => {
-          if (previous === undefined) delete owner.settings.grpcDefinitions;
-          else owner.settings.grpcDefinitions = previous;
-        });
+      } finally {
         rebindSaved();
-        throw error;
       }
     },
   });
+  if (tab) {
+    bindTabbedProtocolControls(tab, root, "#grpc-name");
+    bindProtocolMessageList(tab, root);
+    const shouldReflect = tab.reflectOnOpen;
+    const shouldInspect = tab.inspectOnOpen;
+    tab.reflectOnOpen = false;
+    tab.inspectOnOpen = false;
+    if (shouldReflect || shouldInspect)
+      queueMicrotask(async () => {
+        if (!root.isConnected || visibleExtraTab() !== tab) return;
+        if (shouldReflect) {
+          await controller.reflect();
+          if (visibleExtraTab() !== tab) return;
+          const service = state.reflectedServices.find(
+            (item) => !item.name.startsWith("grpc.reflection."),
+          );
+          if (service) await controller.reflect(service.name);
+          else {
+            tab.protoOpen = true;
+            render();
+          }
+        } else await controller.inspect();
+      });
+  }
+}
+
+function selectProtocolMessage(tab, index) {
+  const message = tab.messages[index];
+  tab.messageIndex = index;
+  if (tab.type === "socketio") {
+    tab.state.tabPayload = message.body;
+    tab.state.tabPayloadFormat = message.format;
+  } else {
+    tab.grpcMessageGroup.activeMessage = index;
+    tab.state.message = message.body;
+  }
+}
+
+function showGrpcMessageGroup(tab) {
+  const { service, method } = tab.state.definition;
+  const key = JSON.stringify([service, method]);
+  let group = tab.grpcMessageGroups.get(key);
+  if (!group) {
+    group = {
+      service,
+      method,
+      messages: [{ name: uiText("自定义参数"), body: "" }],
+      activeMessage: 0,
+    };
+    tab.grpcMessageGroups.set(key, group);
+  }
+  if (tab.grpcMessageGroup === group) return;
+  tab.grpcMessageGroup = group;
+  const saved = tab.state.saved;
+  if (
+    !group.metadataRows &&
+    saved?.requiredMetadata?.length &&
+    saved.service === service &&
+    saved.method === method
+  ) {
+    group.metadataRows = saved.requiredMetadata.map((key) => ({
+      key,
+      description: "",
+      enabled: true,
+    }));
+    group.stored = true;
+  }
+  tab.state.metadataRows = structuredClone(group.metadataRows ?? []);
+  tab.messages = group.messages;
+  selectProtocolMessage(tab, group.activeMessage);
+}
+
+function protocolMessageEditor(tab) {
+  if (tab.type === "socketio")
+    return structuredClone({
+      messages: tab.messages,
+      activeMessage: tab.messageIndex,
+      event: tab.state.event,
+      expectAck: tab.state.expectAck,
+      ...(tab.state.listenerRows.length
+        ? { listenerRows: tab.state.listenerRows }
+        : {}),
+    });
+  const grpcMessages = [...tab.grpcMessageGroups.values()]
+    .filter(
+      ({ service, method, stored }) =>
+        stored &&
+        tab.state.services.some(
+          (item) =>
+            item.name === service &&
+            item.methods.some((entry) => entry.name === method),
+        ),
+    )
+    .map(({ service, method, messages, metadataRows }) => ({
+      service,
+      method,
+      messages,
+      ...(metadataRows !== undefined ? { metadataRows } : {}),
+    }));
+  return structuredClone({ grpcMessages });
+}
+
+function markProtocolMessageDraft(tab) {
+  tab.dirty = true;
+  if (tab.grpcMessageGroup) tab.grpcMessageGroup.stored = true;
+  if (visibleExtraTab() === tab)
+    $(".tab.selected")?.setAttribute("data-draft-tab", "");
+}
+
+function bindProtocolMessageList(tab, root) {
+  const row = (index) => `[data-protocol-message="${index}"]`;
+  const exampleEditor = root.querySelector("#socketio-example-editor");
+  const exampleFormat = root.querySelector("#socketio-example-format");
+  const exampleBody = root.querySelector("#socketio-example-body");
+  const exampleSchema = root.querySelector("#socketio-example-schema");
+  const exampleGenerate = root.querySelector("#socketio-example-generate");
+  const payload = root.querySelector("#socketio-payload");
+  const payloadFormat = root.querySelector("#socketio-payload-format");
+  const payloadSchema = root.querySelector("#socketio-payload-schema");
+  const payloadGenerate = root.querySelector("#socketio-payload-generate");
+  const payloadSend = root.querySelector("#socketio-send");
+  const updateRequestActions = () => {
+    payloadSchema.disabled = payloadGenerate.disabled =
+      payloadFormat.value !== "JSON";
+    payloadSend.disabled = !socketIOCanSendTabMessage(tab.state);
+  };
+  payloadFormat?.addEventListener("change", updateRequestActions);
+  if (exampleEditor) {
+    exampleEditor.ontoggle = () => {
+      if (exampleEditor.isConnected)
+        tab.responseExampleOpen = exampleEditor.open;
+    };
+    const editExample = (event) => {
+      const message = tab.messages[tab.messageIndex];
+      const format = exampleFormat.value;
+      const changingFormat = event.target === exampleFormat;
+      const body = changingFormat
+        ? (message.response?.body ?? "")
+        : exampleBody.value;
+      const schema = message.response?.schema;
+      if (body || format !== "Text" || schema)
+        message.response = { format, body, ...(schema ? { schema } : {}) };
+      else delete message.response;
+      if (changingFormat) {
+        exampleBody.value = socketIOResponseExampleBody(message.response);
+        exampleSchema.disabled = format !== "JSON";
+        exampleGenerate.disabled = format !== "JSON";
+      }
+      markProtocolMessageDraft(tab);
+    };
+    exampleFormat.onchange = editExample;
+    exampleBody.oninput = editExample;
+  }
+  const owner = project.id;
+  const owns = () => project.id === owner && visibleExtraTab() === tab;
+  const focus = (selector) => {
+    if (owns()) $(".api-wire-tab")?.querySelector(selector)?.focus();
+  };
+  for (const request of [true, false]) {
+    const schemaButton = request ? payloadSchema : exampleSchema;
+    const generateButton = request ? payloadGenerate : exampleGenerate;
+    if (!schemaButton || !generateButton) continue;
+    const format = request ? payloadFormat : exampleFormat;
+    const read = (message) =>
+      request
+        ? {
+            format: message.format,
+            body: message.body,
+            schema: message.requestSchema,
+          }
+        : message.response;
+    let generating = false;
+    generateButton.onclick = async () => {
+      const message = tab.messages[tab.messageIndex],
+        previous = read(message);
+      if (previous?.format !== "JSON" || generating) return;
+      const schema = structuredClone(previous.schema ?? { type: "object" });
+      const receipt = JSON.stringify(previous);
+      const current = () =>
+        owns() &&
+        tab.messages[tab.messageIndex] === message &&
+        JSON.stringify(read(message)) === receipt;
+      generating = true;
+      generateButton.disabled = true;
+      try {
+        const { sample } = await api("/projects/" + owner + "/sample", "POST", {
+          schema,
+          socketioExample: true,
+        });
+        if (!current() || !root.isConnected || $("#dialog").open) return;
+        const body = JSON.stringify(sample, null, 4);
+        if (request) {
+          message.body = tab.state.tabPayload = payload.value = body;
+          payloadSend.disabled = !socketIOCanSendTabMessage(tab.state);
+          markProtocolMessageDraft(tab);
+          return;
+        }
+        modal(
+          "生成响应示例",
+          uiHTML`<p>应用后替换当前消息的响应示例。</p><pre>${esc(body)}</pre>`,
+          () => {
+            if (!current()) throw Error("消息已变化，请重新选择");
+            message.response = { ...previous, body };
+            // A session poll can replace the editor while the preview is open.
+            const editor = $(".api-wire-tab #socketio-example-body");
+            if (editor) editor.value = body;
+            markProtocolMessageDraft(tab);
+          },
+          "应用到示例",
+          () => focus("#socketio-example-generate"),
+        );
+      } catch (error) {
+        if (current()) toast(uiText(error.message));
+      } finally {
+        generating = false;
+        if (generateButton.isConnected) {
+          generateButton.disabled = format.value !== "JSON";
+          if (request && owns() && document.activeElement === document.body)
+            focus("#socketio-payload-generate");
+        }
+      }
+    };
+    schemaButton.onclick = () => {
+      const message = tab.messages[tab.messageIndex];
+      const initial = read(message)?.schema ?? { type: "object" };
+      let view = "fields",
+        readFields;
+      const feedback = (message) => {
+        const error = $("#socketio-example-schema-error");
+        error.textContent = uiText(message);
+        error.hidden = !message;
+      };
+      const readRaw = () => {
+        let schema;
+        try {
+          schema = JSON.parse($("#socketio-example-schema-raw").value);
+        } catch {
+          throw Error("请输入有效的 JSON 数据结构");
+        }
+        validateSocketIOExampleSchema(schema);
+        return schema;
+      };
+      modal(
+        request ? "请求数据结构" : "响应数据结构",
+        uiHTML`<section class="socketio-schema-modal">
+          <div class="wire-panel-tabs" role="group" aria-label="${esc(uiText(request ? "请求结构视图" : "响应结构视图"))}">
+            <button type="button" id="socketio-schema-fields-view" class="ghost">字段表</button>
+            <button type="button" id="socketio-schema-raw-view" class="ghost">Raw 编辑</button>
+          </div>
+          <div id="socketio-schema-fields"></div>
+          <label id="socketio-schema-raw-pane" class="wire-code" hidden>${esc(uiText(request ? "请求数据结构 JSON" : "响应数据结构 JSON"))}<textarea id="socketio-example-schema-raw" spellcheck="false">\n${esc(JSON.stringify(initial, null, 4))}</textarea></label>
+          <p class="muted">支持当前项目的基础对象模型。Mock 支持 JSON 字面量和内置函数。</p>
+          <p id="socketio-example-schema-error" class="field-error" role="alert" hidden></p>
+        </section>`,
+        () => {
+          if (
+            !owns() ||
+            tab.messages[tab.messageIndex] !== message ||
+            read(message)?.format !== "JSON"
+          )
+            throw Error("消息已变化，请重新选择");
+          const schema = view === "fields" ? readFields() : readRaw();
+          validateSocketIOExampleSchema(schema);
+          const editable = request ? message : message.response;
+          const key = request ? "requestSchema" : "schema";
+          if (schema.type === "object" && Object.keys(schema).length === 1)
+            delete editable[key];
+          else editable[key] = schema;
+          markProtocolMessageDraft(tab);
+        },
+        "确定",
+        () => focus("#" + schemaButton.id),
+        (message) => {
+          feedback(message);
+          if (view === "raw")
+            $("#socketio-example-schema-raw").focus({ preventScroll: true });
+        },
+      );
+      const fieldPanel = $("#socketio-schema-fields"),
+        rawPanel = $("#socketio-schema-raw-pane");
+      const fieldsView = $("#socketio-schema-fields-view"),
+        rawView = $("#socketio-schema-raw-view");
+      const rawInput = $("#socketio-example-schema-raw");
+      const show = (next) => {
+        view = next;
+        fieldPanel.hidden = view !== "fields";
+        rawPanel.hidden = view !== "raw";
+        fieldsView.setAttribute("aria-pressed", String(view === "fields"));
+        rawView.setAttribute("aria-pressed", String(view === "raw"));
+        (view === "fields" ? fieldsView : rawInput).focus({
+          preventScroll: true,
+        });
+      };
+      const showFields = (schema) => {
+        readFields = bindSocketIOSchemaTable(fieldPanel, schema, {
+          esc,
+          feedback,
+          tableLabel: request ? "请求字段" : "响应字段",
+          models: new Map(
+            (project.dictionary ?? []).map((model) => [model.id, model]),
+          ),
+        });
+        show("fields");
+      };
+      fieldsView.onclick = () => {
+        if (view === "fields") return;
+        try {
+          showFields(readRaw());
+          feedback("");
+        } catch (error) {
+          feedback(error.message);
+        }
+      };
+      rawView.onclick = () => {
+        if (view === "raw") return;
+        try {
+          rawInput.value = JSON.stringify(readFields(), null, 4);
+          show("raw");
+          feedback("");
+        } catch (error) {
+          feedback(error.message);
+        }
+      };
+      try {
+        showFields(initial);
+      } catch (error) {
+        show("raw");
+        feedback(error.message);
+      }
+    };
+  }
+  const choose = (index) => {
+    selectProtocolMessage(tab, index);
+    for (const button of root.querySelectorAll("[data-protocol-message]")) {
+      const selected = Number(button.dataset.protocolMessage) === index;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", selected);
+    }
+    const body = root.querySelector(
+      tab.type === "grpc" ? "#grpc-message" : "#socketio-payload",
+    );
+    body.value = tab.messages[index].body;
+    if (payloadFormat) {
+      syncSocketIOTabPayloadControls(root, tab.state);
+      updateRequestActions();
+    }
+    if (exampleEditor) {
+      const example = tab.messages[index].response;
+      exampleFormat.value = example?.format || "Text";
+      exampleBody.value = socketIOResponseExampleBody(example);
+      exampleSchema.disabled = exampleFormat.value !== "JSON";
+      exampleGenerate.disabled = exampleFormat.value !== "JSON";
+    }
+  };
+  const rename = (button) => {
+    const index = Number(button.dataset.protocolMessage);
+    choose(index);
+    const message = tab.messages[index];
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", uiText("消息名称"));
+    input.maxLength = 200;
+    input.value = message.name;
+    button.replaceWith(input);
+    let finished = false;
+    const finish = (restoreFocus) => {
+      if (finished || !input.isConnected) return;
+      finished = true;
+      const name = input.value.trim();
+      if (name && name !== message.name) {
+        message.name = name;
+        button.textContent = button.title = name;
+        const remove = input.parentElement.querySelector(
+          "[data-protocol-message-remove]",
+        );
+        if (remove) {
+          remove.title = uiText("删除消息 {name}", { name });
+          remove.setAttribute("aria-label", remove.title);
+        }
+        markProtocolMessageDraft(tab);
+      }
+      input.replaceWith(button);
+      if (restoreFocus) button.focus();
+    };
+    input.addEventListener("blur", () => finish(false), { once: true });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(true);
+    });
+    input.focus();
+    input.select();
+  };
+  on(
+    "[data-protocol-message]",
+    "click",
+    (_, button) => {
+      choose(Number(button.dataset.protocolMessage));
+    },
+    root,
+  );
+  on(
+    "[data-protocol-message]",
+    "dblclick",
+    (_, button) => rename(button),
+    root,
+  );
+  on(
+    "[data-protocol-message]",
+    "keydown",
+    (event, button) => {
+      if (event.key !== "F2") return;
+      event.preventDefault();
+      rename(button);
+    },
+    root,
+  );
+  on(
+    "[data-protocol-message-add]",
+    "click",
+    () => {
+      const message =
+        tab.type === "grpc"
+          ? { name: uiText("新参数"), body: "" }
+          : { name: uiText("消息"), body: "", format: "Text" };
+      tab.messages.push(message);
+      selectProtocolMessage(tab, tab.messages.length - 1);
+      markProtocolMessageDraft(tab);
+      render();
+      focus("[data-protocol-message-add]");
+    },
+    root,
+  );
+  on(
+    "[data-protocol-message-remove]",
+    "click",
+    (_, button) => {
+      const index = Number(button.dataset.protocolMessageRemove);
+      const message = tab.messages[index];
+      let removed = false;
+      modal(
+        "删除消息",
+        "<p>" +
+          esc(uiText("删除消息 {name}？", { name: message.name })) +
+          "</p>",
+        () => {
+          if (!owns() || tab.messages[index] !== message)
+            throw Error("消息已变化，请重新选择");
+          tab.messages.splice(index, 1);
+          const previous = tab.messageIndex;
+          selectProtocolMessage(
+            tab,
+            previous >= index ? Math.max(0, previous - 1) : previous,
+          );
+          markProtocolMessageDraft(tab);
+          removed = true;
+          render();
+        },
+        "确定",
+        () =>
+          focus(
+            removed
+              ? row(tab.messageIndex)
+              : `[data-protocol-message-remove="${index}"]`,
+          ),
+      );
+      $('#dialog footer button[value="cancel"]').focus();
+    },
+    root,
+  );
+}
+
+function bindTabbedProtocolControls(tab, root, nameSelector) {
+  on(
+    nameSelector,
+    "input",
+    () => {
+      $(".tab.selected [data-extra-tab-name]").textContent = extraTabName(tab);
+    },
+    root,
+  );
+  on(
+    "[data-tabbed-protocol-panel]",
+    "click",
+    (_, button) => {
+      tab.param = button.dataset.tabbedProtocolPanel;
+      render();
+    },
+    root,
+  );
+  on(
+    "[data-tabbed-protocol-response]",
+    "click",
+    (_, button) => {
+      tab.response = button.dataset.tabbedProtocolResponse;
+      render();
+    },
+    root,
+  );
+  on(
+    "#grpc-proto-source",
+    "toggle",
+    (_, details) => {
+      tab.protoOpen = details.open;
+    },
+    root,
+  );
+}
+
+function openNewGrpcDialog(folder = "") {
+  modal(
+    "新建gRPC",
+    uiHTML(
+      '<label for="new-grpc-name">gRPC名称</label><input id="new-grpc-name" placeholder="新建gRPC"><label for="new-grpc-address">服务器地址</label><input id="new-grpc-address" placeholder="127.0.0.1:50051（支持服务端反射）">',
+    ),
+    () => {
+      const name = $("#new-grpc-name").value.trim() || wireTabTitles.grpc;
+      const supplied = $("#new-grpc-address").value.trim();
+      const target =
+        supplied &&
+        (supplied.includes("://") ? supplied : "grpc://" + supplied);
+      if (target) {
+        selectExtraTab(
+          makeExtraTab("grpc", undefined, {
+            name,
+            target,
+            folder,
+            reflectOnOpen: true,
+          }),
+        );
+        return;
+      }
+      modal(
+        "导入Proto文件",
+        uiHTML`<label for="new-grpc-proto">.proto 文件</label><input id="new-grpc-proto" type="file" accept=".proto"><label for="new-grpc-dependency-files">依赖文件</label><input id="new-grpc-dependency-files" type="file" accept=".proto" multiple><label for="new-grpc-dependency-directory">依赖目录</label><input id="new-grpc-dependency-directory" type="file" webkitdirectory>`,
+        async () => {
+          const input = $("#new-grpc-proto");
+          const read = prepareGrpcProtoSelection(
+            input.files[0],
+            Array.from($("#new-grpc-dependency-files").files),
+            Array.from($("#new-grpc-dependency-directory").files),
+          );
+          const source = await read();
+          if (!input.isConnected) return;
+          const tab = makeExtraTab("grpc", undefined, {
+            name,
+            folder,
+            inspectOnOpen: true,
+          });
+          Object.assign(tab.state.definition, source);
+          selectExtraTab(tab);
+        },
+      );
+    },
+  );
 }
 let grpcStreamState = null,
   grpcStreamProject = "",
@@ -1049,76 +1793,18 @@ const grpcStreamOperations = new Map();
 function persistGrpcStreamEvidence(id, state) {
   sessionStorage.setItem(
     "grpc-stream-evidence-v1:" + id,
-    JSON.stringify({
-      version: 1,
-      definitionId: state.definitionId || "",
-      sessionId: state.sessionId || "",
-      sessionIdKnown: !!state.sessionIdKnown,
-      uncertainStart: !!state.uncertainStart,
-      startRecoveryId: state.startRecoveryId || "",
-      creationIntentId: state.creationIntentId || "",
-      creationInstanceId: state.creationInstanceId || "",
-      pendingOwnerOperation: state.pendingOwnerOperation || null,
-      uncertainSessions: state.uncertainSessions,
-      persistenceProblems: state.persistenceProblems,
-    }),
+    encodeGrpcStreamEvidence(state),
   );
   return true;
 }
 function restoreGrpcStreamEvidence(id, state) {
   try {
-    const raw = sessionStorage.getItem("grpc-stream-evidence-v1:" + id);
-    if (!raw) return;
-    const value = JSON.parse(raw),
-      validId = (x) =>
-        typeof x === "string" && /^[A-Za-z0-9_-]{0,200}$/.test(x);
-    if (
-      value.version !== 1 ||
-      !validId(value.definitionId) ||
-      !validId(value.sessionId) ||
-      (value.startRecoveryId !== undefined &&
-        !validId(value.startRecoveryId)) ||
-      [value.creationIntentId, value.creationInstanceId].some(
-        (x) => x !== undefined && !validId(x),
-      ) ||
-      (value.pendingOwnerOperation != null &&
-        (!validId(value.pendingOwnerOperation.sessionId) ||
-          !validId(value.pendingOwnerOperation.instanceId) ||
-          typeof value.pendingOwnerOperation.operationId !== "string" ||
-          !/^[1-9][0-9]{0,15}:[a-f0-9-]{36}$/.test(
-            value.pendingOwnerOperation.operationId,
-          ) ||
-          !["send", "half-close"].includes(
-            value.pendingOwnerOperation.kind,
-          ))) ||
-      typeof value.sessionIdKnown !== "boolean" ||
-      typeof value.uncertainStart !== "boolean" ||
-      [value.uncertainSessions, value.persistenceProblems].some(
-        (xs) =>
-          !Array.isArray(xs) ||
-          xs.length > 100 ||
-          xs.some((x) => !validId(x) || !x),
-      )
-    )
-      throw Error("无效恢复记录");
-    for (const key of [
-      "definitionId",
-      "sessionId",
-      "sessionIdKnown",
-      "uncertainStart",
-      "uncertainSessions",
-      "persistenceProblems",
-    ])
-      state[key] = value[key];
-    state.startRecoveryId = value.startRecoveryId || "";
-    state.creationIntentId = value.creationIntentId || "";
-    state.creationInstanceId = value.creationInstanceId || "";
-    state.pendingOwnerOperation = value.pendingOwnerOperation || null;
-    state.notice = "已恢复操作标记；请显式读取会话核对，不会自动连接或重发。";
+    readGrpcStreamEvidence(
+      sessionStorage.getItem("grpc-stream-evidence-v1:" + id),
+      state,
+    );
   } catch {
-    state.uncertainStart = true;
-    state.notice =
-      "无法读取恢复标记，新连接已阻止；请核对原会话，不会自动重试。";
+    markGrpcEvidenceUnavailable(state);
   }
 }
 function syncGrpcStreamWorkbench() {
@@ -1250,15 +1936,12 @@ function bindGrpcStreamWorkbench() {
   });
 }
 
-const methodOptions = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS",
-];
+const methodOptions = endpointMethods;
+let workbenchStorage = localStorage;
+const httpWorkspaceKey = (id = current) => project.id + ":" + id;
+const preferredRequestMode = (id) =>
+  HTTPModes.get(httpWorkspaceKey(id)) ||
+  readWorkbenchSettings(workbenchStorage).requestMode;
 const env = () => {
   const selected = project?.currentEnvironmentId;
   return project?.environments.some((e) => e.id === selected)
@@ -1281,6 +1964,7 @@ async function api(
   if (!r.ok) {
     if (protocolReceiptRunId && b?.runId === protocolReceiptRunId) return b;
     const error = Error(b.error || r.statusText);
+    error.importRejected = b.import_rejected === true;
     error.projectCommitOutcome = {
       project_id: b.project_id,
       commit_outcome: b.commit_outcome,
@@ -1298,6 +1982,20 @@ function toast(s) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => ($("#toast").style.display = "none"), 3500);
 }
+function importFeedback(message) {
+  const feedback = $("#import-feedback");
+  feedback.textContent = message;
+  if (!feedback.matches(":popover-open")) feedback.showPopover();
+  clearTimeout(importFeedback.timer);
+  importFeedback.timer = setTimeout(() => feedback.hidePopover(), 4200);
+}
+
+function readClipboardText() {
+  return window.desktop?.readClipboardText
+    ? window.desktop.readClipboardText()
+    : navigator.clipboard.readText();
+}
+
 function request() {
   return project?.requests.find((r) => r.id === current);
 }
@@ -1308,12 +2006,957 @@ function workspaceDocument() {
 }
 function openWorkspaceDocument(id) {
   collect();
+  activeExtraTab = null;
   if (!workspaceDocumentById(project, id))
     throw Error("文档标识不存在或重复，请从文档总览查看");
   if (!openedDocuments.includes(id)) openedDocuments.push(id);
   activeDocumentId = id;
   page = "apis";
   render();
+}
+
+function openMarkdownDraft(
+  title = "未命名Markdown文档",
+  content = "",
+  folder = "",
+) {
+  collect();
+  const doc = { id: uid(), title, content, folder };
+  project.documents.push(doc);
+  unlistedWorkspaceDrafts.add(doc);
+  documentModes.set(doc.id, { view: "edit" });
+  mark();
+  openWorkspaceDocument(doc.id);
+  $("#workspace-document-text")?.focus();
+}
+
+function projectExtraTabs() {
+  if (!extraTabs.has(project.id)) extraTabs.set(project.id, new Map());
+  return extraTabs.get(project.id);
+}
+
+function extraTabPage(tab) {
+  return ["grpc", "socketio"].includes(tab?.type) ? tab.type : "apis";
+}
+
+function visibleExtraTab() {
+  return activeExtraTab && page === extraTabPage(activeExtraTab)
+    ? activeExtraTab
+    : null;
+}
+
+function apiWorkspaceVisible() {
+  return page === "apis" || Boolean(visibleExtraTab());
+}
+
+function makeExtraTab(type, definition, fields = {}) {
+  const name = definition?.name || wireTabTitles[type];
+  const defaultMessage = definition?.message;
+  const tab = {
+    id: definition?.id || uid(),
+    type,
+    definition,
+    name,
+    address: definition?.url || "",
+    folder: definition?.folder || "",
+    method: definition ? definition.method || "GET" : "POST",
+    param: { sse: "body", folder: "settings" }[type] || "message",
+    response: "result",
+    bodyType:
+      definition?.bodyType ||
+      (definition?.body === undefined ? "none" : "text"),
+    body: definition?.body || "",
+    headers: "",
+    query: "",
+    path: type === "folder" ? undefined : "",
+    cookies: "",
+    before: "",
+    after: "",
+    examples: [],
+    authType: "none",
+    authValue: "",
+    subprotocols: "",
+    timeout: definition?.duration ? definition.duration / 1000 : 10,
+    completion: definition?.completion || (definition ? "end" : "first-data"),
+    delimiterHex: definition?.delimiterHex || "",
+    children: [],
+    messages: [
+      {
+        name: "消息",
+        format:
+          defaultMessage?.format ||
+          { hex: "Hex", base64: "Base64" }[defaultMessage?.encoding] ||
+          (type === "tcp-method" ? "XML" : "Text"),
+        body:
+          typeof defaultMessage === "string"
+            ? defaultMessage
+            : defaultMessage?.format === "fixed"
+              ? JSON.stringify(defaultMessage.fields, null, 2)
+              : defaultMessage?.format
+                ? JSON.stringify(
+                    Object.fromEntries(
+                      Object.entries(defaultMessage).filter(
+                        ([key]) => key !== "format",
+                      ),
+                    ),
+                    null,
+                    2,
+                  )
+                : defaultMessage?.data || "",
+      },
+    ],
+    messageIndex: 0,
+    dirty: !definition && !["grpc", "socketio"].includes(type),
+    ...fields,
+  };
+  if (definition?.bodyType === "form-data") {
+    try {
+      tab.body = JSON.parse(definition.body)
+        .map(([key, value]) => key + "=" + value)
+        .join("\n");
+    } catch {}
+  }
+  if (definition?.bodyType === "urlencoded")
+    tab.body = [...new URLSearchParams(definition.body)]
+      .map(([key, value]) => key + "=" + value)
+      .join("\n");
+  if (definition?.type === "tcp") {
+    const host = definition.url.includes(":")
+      ? "[" + definition.url + "]"
+      : definition.url;
+    tab.address = host + ":" + definition.port;
+  }
+  if (type === "socketio" || type === "grpc") {
+    const editor = project.settings?.wireTabEditors?.[tab.id];
+    tab.state =
+      type === "socketio" ? createSocketIOState() : createGrpcUnaryState();
+    if (definition) {
+      if (type === "socketio") selectSocketIO(tab.state, definition);
+      else selectGrpcUnary(tab.state, definition);
+    } else {
+      tab.state.definition.name = tab.name;
+      if (type === "socketio") {
+        tab.state.definition.url = "";
+        tab.state.definition.events = [];
+        tab.state.eventsText = "[]";
+      } else tab.state.definition.target = fields.target || "";
+    }
+    if (type === "socketio") {
+      tab.state.listenerRows = socketIOListenerRows(
+        tab.state.definition.events,
+        editor?.listenerRows,
+      );
+      if (editor?.messages?.length)
+        tab.messages = structuredClone(editor.messages);
+      tab.state.event = editor?.event || "";
+      tab.state.expectAck = editor?.expectAck === true;
+      selectProtocolMessage(tab, editor?.activeMessage || 0);
+    } else {
+      tab.grpcMessageGroups = new Map(
+        (editor?.grpcMessages || [])
+          .filter(
+            (group) => group.messages.length || group.metadataRows?.length,
+          )
+          .map((saved) => {
+            const group = structuredClone(saved);
+            if (!group.messages.length)
+              group.messages.push({ name: uiText("自定义参数"), body: "" });
+            return [
+              JSON.stringify([group.service, group.method]),
+              { ...group, activeMessage: 0, stored: true },
+            ];
+          }),
+      );
+      showGrpcMessageGroup(tab);
+    }
+  }
+  projectExtraTabs().set(tab.id, tab);
+  return tab;
+}
+
+function selectExtraTab(tab) {
+  collect();
+  activeDocumentId = null;
+  activeExtraTab = tab;
+  page = extraTabPage(tab);
+  render();
+}
+
+function openExistingFolder(path) {
+  const tab = [...projectExtraTabs().values()].find(
+    (item) => item.type === "folder" && item.path === path,
+  );
+  const parts = path.split("/");
+  selectExtraTab(
+    tab ||
+      makeExtraTab("folder", undefined, {
+        path,
+        name: folderDisplayName(path, project.settings),
+        folder: parts.slice(0, -1).join("/"),
+        dirty: false,
+        serviceId: project.settings?.folderServices?.[path] || "",
+        description: project.settings?.folderDescriptions?.[path] || "",
+      }),
+  );
+}
+
+function extraTabName(tab) {
+  return tab.state?.definition.name || tab.name || wireTabTitles[tab.type];
+}
+
+function workspaceTabsHTML(doc, extra) {
+  const entries = new Map();
+  for (const id of opened) {
+    const item = project.requests.find(
+      (request) => request.id === id && !request.deletedAt,
+    );
+    if (!item) continue;
+    const graphql = item.graphqlEditorVersion === 1;
+    const graphqlName = graphql ? esc("GraphQL " + item.name) : "";
+    entries.set(
+      "http:" + id,
+      uiHTML`<div class="tab ${!doc && !extra && current === id ? "selected" : ""}"${unlistedWorkspaceDrafts.has(item) ? " data-draft-tab" : ""}><button class="ghost tab-switch" data-open-tab="${esc(id)}"${graphql ? ` title="${graphqlName}" aria-label="${graphqlName}"` : ""}><span class="method ${graphql ? "graphql-badge" : item.method}"${graphql ? ' aria-hidden="true" title="GraphQL"' : ""}>${graphql ? "GQL" : item.method}</span> <span data-tab-name="${esc(id)}">${esc(item.name)}</span></button><button class="ghost tab-close" data-close-tab="${esc(id)}" aria-label="关闭 ${esc(item.name)}">${lineIcon("close")}</button></div>`,
+    );
+  }
+  for (const id of openedDocuments) {
+    const html = documentWorkspaceTabs(
+      project,
+      [id],
+      doc?.id,
+      unlistedWorkspaceDrafts,
+    );
+    if (html) entries.set("doc:" + id, html);
+  }
+  for (const item of projectExtraTabs().values()) {
+    const name = esc(extraTabName(item));
+    entries.set(
+      "extra:" + item.id,
+      uiHTML`<div class="tab${extra === item ? " selected" : ""}"${item.dirty || item.state?.draftDirty ? " data-draft-tab" : ""}><button type="button" class="ghost tab-switch" data-open-extra-tab="${esc(item.id)}"${extra === item ? ' aria-current="page"' : ""}><span class="method">${wireTabBadges[item.type]}</span> <span data-extra-tab-name>${name}</span></button><button type="button" class="ghost tab-close" data-close-extra-tab="${esc(item.id)}" aria-label="关闭 ${name}">${lineIcon("close")}</button></div>`,
+    );
+  }
+  workspaceTabOrder = workspaceTabOrder.filter((key) => entries.has(key));
+  workspaceTabOrder = [...new Set([...workspaceTabOrder, ...entries.keys()])];
+  return workspaceTabOrder.map((key) => entries.get(key)).join("");
+}
+
+function legacyProtocolTools() {
+  return uiHTML`<details class="workspace-protocol-tools"><summary title="协议工具" aria-label="协议工具">${lineIcon("helper-variable")}</summary><div class="workspace-protocol-options">
+    <button type="button" data-advanced-protocol="protocols">单次采集与会话核对</button>
+    <button type="button" data-advanced-protocol="socketio">Socket.IO 会话管理</button>
+    <button type="button" data-advanced-protocol="grpc">gRPC 调用与会话管理</button>
+  </div></details>`;
+}
+
+async function actOnWorkspaceTabs(action) {
+  if (!project || busy || saving) throw Error("请等待当前请求或保存完成");
+  collect();
+  const owner = project.id;
+  const tabs = projectExtraTabs();
+  if (action === "save") {
+    if (
+      [...tabs.values()].some(
+        (tab) => tab.state && (tab.dirty || tab.state.draftDirty),
+      )
+    )
+      throw Error("请先在各协议标签保存 gRPC 或 Socket.IO 定义");
+    if (dirty) await save();
+    for (const tab of tabs.values()) {
+      if (project.id !== owner) throw Error("已切换项目，停止保存其他标签");
+      if (tab.dirty) await saveExtraTab(tab);
+    }
+    toast("已保存打开的标签");
+    return;
+  }
+  const doc = workspaceDocument();
+  const extra = visibleExtraTab();
+  const selected = extra
+    ? "extra:" + extra.id
+    : doc
+      ? "doc:" + doc.id
+      : current
+        ? "http:" + current
+        : "";
+  const keep = action.endsWith("others") ? selected : "";
+  if (action.endsWith("others") && !selected) return;
+  const keys = workspaceTabOrder.filter((key) => key !== keep);
+  const requestIds = new Set(
+    keys.filter((key) => key.startsWith("http:")).map((key) => key.slice(5)),
+  );
+  const documentIds = new Set(
+    keys.filter((key) => key.startsWith("doc:")).map((key) => key.slice(4)),
+  );
+  const extraTargets = keys
+    .filter((key) => key.startsWith("extra:"))
+    .map((key) => tabs.get(key.slice(6)))
+    .filter(Boolean);
+  if (
+    extraTargets.some(
+      (tab) =>
+        tab.running ||
+        tab.state?.pending ||
+        tab.state?.stopPending ||
+        tab.session?.canStop ||
+        tab.session?.phase?.startsWith("uncertain") ||
+        ["open", "connecting"].includes(tab.state?.session?.state),
+    )
+  )
+    throw Error("请先结束发送、断开连接并核对结果，再关闭涉及的标签");
+  const requests = project.requests.filter(({ id }) => requestIds.has(id));
+  const documents = project.documents.filter(({ id }) => documentIds.has(id));
+  const force = action.startsWith("force");
+  if (!force && requests.some((item) => graphqlDrafts.pending(item)))
+    throw Error(unappliedGraphQL);
+  if (
+    debugExampleDrafts.pending(requests) &&
+    requests.some((item) => !unlistedWorkspaceDrafts.has(item))
+  )
+    throw Error("请先修正或撤回无效的响应示例正文");
+  const unlisted = [...requests, ...documents].filter((item) =>
+    unlistedWorkspaceDrafts.has(item),
+  );
+  const hasDraft =
+    unlisted.length ||
+    extraTargets.some((tab) => tab.dirty || tab.state?.draftDirty);
+  if (!force && hasDraft && !confirm("关闭并丢弃这些标签中的未保存草稿？"))
+    return;
+  if (force) for (const item of requests) graphqlDrafts.discard(item);
+  const removed = new Set(unlisted);
+  for (const item of unlisted) unlistedWorkspaceDrafts.delete(item);
+  if (removed.size) {
+    project.requests = project.requests.filter((item) => !removed.has(item));
+    project.documents = project.documents.filter((item) => !removed.has(item));
+    mark();
+  }
+  opened = opened.filter((id) => !requestIds.has(id));
+  openedDocuments = openedDocuments.filter((id) => !documentIds.has(id));
+  for (const id of requestIds) {
+    HTTPModes.delete(httpWorkspaceKey(id));
+    HTTPResponseFormats.delete(httpWorkspaceKey(id));
+    HTTPResponseEncodings.delete(httpWorkspaceKey(id));
+  }
+  for (const id of documentIds) documentModes.delete(id);
+  for (const tab of extraTargets) {
+    sessionStorage.removeItem(
+      "local-api-workspace-session:" + owner + ":" + tab.id,
+    );
+    tabs.delete(tab.id);
+  }
+  if (!keep) {
+    activeExtraTab = null;
+    activeDocumentId = null;
+    current = null;
+    response = null;
+    page = "apis";
+  } else if (requestIds.has(current)) {
+    current = null;
+    response = null;
+  }
+  render();
+  ($(".tab.selected .tab-switch") || $("#tab-add"))?.focus({
+    preventScroll: true,
+  });
+}
+
+function renderExtraTab(tab) {
+  if (tab.type === "socketio")
+    return renderSocketIO(
+      tab.state,
+      project.settings?.socketioDefinitions || [],
+      { tab },
+    );
+  if (tab.type === "grpc") {
+    showGrpcMessageGroup(tab);
+    const definitions = project.settings?.grpcDefinitions || [];
+    return (
+      renderGrpcUnary(tab.state, definitions, { tab }) +
+      (tab.state.definition.id &&
+      tab.state.services.some((service) =>
+        service.methods.some(
+          (method) => method.requestStream || method.responseStream,
+        ),
+      )
+        ? uiHTML`<details class="page"><summary>交互流式会话</summary>${renderGrpcStream(grpcStreamState, definitions)}</details>`
+        : "")
+    );
+  }
+  if (tab.type === "folder") return renderDirectoryTab(tab, project);
+  return renderWireTab(tab, wireConnectionTarget(tab), project);
+}
+
+function wireConnectionTarget(tab) {
+  return tab.parent
+    ? {
+        ...tab,
+        folder: tab.parent.folder,
+        address: tab.address || tab.parent.address,
+      }
+    : tab;
+}
+
+function openSavedWireTab(definition) {
+  const tabs = projectExtraTabs();
+  const metadata = project.settings?.tcpWorkspaces?.[definition.id];
+  let tab = tabs.get(definition.id);
+  if (!tab) {
+    const editor = project.settings?.wireTabEditors?.[definition.id];
+    const parentDefinition =
+      metadata?.parentId &&
+      project.protocols.find((item) => item.id === metadata.parentId);
+    const parent =
+      parentDefinition &&
+      (tabs.get(parentDefinition.id) ||
+        makeExtraTab("tcp", parentDefinition, {
+          description:
+            project.settings?.tcpWorkspaces?.[parentDefinition.id]
+              ?.description || "",
+        }));
+    tab = makeExtraTab(
+      definition.type === "tcp" && (metadata?.parentId || !metadata)
+        ? "tcp-method"
+        : definition.type,
+      definition,
+      {
+        parent,
+        description: metadata?.description || "",
+        before: typeof editor?.before === "string" ? editor.before : "",
+        after: typeof editor?.after === "string" ? editor.after : "",
+        examples: Array.isArray(editor?.examples)
+          ? editor.examples.filter((value) => typeof value === "string")
+          : [],
+      },
+    );
+    if (tab.type === "websocket" && Array.isArray(editor?.messages)) {
+      const messages = editor.messages.filter(
+        (item) =>
+          item &&
+          ["Text", "JSON", "Hex", "Base64"].includes(item.format) &&
+          typeof item.name === "string" &&
+          typeof item.body === "string",
+      );
+      if (messages.length) tab.messages = structuredClone(messages);
+    }
+    if (tab.type === "websocket" && typeof editor?.subprotocols === "string")
+      tab.subprotocols = editor.subprotocols;
+    if (parent && !parent.children.includes(tab)) parent.children.push(tab);
+    if (tab.type === "tcp")
+      for (const child of project.protocols.filter(
+        (item) =>
+          project.settings?.tcpWorkspaces?.[item.id]?.parentId === tab.id,
+      ))
+        if (!tab.children.some((item) => item.id === child.id))
+          tab.children.push(tabs.get(child.id) || child);
+  }
+  selectExtraTab(tab);
+}
+
+async function saveExtraTab(tab) {
+  if (busy || saving) throw Error("请等待当前操作结束");
+  nativeRequestLifecycle.assertCanSave(project.id);
+  projectImports.assertCanSave(project.id);
+  const owner = project;
+  const originalName = tab.name;
+  tab.name = tab.name.trim() || wireTabTitles[tab.type];
+  if (tab.type === "folder") {
+    const edit = tab.directoryEditVersion;
+    if (tab.name.includes("/")) throw Error("目录名称不能包含 /");
+    const previousPath = tab.path;
+    const path = folderPathForWrite(owner, tab.folder, tab.name, previousPath);
+    if (owner.settings.nativeInheritance && tab.path) {
+      if (tab.serviceId) throw Error("原生继承目录使用项目服务");
+      const settings = structuredClone(owner.settings);
+      applyDirectoryChanges(settings, tab.path, tab.directoryChanges);
+      const source = settings.nativeInheritance.folders.find(
+        (item) => item.path === tab.path,
+      );
+      if (!source) throw Error("原生目录已变化，请刷新核对");
+      await editRetainedFolder(owner, source, tab.folder, tab.name, {
+        layer: source.layer,
+        description: tab.description || "",
+      });
+      if (tab.directoryEditVersion === edit) {
+        tab.directoryChanges = undefined;
+        tab.dirty = false;
+      }
+      if (visibleExtraTab() === tab) render();
+      toast(uiText("已保存到本地"));
+      return;
+    }
+    const draft =
+      tab.path && tab.path !== path
+        ? moveFolderTree(project, tab.path, path)
+        : structuredClone(project);
+    if (!draft.folders.includes(path)) draft.folders.push(path);
+    setFolderDisplayName(draft.settings, path, tab.name);
+    const services = (draft.settings.folderServices ??= {});
+    const descriptions = (draft.settings.folderDescriptions ??= {});
+    if (tab.serviceId) services[path] = tab.serviceId;
+    else delete services[path];
+    if (tab.description) descriptions[path] = tab.description;
+    else delete descriptions[path];
+    applyDirectoryChanges(draft.settings, path, tab.directoryChanges);
+    project = draft;
+    mark();
+    try {
+      const receipt = await save();
+      if (receipt) {
+        if (previousPath && previousPath !== path)
+          for (const open of projectExtraTabs().values()) {
+            if (insideDirectory(open.path, previousPath))
+              open.path = path + open.path.slice(previousPath.length);
+            if (insideDirectory(open.folder, previousPath))
+              open.folder = path + open.folder.slice(previousPath.length);
+          }
+        tab.path = path;
+        if (tab.directoryEditVersion === edit) {
+          tab.directoryChanges = undefined;
+          tab.dirty = false;
+        }
+      }
+    } catch (error) {
+      if (project === draft && error.projectSaveRollback?.owner === draft) {
+        project = owner;
+        if (tab.directoryEditVersion === edit) tab.name = originalName;
+      }
+      throw error;
+    } finally {
+      if (visibleExtraTab() === tab) render();
+    }
+    return;
+  }
+  const target = wireConnectionTarget(tab);
+  const input = wireTarget(tab, target, true);
+  const previousProtocols = owner.protocols;
+  const previousSettings = owner.settings;
+  if (tab.before.length > 100000 || tab.after.length > 100000)
+    throw Error("协议脚本最多支持 100000 字符");
+  const definition = {
+    ...tab.definition,
+    ...protocolOrganization(owner.protocols.find(({ id }) => id === tab.id)),
+    ...input,
+    id: tab.id,
+    name: tab.name,
+    folder: target.folder,
+    url: input.host || input.url,
+  };
+  delete definition.host;
+  if (tab.type === "sse" && input.body === undefined) delete definition.body;
+  if (tab.type === "sse" && input.bodyType === undefined)
+    delete definition.bodyType;
+  if (input.completion !== "delimiter") delete definition.delimiterHex;
+  const protocols = [...(previousProtocols || [])];
+  const write = (item) => {
+    const index = protocols.findIndex(({ id }) => id === item.id);
+    if (index < 0) protocols.push(item);
+    else protocols[index] = item;
+  };
+  write(definition);
+  if (tab.type.startsWith("tcp")) {
+    const tcpWorkspaces = { ...previousSettings?.tcpWorkspaces };
+    const parent = tab.parent;
+    if (parent?.address && !protocols.some((item) => item.id === parent.id)) {
+      const { host, ...settings } = wireTarget(parent, parent, true);
+      write({
+        ...settings,
+        url: host,
+        id: parent.id,
+        name: parent.name,
+        folder: parent.folder,
+      });
+      tcpWorkspaces[parent.id] = { description: parent.description || "" };
+    }
+    tcpWorkspaces[tab.id] = parent
+      ? { parentId: parent.id }
+      : { description: tab.description || "" };
+    owner.settings = { ...previousSettings, tcpWorkspaces };
+  }
+  const editor = {};
+  for (const key of ["before", "after", "examples"])
+    if (tab[key]?.length) editor[key] = structuredClone(tab[key]);
+  if (tab.type === "websocket") {
+    if (tab.messages.some((message) => message.body))
+      editor.messages = structuredClone(tab.messages);
+    if (tab.subprotocols) editor.subprotocols = tab.subprotocols;
+  }
+  if (
+    Object.keys(editor).length ||
+    previousSettings?.wireTabEditors?.[tab.id]
+  ) {
+    const wireTabEditors = { ...previousSettings?.wireTabEditors };
+    if (Object.keys(editor).length) wireTabEditors[tab.id] = editor;
+    else delete wireTabEditors[tab.id];
+    owner.settings = { ...owner.settings, wireTabEditors };
+  }
+  owner.protocols = protocols;
+  mark();
+  try {
+    const receipt = await save();
+    if (receipt) {
+      tab.definition = project.protocols.find(({ id }) => id === tab.id);
+      tab.dirty = false;
+      if (tab.parent && !tab.parent.definition) {
+        tab.parent.definition = project.protocols.find(
+          ({ id }) => id === tab.parent.id,
+        );
+        if (tab.parent.definition) tab.parent.dirty = false;
+      }
+    }
+  } catch (error) {
+    rollbackProjectSave(error, () => {
+      owner.protocols = previousProtocols;
+      owner.settings = previousSettings;
+    });
+    throw error;
+  } finally {
+    if (visibleExtraTab() === tab) render();
+  }
+}
+
+const wirePaint = new WeakMap();
+
+function paintWireTab(tab) {
+  if (visibleExtraTab() !== tab) return;
+  const status = $("#wire-status");
+  if (!status) return;
+  const state = tab.session;
+  const summary = wireStatus(tab);
+  if (wirePaint.get(status) !== summary) {
+    status.innerHTML = summary;
+    wirePaint.set(status, summary);
+  }
+  const notice = $("#wire-session-notice");
+  const warning = state?.phase.startsWith("uncertain") ? state.warning : "";
+  notice.hidden = !warning;
+  if (notice.textContent !== warning) notice.textContent = warning;
+  for (const button of status.parentElement.querySelectorAll(
+    "[data-wire-response]",
+  )) {
+    const selected = tab.response === button.dataset.wireResponse;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  const sendButton = $("#wire-send");
+  if (state && sendButton) {
+    sendButton.textContent = uiText(
+      state.canStop
+        ? tab.type === "sse"
+          ? "关闭连接"
+          : "断开连接"
+        : tab.type === "sse"
+          ? "发送"
+          : "连接",
+    );
+    sendButton.disabled = !state.canStop && !state.canConnect;
+    $('[data-wire-field="address"]').disabled = state.canStop;
+    if ($("#wire-message-send"))
+      $("#wire-message-send").disabled = !state.canSend;
+  }
+  const result = $("#wire-result");
+  const markup = wireResponse(tab);
+  if (wirePaint.get(result) === markup) return;
+  const focus = result.contains(document.activeElement)
+    ? document.activeElement
+    : null;
+  const scrollPositions = [".wire-event-list", ".wire-event-code"].map(
+    (selector) => {
+      const previous = result.querySelector(selector);
+      return {
+        selector,
+        scroll: previous?.scrollTop || 0,
+        focused: focus && focus === previous,
+        follow:
+          selector === ".wire-event-list" &&
+          tab.selectedWireEvent === undefined &&
+          (!previous ||
+            previous.scrollHeight - previous.scrollTop - previous.clientHeight <
+              3),
+      };
+    },
+  );
+  result.innerHTML = markup;
+  wirePaint.set(result, markup);
+  for (const { selector, scroll, focused, follow } of scrollPositions) {
+    const next = result.querySelector(selector);
+    if (!next) continue;
+    next.scrollTop = follow ? next.scrollHeight : scroll;
+    if (focused) next.focus({ preventScroll: true });
+  }
+  for (const key of ["wireEventId", "wireLiveView"]) {
+    if (!focus?.dataset[key]) continue;
+    const selector =
+      key === "wireEventId" ? "[data-wire-event-id]" : "[data-wire-live-view]";
+    Array.from(result.querySelectorAll(selector))
+      .find((button) => button.dataset[key] === focus.dataset[key])
+      ?.focus({ preventScroll: true });
+  }
+}
+
+function wireTabController(tab) {
+  tab.controller ??= createProtocolSessionController({
+    api,
+    instanceId: protocolServiceInstance,
+    storage: sessionStorage,
+    storageKey: "local-api-workspace-session:" + project.id + ":" + tab.id,
+    onChange(state) {
+      tab.session = state;
+      paintWireTab(tab);
+    },
+  });
+  return tab.controller;
+}
+
+async function sendExtraWire(tab) {
+  if (tab.running) return;
+  if (tab.session?.canStop) return tab.controller.stop();
+  assertExecutionReady();
+  const input = wireTarget(tab, wireConnectionTarget(tab));
+  if (tab.before.trim() || tab.after.trim()) {
+    if (tab.before.length > 100000 || tab.after.length > 100000)
+      throw Error("协议脚本最多支持 100000 字符");
+    input.protocolScripts = {
+      version: 1,
+      before: tab.before,
+      after: tab.after,
+    };
+  }
+  if (
+    input.type === "sse" &&
+    new TextEncoder().encode(input.body || "").length > 65536
+  )
+    throw Error("事件流正文最多支持 64 KiB");
+  tab.actual = input;
+  tab.response = "result";
+  tab.selectedWireEvent = undefined;
+  if (input.type !== "tcp") {
+    const controller = wireTabController(tab);
+    if (!tab.recovered) {
+      tab.recovered = true;
+      await controller.restore();
+      if (visibleExtraTab() !== tab) return;
+      if (!controller.status().canConnect) return;
+    }
+    return controller.connect(input);
+  }
+  const ownerId = project.id;
+  const id = uid();
+  tab.running = id;
+  tab.result = null;
+  render();
+  try {
+    tab.result = await api(
+      "/projects/" + ownerId + "/protocol",
+      "POST",
+      {
+        ...input,
+        name: tab.name,
+        runId: id,
+      },
+      { protocolReceiptRunId: id },
+    );
+  } catch (error) {
+    tab.result = { error: error.message };
+  } finally {
+    tab.running = null;
+    if (visibleExtraTab() === tab) render();
+  }
+}
+
+function bindExtraWireTab(tab) {
+  const root = $(".api-wire-tab");
+  if (!root || !tab || tab.state) return;
+  const markTabDirty = () => {
+    tab.dirty = true;
+    if (tab.type === "folder")
+      tab.directoryEditVersion = (tab.directoryEditVersion || 0) + 1;
+    $(".tab.selected")?.setAttribute("data-draft-tab", "");
+  };
+  for (const control of root.querySelectorAll("[data-wire-field]")) {
+    const key = control.dataset.wireField;
+    const update = () => {
+      if (["message", "messageFormat"].includes(key))
+        tab.messages[tab.messageIndex][key === "message" ? "body" : "format"] =
+          control.value;
+      else tab[key] = control.value;
+      markTabDirty();
+      if (key === "name")
+        $(".tab.selected [data-extra-tab-name]").textContent =
+          extraTabName(tab);
+      if (["authType", "bodyType", "completion", "messageFormat"].includes(key))
+        render();
+    };
+    control.addEventListener(
+      control.tagName === "SELECT" ? "change" : "input",
+      update,
+    );
+  }
+  for (const [selector, key, property] of [
+    ["[data-wire-param]", "wireParam", "param"],
+    ["[data-wire-response]", "wireResponse", "response"],
+    ["[data-wire-message]", "wireMessage", "messageIndex"],
+  ])
+    on(
+      selector,
+      "click",
+      (_, button) => {
+        tab[property] =
+          property === "messageIndex"
+            ? Number(button.dataset[key])
+            : button.dataset[key];
+        if (property === "response") paintWireTab(tab);
+        else render();
+      },
+      root,
+    );
+  on("#wire-save", "click", () => saveExtraTab(tab), root);
+  on(
+    "#wire-share",
+    "click",
+    () => {
+      const isFolder = tab.type === "folder";
+      const kind = isFolder ? "folder" : tab.definition?.type;
+      const id = isFolder ? tab.path : tab.definition?.id;
+      if (id && kind)
+        documentSharesWorkspace.edit("#wire-share", null, {
+          kind,
+          ref: kind + ":" + id,
+          name: tab.name,
+        });
+    },
+    root,
+  );
+  const description = root.querySelector(".directory-description");
+  if (description)
+    bindDirectoryDescription(description, tab, {
+      prepareLinks: prepareWorkspaceDocumentLinks,
+      notify: toast,
+    });
+  if (tab.type === "folder") {
+    const parameters = root.querySelector(".directory-parameters");
+    const list = root.querySelector(".directory-list");
+    if (parameters)
+      bindDirectoryParameters(parameters, project, tab, {
+        render,
+        markDirty: markTabDirty,
+      });
+    if (list)
+      bindDirectoryList(list, tab, project, {
+        drafts: unlistedWorkspaceDrafts,
+        refresh: (opener) => readDirectoryList(tab, list, opener),
+        notify: toast,
+        openItem: (item) => {
+          if (item.kind === "http") openWorkspaceHTTP(item.id);
+          else if (["grpc", "socketio"].includes(item.kind))
+            openWorkspaceAdvancedProtocol(item.kind, item.id);
+          else {
+            const definition = project.protocols.find(
+              ({ id }) => id === item.id,
+            );
+            if (definition) openSavedWireTab(definition);
+          }
+        },
+        shareItems: (items) =>
+          documentSharesWorkspace.edit(
+            '[data-directory-command="share"]',
+            null,
+            {
+              kind: "custom",
+              refs: items.map(({ rowKey, graphqlEditorVersion, id }) =>
+                graphqlEditorVersion === 1 ? "graphql:" + id : rowKey,
+              ),
+            },
+          ),
+        batchAction: (action, items, opener) => {
+          try {
+            openDirectoryBatchAction(action, items, opener);
+          } catch (error) {
+            toast(error.message);
+          }
+        },
+      });
+    return;
+  }
+  on(
+    "#wire-result",
+    "click",
+    (event) => {
+      const streamEvent = event.target.closest("[data-wire-event-id]");
+      const streamView = event.target.closest("[data-wire-live-view]");
+      if (streamEvent || streamView) {
+        if (streamEvent)
+          tab.selectedWireEvent = streamEvent.dataset.wireEventId;
+        tab.aggregate = streamView?.dataset.wireLiveView === "aggregate";
+        paintWireTab(tab);
+        $("#wire-result .wire-event-code")?.scrollTo(0, 0);
+        return;
+      }
+      if (event.target.closest("#wire-add-example")) {
+        const result = tab.session?.snapshot || tab.result;
+        const example =
+          result?.body ??
+          result?.events
+            ?.filter((item) => item.direction === "received")
+            .map((item) => item.data)
+            .join("\n\n");
+        if (example === undefined) return;
+        if (
+          tab.examples.length >= 10 ||
+          new TextEncoder().encode(example).length > 65536
+        )
+          throw Error("最多保存 10 个、每个不超过 64 KiB 的响应示例");
+        tab.examples.push(example);
+      } else {
+        const remove = event.target.closest("[data-wire-remove-example]");
+        if (!remove) return;
+        tab.examples.splice(Number(remove.dataset.wireRemoveExample), 1);
+      }
+      tab.dirty = true;
+      paintWireTab(tab);
+    },
+    root,
+  );
+  on("#wire-send", "click", () => sendExtraWire(tab), root);
+  on(
+    "#wire-cancel",
+    "click",
+    () => api("/cancel", "POST", { id: tab.running }),
+    root,
+  );
+  on(
+    "#wire-message-send",
+    "click",
+    () => tab.controller.send(wireMessage(tab.messages[tab.messageIndex])),
+    root,
+  );
+  on(
+    "#wire-add-message",
+    "click",
+    () => {
+      tab.messageIndex = tab.messages.length;
+      tab.messages.push({
+        name: "消息 " + (tab.messageIndex + 1),
+        format: "Text",
+        body: "",
+      });
+      tab.dirty = true;
+      render();
+    },
+    root,
+  );
+  on(
+    "#wire-new-method",
+    "click",
+    () => {
+      const child = makeExtraTab("tcp-method", undefined, {
+        parent: tab,
+        timeout: tab.timeout,
+        completion: tab.completion,
+        delimiterHex: tab.delimiterHex,
+      });
+      tab.children.push(child);
+      selectExtraTab(child);
+    },
+    root,
+  );
+  paintWireTab(tab);
 }
 function defaultRequest(name = "新建接口") {
   return {
@@ -1346,7 +2989,7 @@ function mark() {
   $("#save")?.classList.add("primary");
   $("#save-project")?.classList.add("primary");
   const s = $("#saved-state");
-  if (s) s.textContent = "● 未保存";
+  if (s) s.textContent = uiText("● 未保存");
 }
 async function save() {
   if (project) nativeRequestLifecycle.assertCanSave(project.id);
@@ -1412,7 +3055,7 @@ async function save() {
         project.runs = saved.runs;
       }
     }
-    toast(dirty ? "已保存本次快照，后续修改仍未保存" : "已保存到本地");
+    toast(uiText(dirty ? "已保存本次快照，后续修改仍未保存" : "已保存到本地"));
     return applied && { owner, applied, version };
   } catch (error) {
     const outcome = error?.projectCommitOutcome;
@@ -1502,7 +3145,7 @@ function rollbackProjectSave(error, rollback) {
 
 function collect() {
   const r = request();
-  if (!r || page !== "apis" || workspaceDocument()) return;
+  if (!r || page !== "apis" || workspaceDocument() || activeExtraTab) return;
   const responseDraftNotice = designResponseSettingsDrafts.notice(project);
   if (responseDraftNotice) throw Error(responseDraftNotice);
   for (const [selector, key] of [
@@ -1651,7 +3294,7 @@ async function openProject(
     page = "apis";
     search = "";
     searchType = "all";
-    mode = "debug";
+    mode = readWorkbenchSettings(workbenchStorage).requestMode;
     param = "body";
     responseTab = "body";
     helperOpen = false;
@@ -1666,6 +3309,8 @@ async function openProject(
   opened = current ? [current] : [];
   openedDocuments = [];
   activeDocumentId = null;
+  activeExtraTab = null;
+  workspaceTabOrder = [];
   documentModes.clear();
   dirty = false;
   response = null;
@@ -1703,28 +3348,37 @@ function previewDraftOwner() {
     },
   };
 }
-// The classic import modes stay independent. This review lane only consumes the
-// explicitly selected OpenAPI file, never the paste buffer or another project.
-function bindOpenAPIFileReview(shell) {
-  const button = shell.querySelector("#local-import-preview-file");
+// A review consumes the chosen file and keeps the source and destination bound
+// until confirmation. The classic import modes remain independent.
+function bindDefinitionFileReview(shell) {
+  const openapiButton = shell.querySelector("#local-import-preview-file");
+  const apipostButton = shell.querySelector("#local-import-preview-apipost");
   const file = shell.querySelector("#import-file");
   const mode = shell.querySelector("#import-mode");
   const status = shell.querySelector("#local-import-preview-status");
+  const inDialog = Boolean(shell.closest("#dialog"));
   let sourceGeneration = 0;
   for (const name of ["input", "change"])
     shell.addEventListener(name, () => sourceGeneration++);
-  button.addEventListener("click", async () => {
+  const previewFile = async (format, button) => {
     const selected = file.files[0];
-    if (button.disabled || mode.value !== "interfaces" || !selected) return;
+    const inputMode = mode.value,
+      apipost = format === "apipost";
+    if (
+      button.disabled ||
+      !selected ||
+      (inputMode !== "interfaces" && !(apipost && inputMode === "apipost-file"))
+    )
+      return;
     const source = sourceGeneration;
     const originalRevision = modalRevision;
-    const classicApply = $("#dialog-save");
+    const classicApply = $(inDialog ? "#dialog-save" : "#manual-import-submit");
     button.disabled = true;
     classicApply.disabled = true;
-    status.textContent = "正在读取并预览所选文件…";
+    status.textContent = uiText("正在读取并预览所选文件…");
     const isOriginal = () =>
       shell.isConnected &&
-      $("#dialog").open &&
+      $("#dialog").open === inDialog &&
       modalRevision === originalRevision;
     try {
       collect();
@@ -1734,14 +3388,18 @@ function bindOpenAPIFileReview(shell) {
       const opening = projectOpenRequestSequence;
       const importCheckpoint = projectImports.reloadCheckpoint();
       const nativeCheckpoint = nativeRequestLifecycle.reloadCheckpoint();
-      const assertOwner = (dialogRevision, beforeApply = true) => {
+      const assertOwner = (
+        dialogRevision,
+        beforeApply = true,
+        expectsDialog = true,
+      ) => {
         if (
           project !== owner ||
           (project.configRevision ?? project.revision) !== configRevision ||
           editVersion !== version ||
           projectOpenRequestSequence !== opening ||
           modalRevision !== dialogRevision ||
-          !$("#dialog").open
+          $("#dialog").open !== expectsDialog
         )
           throw Error("项目、草稿或导入窗口已变化，请重新预览");
         if (dirty || busy || saving)
@@ -1754,25 +3412,32 @@ function bindOpenAPIFileReview(shell) {
         }
       };
       const assertSource = () => {
-        assertOwner(originalRevision);
+        assertOwner(originalRevision, true, inDialog);
         if (
           !isOriginal() ||
           source !== sourceGeneration ||
-          mode.value !== "interfaces" ||
+          mode.value !== inputMode ||
           file.files[0] !== selected
         )
           throw Error("所选文件或导入方式已变化，请重新预览");
       };
       assertSource();
-      const input = await readOpenAPIReviewInput(selected);
+      const input = await readDefinitionFileReviewInput(selected, format);
       assertSource();
       const route = "/projects/" + owner.id;
       const preview = await api(route + "/import-preview", "POST", input);
       assertSource();
-      const allowed = assertOpenAPIReview(preview, configRevision);
-      const scope = allowed
-        ? openAPISelectionScope(input.document, preview)
-        : null;
+      const allowed = assertOpenAPIReview(
+        preview,
+        configRevision,
+        undefined,
+        apipost,
+      );
+      const scope = apipost
+        ? apipostFileSelectionScope(preview)
+        : allowed
+          ? openAPISelectionScope(input.document, preview)
+          : null;
       const initialKeys = scope ? [...scope.labels.keys()] : null;
       const canApply =
         allowed &&
@@ -1781,7 +3446,7 @@ function bindOpenAPIFileReview(shell) {
       let pending = canApply ? { input, preview, keys: initialKeys } : null;
       let reviewRevision, choices;
       modal(
-        "预览 Swagger / OpenAPI",
+        apipost ? "预览 Apipost" : "预览 Swagger / OpenAPI",
         openAPIReviewMarkup({
           projectName: owner.name,
           fileName: selected.name,
@@ -1841,7 +3506,7 @@ function bindOpenAPIFileReview(shell) {
               modalRevision === reviewRevision &&
               alert?.isConnected
             ) {
-              alert.textContent = error.message;
+              alert.textContent = uiText(error.message);
               // The shared modal resets the button after its callback rejects.
               setTimeout(() => {
                 if (
@@ -1859,13 +3524,19 @@ function bindOpenAPIFileReview(shell) {
         () => {
           pending = null;
           choices?.lock();
-          $("#import")?.focus();
+          if (inDialog) $("#import")?.focus();
+          else if (shell.isConnected) {
+            button.disabled = false;
+            classicApply.disabled = false;
+            button.focus();
+          }
         },
       );
       reviewRevision = modalRevision;
       $("#dialog-save").disabled = !canApply;
       if (scope) {
         choices = bindOpenAPISelection($(".openapi-file-review"), canApply, {
+          apipost,
           invalidate() {
             pending = null;
             $("#dialog-save").disabled = true;
@@ -1876,7 +3547,7 @@ function bindOpenAPIFileReview(shell) {
             const plan = await api(route + "/import-preview", "POST", scoped);
             assertOwner(reviewRevision);
             const excluded = assertOpenAPISubsetPlan(scope, keys, plan);
-            if (!assertOpenAPIReview(plan, configRevision, excluded))
+            if (!assertOpenAPIReview(plan, configRevision, excluded, apipost))
               throw Error("所选范围包含不可导入的变更；未导入任何内容");
             return { input: scoped, preview: plan, keys };
           },
@@ -1888,18 +3559,29 @@ function bindOpenAPIFileReview(shell) {
       }
       $(".openapi-file-review").focus();
     } catch (error) {
-      if (isOriginal()) status.textContent = error.message;
+      if (isOriginal()) status.textContent = uiText(error.message);
     } finally {
       if (isOriginal()) {
         button.disabled = false;
         classicApply.disabled = false;
       }
     }
-  });
+  };
+  openapiButton.onclick = () => previewFile("openapi", openapiButton);
+  apipostButton.onclick = () => previewFile("apipost", apipostButton);
+  return () => previewFile("apipost", $("#manual-import-submit"));
 }
 function openScopedDefinitionExport() {
   const context = previewDraftOwner();
   const resources = scopedExportResources(context.owner);
+  const errorRegion =
+    '<p class="field-error" id="scoped-export-error" role="alert" hidden></p>';
+  const feedback = (message) => {
+    const panel = $("#scoped-export-error");
+    if (!panel) return;
+    panel.textContent = message;
+    panel.hidden = !message;
+  };
   const assertCurrent = () => {
     context.assertCurrent();
     if (dirty)
@@ -1907,8 +3589,9 @@ function openScopedDefinitionExport() {
   };
   modal(
     "选择定义导出（不是完整备份）",
-    scopedExportSelectionHTML(resources),
+    scopedExportSelectionHTML(resources) + errorRegion,
     async () => {
+      feedback("");
       assertCurrent();
       const input = readScopedExportInput($("#dialog-content"), resources);
       const fingerprint = JSON.stringify(input);
@@ -1928,8 +3611,9 @@ function openScopedDefinitionExport() {
       let attempted = false;
       modal(
         "确认导出范围与依赖",
-        scopedExportConfirmationHTML(preview, resources),
+        scopedExportConfirmationHTML(preview, resources) + errorRegion,
         async () => {
+          feedback("");
           assertCurrent();
           if (!$("#scoped-export-accept").checked)
             throw Error("请先明确接受范围、依赖及敏感信息警告");
@@ -1953,15 +3637,27 @@ function openScopedDefinitionExport() {
           );
         },
         "下载所选定义",
+        undefined,
+        feedback,
       );
       context.bindDialog();
     },
     "预览范围",
+    undefined,
+    feedback,
   );
   context.bindDialog();
   bindScopedExportSelection($("#dialog-content"));
 }
-function modal(title, html, onSave, label = "确定", afterClose) {
+function modal(
+  title,
+  html,
+  onSave,
+  label = "确定",
+  afterClose,
+  onError = toast,
+  alternate,
+) {
   curlPreview.dismiss();
   const d = $("#dialog"),
     revision = ++modalRevision;
@@ -1985,7 +3681,7 @@ function modal(title, html, onSave, label = "确定", afterClose) {
       "cancel",
       (event) => {
         event.preventDefault();
-        closeThisModal();
+        if (!alternate || !submitting) closeThisModal();
       },
       options,
     );
@@ -1993,37 +3689,58 @@ function modal(title, html, onSave, label = "确定", afterClose) {
       "submit",
       (event) => {
         event.preventDefault();
-        closeThisModal(event.submitter?.value);
+        if (!alternate || !submitting) closeThisModal(event.submitter?.value);
       },
       options,
     );
   }
-  $("#dialog-save").disabled = false;
-  $("#dialog-title").textContent = title;
+  const saveButton = $("#dialog-save"),
+    alternateButton = $("#dialog-alternate");
+  saveButton.disabled = false;
+  alternateButton.hidden = !alternate;
+  alternateButton.disabled = false;
+  alternateButton.textContent = alternate ? uiText(alternate.label) : "";
+  $("#dialog-title").textContent = uiText(title);
   $("#dialog-content").innerHTML = html;
   for (const button of $("#dialog-content").querySelectorAll("button"))
     button.type = "button";
-  $("#dialog-save").textContent = label;
-  $("#dialog-save").onclick = async () => {
+  saveButton.textContent = uiText(label);
+  d.querySelector('footer [value="cancel"]').textContent = uiText("取消");
+  d.querySelector('header [value="cancel"]').setAttribute(
+    "aria-label",
+    uiText("关闭"),
+  );
+  const submit = async (action) => {
     if (submitting) return;
     submitting = true;
-    $("#dialog-save").disabled = true;
+    saveButton.disabled = true;
+    alternateButton.disabled = true;
     try {
-      await onSave();
+      await action();
       closeThisModal();
     } catch (e) {
-      if (modalRevision === revision) toast(e.message);
+      if (modalRevision === revision) onError(e.message);
     } finally {
       submitting = false;
-      if (modalRevision === revision) $("#dialog-save").disabled = false;
+      if (modalRevision === revision) {
+        saveButton.disabled = false;
+        alternateButton.disabled = false;
+      }
     }
   };
+  saveButton.onclick = () => submit(onSave);
+  alternateButton.onclick = alternate ? () => submit(alternate.action) : null;
   d.showModal();
   $("#dialog-content input")?.focus();
 }
 const jsonEditor = (value, id = "modal-json") =>
   `<textarea id="${id}" spellcheck="false">${esc(JSON.stringify(value, null, 2))}</textarea>`;
 function nav() {
+  const section = ["grpc", "socketio", "protocols"].includes(page)
+    ? "apis"
+    : page === "database-manager"
+      ? "dictionary"
+      : page;
   return [
     ["history", "◷", "最近"],
     ["apis", "▤", "APIs"],
@@ -2031,13 +3748,10 @@ function nav() {
     ["dictionary", "♧", "字典"],
     ["settings", "⚙", "配置"],
     ["git", "⑂", "Git"],
-    ["grpc", "↗", "gRPC"],
-    ["socketio", "↗", "Socket.IO"],
   ]
     .map(([key, icon, title]) => {
-      const active =
-        page === key || (key === "dictionary" && page === "database-manager");
-      return `<button data-page="${key}" class="${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} title="${title}"><span class="icon">${lineIcon(icon)}</span>${title}</button>`;
+      const active = section === key;
+      return `<button data-page="${key}" class="${active ? "active" : ""}" ${active ? 'aria-current="page"' : ""} title="${uiText(key === "git" ? "在项目位置打开终端" : title)}"><span class="icon">${lineIcon(icon)}</span>${uiText(title)}</button>`;
     })
     .join("");
 }
@@ -2046,19 +3760,1459 @@ function tree() {
     project,
     search,
     searchType,
-    page,
+    page: apiWorkspaceVisible() ? "apis" : page,
     current,
     activeDocumentId: workspaceDocument()?.id,
+    activeExtraTab: visibleExtraTab() && {
+      kind:
+        visibleExtraTab().type === "tcp-method"
+          ? "tcp"
+          : visibleExtraTab().type,
+      id: visibleExtraTab().state?.selectedId || visibleExtraTab().id,
+      path: visibleExtraTab().path,
+    },
     selectedProtocolId,
+    unlistedWorkspaceDrafts,
     collapsedFolders,
   });
 }
 
+function projectRefreshButton() {
+  const history = page === "history";
+  const label = uiText(history ? "重新加载项目记录" : "刷新数据");
+  return `<button type="button" id="${history ? "history-project-reload" : "project-reload"}" class="ghost project-reload" aria-label="${label}" title="${label}"${busy || saving || !project ? " disabled" : ""}>${lineIcon("restart")}</button>`;
+}
+
+const compactModeLabel = () => uiText(compactUI ? "普通模式" : "精简模式");
+function syncDesktopOverlay(theme) {
+  if (!window.desktop?.windowsOverlay) return;
+  document.documentElement.classList.add("desktop-window-controls");
+  window.desktop.setWindowOverlayTheme(theme).catch(() => {});
+}
+
+function adoptProjectSaveMetadata(owner, saved) {
+  for (const field of [
+    "revision",
+    "configRevision",
+    "_diskFingerprint",
+    "updatedAt",
+    "history",
+    "runs",
+  ])
+    owner[field] = saved[field];
+  const summary = projects.find(({ id }) => id === saved.id);
+  if (summary)
+    Object.assign(summary, { name: saved.name, updatedAt: saved.updatedAt });
+}
+
+async function writeProjectPreference(
+  projectId,
+  key,
+  produce,
+  { adopt, verify, changed, redraw = true } = {},
+) {
+  if (project?.id !== projectId || saving || busy)
+    throw Error("请等待当前操作结束，再保存此设置");
+  nativeRequestLifecycle.assertCanSave(projectId);
+  collect();
+  const owner = project;
+  const operation = projectImports.beginSave(projectId);
+  const version = editVersion;
+  const path = "/projects/" + projectId;
+  const configVersion = (item) => item.configRevision ?? item.revision ?? 0;
+  const fieldOwner = (item) =>
+    ["documentShares", "statuses"].includes(key) ? item.settings : item;
+  let committing = false;
+  saving = true;
+  try {
+    const snapshot = await api(path);
+    if (
+      project !== owner ||
+      editVersion !== version ||
+      configVersion(snapshot) !== configVersion(owner) ||
+      snapshot._diskFingerprint !== owner._diskFingerprint
+    )
+      throw Error("项目已有其他修改，请刷新项目后重试");
+    const target = fieldOwner(snapshot);
+    const before = JSON.stringify(target[key]);
+    const next = produce(snapshot);
+    if (JSON.stringify(next) === before && !changed?.()) {
+      adopt?.(next, owner, snapshot);
+      return;
+    }
+    target[key] = next;
+    snapshot.history = [];
+    snapshot.runs = [];
+    committing = true;
+    const persisted = await api(path, "PUT", snapshot);
+    assertProjectSaveReceipt(persisted, snapshot);
+    const value = fieldOwner(persisted)[key];
+    const matches =
+      verify?.(value, persisted) ??
+      JSON.stringify(value) === JSON.stringify(next);
+    if (project !== owner || !matches) throw Error("项目设置的保存回执不完整");
+    if (adopt) adopt(value, owner, persisted);
+    else fieldOwner(owner)[key] = value;
+    adoptProjectSaveMetadata(owner, persisted);
+  } catch (error) {
+    if (
+      committing &&
+      error.projectCommitOutcome?.commit_outcome !== "not_committed"
+    ) {
+      operation.requireReconciliation();
+      throw Error(
+        uiText("设置保存结果未确认，请刷新项目核对。 {detail}", {
+          detail: uiText(error.message),
+        }),
+      );
+    }
+    throw error;
+  } finally {
+    operation.finish();
+    saving = false;
+    if (redraw) render(true);
+  }
+}
+
+async function changeProjectStatus(owner, action, id, data) {
+  if (project !== owner) throw Error("项目已变化，请重新选择状态");
+  let replacement;
+  const reassign = (snapshot) => {
+    if (action !== "remove") return;
+    for (const item of [
+      ...snapshot.requests,
+      ...snapshot.documents,
+      ...(snapshot.protocols || []),
+      ...(snapshot.settings?.grpcDefinitions || []),
+      ...(snapshot.settings?.socketioDefinitions || []),
+    ])
+      if (!item.deletedAt && item.statusId === id) item.statusId = replacement;
+  };
+  await writeProjectPreference(
+    owner.id,
+    "statuses",
+    (snapshot) => {
+      const statuses = interfaceStatuses(snapshot.settings);
+      const defaultStatus = interfaceDefaultStatus(statuses);
+      if (action === "add") {
+        if (statuses.length >= 100) throw Error("接口状态最多可保存 100 个");
+        return [
+          ...statuses,
+          { id, ...data, ...(statuses.length ? {} : { isDefault: true }) },
+        ];
+      }
+      if (!statuses.some((item) => item.id === id))
+        throw Error("状态已变化，请重新选择");
+      if (action === "default")
+        return statuses.map(({ isDefault, ...item }) =>
+          item.id === id ? { ...item, isDefault: true } : item,
+        );
+      if (id === defaultStatus?.id) throw Error("默认状态不能删除");
+      replacement = defaultStatus?.id || "";
+      reassign(snapshot);
+      return statuses.filter((item) => item.id !== id);
+    },
+    {
+      redraw: false,
+      adopt(statuses, draft) {
+        draft.settings.statuses = statuses;
+        reassign(draft);
+      },
+    },
+  );
+  render(true);
+  $("#interface-status-add")?.focus({ preventScroll: true });
+}
+
+function directoryDestination(owner, except) {
+  return directoryOptions(owner)
+    .filter(
+      ([path]) =>
+        !except || (path !== except && !path.startsWith(except + "/")),
+    )
+    .map(([path, name]) => `<option value="${esc(path)}">${esc(name)}</option>`)
+    .join("");
+}
+
+function restoreDirectoryControl(opener) {
+  const selector = opener.dataset.directoryCommand
+    ? `[data-directory-command="${opener.dataset.directoryCommand}"]`
+    : `[data-folder-menu="${CSS.escape(opener.dataset.folderMenu)}"]`;
+  const control = opener.isConnected ? opener : $(selector);
+  if (control && !control.closest("[hidden]"))
+    control.focus({ preventScroll: true });
+  else
+    (
+      $('[data-directory-command="refresh"]') || $(".tab.selected .tab-switch")
+    )?.focus({ preventScroll: true });
+}
+
+async function readDirectoryList(tab, list, opener) {
+  const owner = project;
+  const intent = projectOpenRequestSequence;
+  const saved = await api("/projects/" + owner.id);
+  if (
+    !list.isConnected ||
+    visibleExtraTab() !== tab ||
+    project !== owner ||
+    intent !== projectOpenRequestSequence
+  )
+    return;
+  if (
+    saved?.id !== owner.id ||
+    !Number.isSafeInteger(saved.configRevision) ||
+    typeof saved._diskFingerprint !== "string" ||
+    !Array.isArray(saved.requests) ||
+    !Array.isArray(saved.folders)
+  )
+    throw Error("接口列表刷新失败，返回数据不完整");
+  if (saved.archived) throw Error("项目已归档，请重新加载项目");
+  if (
+    saved.configRevision === owner.configRevision &&
+    saved._diskFingerprint === owner._diskFingerprint
+  )
+    return saved;
+  const tabs = [...projectExtraTabs().values()];
+  const folders = new Set(directoryOptions(saved).map(([path]) => path));
+  const changedFolderDraft = tabs.some(
+    (entry) =>
+      entry.type === "folder" &&
+      entry.dirty &&
+      entry.path &&
+      (!folders.has(entry.path) ||
+        folderSettingMaps.some(
+          (key) =>
+            JSON.stringify(owner.settings?.[key]?.[entry.path]) !==
+            JSON.stringify(saved.settings?.[key]?.[entry.path]),
+        )),
+  );
+  if (
+    busy ||
+    saving ||
+    dirty ||
+    changedFolderDraft ||
+    graphqlDrafts.hasProject(owner) ||
+    debugExampleDrafts.pending(owner.requests) ||
+    httpPreWaitDrafts.pending(owner.requests) ||
+    tabs.some(
+      (entry) =>
+        entry.type !== "folder" &&
+        (entry.running || entry.dirty || entry.state?.draftDirty),
+    )
+  )
+    throw Error("项目已有其他修改，当前草稿已保留。请处理草稿后再刷新接口列表");
+  nativeRequestLifecycle.assertCanSave(owner.id);
+  projectImports.assertCanSave(owner.id);
+  const focus = document.activeElement === opener;
+  const scroll = list.querySelector(".directory-table-wrap").scrollLeft;
+  const previousRequests = new Map(
+    owner.requests.map((request) => [request.id, request]),
+  );
+  saved.requests = saved.requests.map((request) => {
+    const previous = previousRequests.get(request.id);
+    return JSON.stringify(previous) === JSON.stringify(request)
+      ? previous
+      : request;
+  });
+  project = saved;
+  for (const entry of tabs) {
+    if (entry.type !== "folder" || entry.dirty || !entry.path) continue;
+    entry.name = folderDisplayName(entry.path, saved.settings);
+    entry.serviceId = saved.settings?.folderServices?.[entry.path] || "";
+    entry.description = saved.settings?.folderDescriptions?.[entry.path] || "";
+  }
+  render(true);
+  const table = $(".directory-table-wrap");
+  if (table) table.scrollLeft = scroll;
+  if (focus) restoreDirectoryControl(opener);
+}
+
+async function saveDirectoryRowField(
+  owner,
+  items,
+  field,
+  value,
+  { redraw = true } = {},
+) {
+  const expected = new Map();
+  let changed = false;
+  const find = (project, row) =>
+    directoryResourceList(project, row.kind).find(
+      (item) => item.id === row.id && !item.deletedAt,
+    );
+  await writeProjectPreference(
+    owner.id,
+    "requests",
+    (snapshot) => {
+      if (field === "statusId") {
+        snapshot.settings.statuses ??= structuredClone(
+          defaultInterfaceStatuses,
+        );
+        if (!snapshot.settings.statuses.some(({ id }) => id === value))
+          throw Error("选中的状态尚未保存或已删除");
+      } else if (
+        field === "folder" &&
+        value &&
+        !directoryOptions(snapshot).some(([path]) => path === value)
+      ) {
+        throw Error("目标目录已变化，请重新选择");
+      }
+      for (const row of items) {
+        const target = find(snapshot, row);
+        if (!target) throw Error("勾选的接口已变化，请重新选择");
+        const next = typeof value === "function" ? value(target[field]) : value;
+        if (JSON.stringify(next) !== JSON.stringify(target[field]))
+          changed = true;
+        target[field] = next;
+        expected.set(row.rowKey, next);
+      }
+      return snapshot.requests;
+    },
+    {
+      redraw,
+      changed: () => changed,
+      verify: (_, saved) =>
+        items.every((row) => {
+          const target = find(saved, row);
+          return (
+            target &&
+            JSON.stringify(target[field]) ===
+              JSON.stringify(expected.get(row.rowKey))
+          );
+        }),
+      adopt: (_, draft, saved) => {
+        for (const row of items) {
+          const target = find(draft, row);
+          if (target) target[field] = expected.get(row.rowKey);
+        }
+        if (field === "statusId" && draft.settings.statuses === undefined)
+          draft.settings.statuses = saved.settings.statuses;
+      },
+    },
+  );
+}
+
+async function commitDirectoryOperation(
+  owner,
+  commit,
+  verify,
+  apply,
+  { preserveDraft = false } = {},
+) {
+  if (project !== owner || busy || saving)
+    throw Error("项目或操作已变化，请重新选择");
+  collect();
+  if (!preserveDraft) {
+    if (dirty) throw Error("请先保存当前项目草稿，再操作目录资源");
+    if (graphqlDrafts.hasProject(owner)) throw Error(unappliedGraphQL);
+    if (debugExampleDrafts.pending(owner.requests))
+      throw Error("请先修正或撤回无效的响应示例正文");
+    if (httpPreWaitDrafts.pending(owner.requests)) throw Error(waitDraftError);
+  }
+  nativeRequestLifecycle.assertCanSave(owner.id);
+  const operation = projectImports.beginSave(owner.id);
+  const version = editVersion;
+  const path = "/projects/" + owner.id;
+  const configRevision = owner.configRevision ?? owner.revision ?? 0;
+  saving = true;
+  try {
+    const persisted = await commit(path, configRevision);
+    assertProjectSaveReceipt(
+      persisted,
+      preserveDraft
+        ? { id: owner.id, revision: owner.revision, configRevision }
+        : owner,
+    );
+    if (
+      project !== owner ||
+      (!preserveDraft && editVersion !== version) ||
+      !verify(persisted)
+    )
+      throw Error("目录操作回执不完整或草稿已变化");
+    if (preserveDraft) {
+      apply?.(persisted);
+      adoptProjectSaveMetadata(owner, persisted);
+    } else {
+      const currentRequests = new Map(
+        owner.requests.map((item) => [item.id, item]),
+      );
+      for (const request of persisted.requests) {
+        const previous = currentRequests.get(request.id);
+        const auth = debugAuthDrafts.get(previous);
+        if (
+          auth &&
+          JSON.stringify(request.auth) === JSON.stringify(previous.auth)
+        )
+          debugAuthDrafts.set(request, auth);
+      }
+      project = persisted;
+      apply?.(persisted);
+    }
+  } catch (error) {
+    if (
+      !error.projectCommitOutcome ||
+      error.projectCommitOutcome.commit_outcome === "unknown" ||
+      (preserveDraft &&
+        error.projectCommitOutcome.commit_outcome !== "not_committed")
+    ) {
+      operation.requireReconciliation();
+      throw Error("目录操作结果未确认，请刷新项目核对。 " + error.message);
+    }
+    throw error;
+  } finally {
+    operation.finish();
+    saving = false;
+    render(true);
+  }
+}
+
+async function pasteDirectoryInto(owner, folder, text) {
+  let added;
+  await commitDirectoryOperation(
+    owner,
+    async (path, configRevision) => {
+      const receipt = await api(path + "/directory-clipboard", "POST", {
+        folder,
+        text,
+        configRevision,
+        fingerprint: owner._diskFingerprint,
+      });
+      added = receipt.added;
+      return receipt.project;
+    },
+    (saved) =>
+      Array.isArray(added?.folders) &&
+      Array.isArray(added.renamed) &&
+      added.folders.every(
+        (path) =>
+          saved.folders.includes(path) &&
+          (!folder || path.startsWith(folder + "/")),
+      ) &&
+      added.renamed.every((path) => added.folders.includes(path)) &&
+      directoryClipboardFields.every(
+        (key) =>
+          Array.isArray(added[key]) &&
+          added[key].every((id) =>
+            directoryClipboardField(saved, key)?.[key]?.some(
+              (item) =>
+                item.id === id &&
+                (!folder || insideDirectory(item.folder, folder)),
+            ),
+          ),
+      ),
+    (saved) => {
+      for (const path of added.folders)
+        collapsedFolders.add(owner.id + ":" + path);
+      owner.folders = [...new Set([...owner.folders, ...added.folders])];
+      const paths = new Set(added.folders);
+      for (const key of folderSettingMaps) {
+        const entries = Object.entries(saved.settings?.[key] || {}).filter(
+          ([path]) => paths.has(path),
+        );
+        if (entries.length)
+          owner.settings[key] = {
+            ...owner.settings[key],
+            ...Object.fromEntries(entries),
+          };
+      }
+      for (const key of directoryClipboardFields) {
+        if (!added[key].length) continue;
+        const ids = new Set(added[key]);
+        const field = directoryClipboardField(owner, key);
+        field[key] = [
+          ...(field[key] || []),
+          ...directoryClipboardField(saved, key)[key].filter(({ id }) =>
+            ids.has(id),
+          ),
+        ];
+      }
+      const copiedProtocolIds = new Set(
+        directoryClipboardProtocolFields.flatMap((key) => added[key]),
+      );
+      for (const key of directoryProtocolMaps) {
+        const entries = Object.entries(saved.settings?.[key] || {}).filter(
+          ([id]) => copiedProtocolIds.has(id),
+        );
+        if (entries.length)
+          owner.settings[key] = {
+            ...owner.settings[key],
+            ...Object.fromEntries(entries),
+          };
+      }
+      const copiedRequestIds = new Set(added.requests);
+      if (
+        owner.settings.nativeInheritance &&
+        saved.settings.nativeInheritance
+      ) {
+        const graph = saved.settings.nativeInheritance;
+        owner.settings.nativeInheritance.folders.push(
+          ...graph.folders.filter((f) => paths.has(f.path)),
+        );
+        owner.settings.nativeInheritance.bindings.push(
+          ...graph.bindings.filter((b) => copiedRequestIds.has(b.requestId)),
+        );
+      }
+      const queryEntries = saved.literalQueryEditor?.entries.filter(
+        ({ requestId }) => copiedRequestIds.has(requestId),
+      );
+      if (queryEntries?.length)
+        owner.literalQueryEditor = {
+          version: 1,
+          projectId: owner.id,
+          entries: [
+            ...(owner.literalQueryEditor?.entries || []),
+            ...queryEntries,
+          ],
+        };
+    },
+    { preserveDraft: true },
+  );
+  toast(uiText("粘贴成功"));
+}
+
+function openDirectoryPastePrompt(owner, folder, restoreFocus) {
+  const revision = modalRevision + 1;
+  modal(
+    "粘贴接口/文本",
+    uiHTML(
+      '<p class="muted">浏览器限制了读取剪贴板。请在下方粘贴目录或接口数据。</p><label for="directory-paste-text">剪贴板内容</label><textarea id="directory-paste-text" rows="6" spellcheck="false"></textarea><p id="directory-paste-error" class="field-error" role="alert" hidden></p>',
+    ),
+    () => {
+      if (project !== owner || modalRevision !== revision || !$("#dialog").open)
+        throw Error("目录或项目已变化，请重新打开菜单");
+      const text = $("#directory-paste-text").value;
+      if (!isDirectoryClipboard(text)) throw Error("剪贴板中暂无目录信息");
+      return pasteDirectoryInto(owner, folder, text);
+    },
+    "粘贴",
+    restoreFocus,
+    (message) => {
+      const feedback = $("#directory-paste-error");
+      if (!feedback) return;
+      feedback.textContent = uiText(message);
+      feedback.hidden = false;
+    },
+  );
+  const field = $("#directory-paste-text");
+  field.addEventListener("input", () => {
+    $("#directory-paste-error").hidden = true;
+  });
+  field.focus();
+}
+
+async function moveDirectoryRows(owner, items, folder) {
+  if (items.every((item) => item.folder === folder)) return;
+  if (
+    !items.some((item) => item.nativeInheritance) &&
+    items.every(({ kind }) => kind === "http")
+  ) {
+    await saveDirectoryRowField(owner, items, "folder", folder);
+    return;
+  }
+  if (folder && !directoryOptions(owner).some(([path]) => path === folder))
+    throw Error("目标目录已变化，请重新选择");
+  const find = (snapshot, item) =>
+    directoryResourceList(snapshot, item.kind).find(
+      (candidate) => candidate.id === item.id && !candidate.deletedAt,
+    );
+  if (!items.every((item) => find(owner, item)))
+    throw Error("勾选的接口已变化，请重新选择");
+  const movedProtocols = new Set(
+    items.filter(({ kind }) => kind !== "http").map(({ id }) => id),
+  );
+  const openProtocols = [...movedProtocols]
+    .map((id) => projectExtraTabs().get(id))
+    .filter(Boolean);
+  if (openProtocols.some((tab) => tab.dirty || tab.running))
+    throw Error("请先保存或结束所选协议标签的当前操作");
+  const binding = items[0].nativeInheritance;
+  const parentId =
+    !binding || !folder
+      ? "0"
+      : owner.settings.nativeInheritance.folders.find(
+          ({ path }) => path === folder,
+        )?.sourceId;
+  if (!parentId) throw Error("目标目录不属于原生继承图");
+  await commitDirectoryOperation(
+    owner,
+    (path, configRevision) => {
+      if (binding) {
+        return api(path + "/native-inheritance-edit", "POST", {
+          configRevision,
+          operation: { type: "move-request", requestId: items[0].id, parentId },
+        });
+      }
+      const next = structuredClone(owner);
+      for (const item of items) {
+        find(next, item).folder = folder;
+        if (item.kind === "tcp")
+          for (const child of next.protocols)
+            if (next.settings?.tcpWorkspaces?.[child.id]?.parentId === item.id)
+              child.folder = folder;
+      }
+      return api(path, "PUT", { ...next, history: [], runs: [] });
+    },
+    (saved) => items.every((item) => find(saved, item)?.folder === folder),
+    () => {
+      for (const tab of openProtocols) {
+        tab.folder = folder;
+        const saved = directoryResourceList(
+          project,
+          tab.type === "tcp-method" ? "tcp" : tab.type,
+        ).find(({ id }) => id === (tab.state?.selectedId || tab.id));
+        if (saved) tab.definition = saved;
+      }
+    },
+  );
+}
+
+async function trashDirectoryResources(
+  owner,
+  targetIds,
+  nativeOperation,
+  afterCommit,
+  separateRows = false,
+) {
+  const usesBatch = nativeOperation?.type !== "recycle-requests";
+  const existing = new Set(owner.apiResourceTrash?.batches.map(({ id }) => id));
+  const verify = (saved) => {
+    if (!usesBatch)
+      return targetIds.every((target) =>
+        saved.requests.some(({ id, deletedAt }) => id === target && deletedAt),
+      );
+    const added = (saved.apiResourceTrash?.batches || []).filter(
+      ({ id }) => !existing.has(id),
+    );
+    const selected = new Set(added.flatMap((batch) => batch.selectedTargetIds));
+    if (separateRows) {
+      for (const batch of added)
+        for (const entry of batch.protocolDefinitions || [])
+          if (targetIds.includes(entry.definition.id))
+            selected.add(entry.definition.id);
+    }
+    return (
+      selected.size === targetIds.length &&
+      targetIds.every((id) => selected.has(id))
+    );
+  };
+  await commitDirectoryOperation(
+    owner,
+    (path, configRevision) =>
+      nativeOperation
+        ? api(path + "/native-inheritance-edit", "POST", {
+            configRevision,
+            operation: nativeOperation,
+          })
+        : api(path + "/api-resource-trash", "POST", {
+            configRevision,
+            targetIds,
+            ...(separateRows ? { separateRows: true } : {}),
+          }),
+    verify,
+    () => {
+      if (
+        !project.requests.some(
+          ({ id, deletedAt }) => id === current && !deletedAt,
+        )
+      )
+        current = project.requests.find(({ deletedAt }) => !deletedAt)?.id;
+      response = responses.get(project.id + ":" + current) || null;
+      afterCommit?.();
+    },
+  );
+  toast("已移到回收站");
+}
+
+function openDirectoryBatchAction(action, items, opener) {
+  if (!items.length || $("#dialog").open) return;
+  const owner = project;
+  const listing = visibleExtraTab()?.directoryList;
+  const restoreFocus = () => {
+    if (project?.id === owner.id) restoreDirectoryControl(opener);
+  };
+  const ids = new Set(items.map(({ id }) => id));
+  const httpOnly = items.every(({ kind }) => kind === "http");
+  const graph = owner.settings?.nativeInheritance;
+  const bound = items.filter(({ nativeInheritance }) => nativeInheritance);
+  const dialogRevision = modalRevision + 1;
+  const assertCurrent = () => {
+    if (
+      project !== owner ||
+      modalRevision !== dialogRevision ||
+      !$("#dialog").open
+    )
+      throw Error("目录或项目已变化，请重新选择");
+  };
+  if (action === "export") return openDirectoryExport(items, restoreFocus);
+  if (action === "move") {
+    const movable = new Set(
+      graph || owner.settings?.apipostProtocolSources?.length
+        ? []
+        : items
+            .filter(({ kind }) => kind !== "http")
+            .map(({ rowKey }) => rowKey),
+    );
+    const supported = bound.length
+      ? items.length === 1 && httpOnly
+      : items.every(
+          ({ kind, rowKey }) => kind === "http" || movable.has(rowKey),
+        );
+    modal(
+      "移动",
+      uiHTML`<select id="directory-batch-destination" aria-label="目标目录">${directoryDestination(owner)}</select>${supported ? "" : uiHTML('<p class="muted">所选资源的批量移动尚未接入。</p>')}`,
+      async () => {
+        assertCurrent();
+        const folder = $("#directory-batch-destination").value;
+        await moveDirectoryRows(owner, items, folder);
+        for (const { rowKey } of items) listing?.selected.delete(rowKey);
+        render(true);
+        toast("已移动接口");
+      },
+      "确定",
+      restoreFocus,
+    );
+    $("#dialog-save").disabled = !supported;
+    $("#directory-batch-destination").focus();
+    return;
+  }
+  if (action === "trash") {
+    const supported = !graph || (httpOnly && bound.length === items.length);
+    modal(
+      "删除接口",
+      `<p>确定将选中的 ${items.length} 个接口移到回收站？</p>${supported ? "" : uiHTML('<p class="muted">所选资源的批量回收尚未接入。</p>')}`,
+      () => {
+        assertCurrent();
+        const requestIds = [...ids];
+        const tabs = projectExtraTabs();
+        const closing = [...tabs.values()].filter(
+          (tab) =>
+            tab.type !== "folder" &&
+            (ids.has(tab.id) ||
+              ids.has(tab.parent?.id) ||
+              ids.has(tab.state?.selectedId)),
+        );
+        if (
+          closing.some(
+            (tab) =>
+              tab.dirty ||
+              tab.state?.draftDirty ||
+              tab.running ||
+              tab.state?.pending ||
+              tab.state?.stopPending ||
+              tab.session?.canStop ||
+              tab.session?.phase?.startsWith("uncertain") ||
+              ["connecting", "open"].includes(tab.state?.session?.state),
+          )
+        )
+          throw Error("请先保存协议草稿并结束相关连接，再移到回收站");
+        return trashDirectoryResources(
+          owner,
+          requestIds,
+          graph ? { type: "recycle-requests", requestIds } : undefined,
+          () => {
+            for (const tab of closing) {
+              tabs.delete(tab.id);
+              sessionStorage.removeItem(
+                "local-api-workspace-session:" + owner.id + ":" + tab.id,
+              );
+            }
+            opened = opened.filter((id) => !ids.has(id));
+          },
+          !graph && requestIds.length > 1,
+        );
+      },
+      "确定",
+      restoreFocus,
+    );
+    $("#dialog-save").disabled = !supported;
+    $('#dialog footer button[value="cancel"]').focus();
+    return;
+  }
+  const status = action === "status";
+  const addingTags = action === "tag-add";
+  const choices = status
+    ? interfaceStatuses(owner.settings).map(({ id, name }) => ({
+        value: id,
+        name,
+      }))
+    : [
+        ...new Set(
+          (addingTags
+            ? [
+                ...owner.requests.filter(({ deletedAt }) => !deletedAt),
+                ...(owner.protocols || []),
+                ...(owner.settings?.grpcDefinitions || []),
+                ...(owner.settings?.socketioDefinitions || []),
+              ]
+            : items
+          )
+            .flatMap(({ tags }) => (Array.isArray(tags) ? tags : []))
+            .filter((tag) => typeof tag === "string"),
+        ),
+      ]
+        .sort((a, b) => a.localeCompare(b, "zh-CN"))
+        .map((name) => ({ value: name, name }));
+  const label = status ? "状态" : "标签";
+  const title = {
+    status: "修改状态",
+    "tag-add": "增加标签",
+    "tag-remove": "删除标签",
+  }[action];
+  let selection = [];
+  modal(
+    title,
+    directoryPickerHTML(label, choices, {
+      multiple: !status,
+      creatable: addingTags,
+    }),
+    async () => {
+      assertCurrent();
+      if (!selection.length) throw Error("请选择可用的" + label);
+      if (status) {
+        await saveDirectoryRowField(owner, items, "statusId", selection[0], {
+          redraw: false,
+        });
+      } else {
+        const chosen = new Set(selection);
+        await saveDirectoryRowField(
+          owner,
+          items,
+          "tags",
+          (current = []) =>
+            normalizeInterfaceTags(
+              addingTags
+                ? [...new Set([...current, ...chosen])]
+                : current.filter((tag) => !chosen.has(tag)),
+            ),
+          { redraw: false },
+        );
+      }
+      for (const { rowKey } of items) listing?.selected.delete(rowKey);
+      render(true);
+      toast(status ? "已修改状态" : addingTags ? "已增加标签" : "已删除标签");
+    },
+    "确定",
+    restoreFocus,
+  );
+  $("#dialog-save").disabled = true;
+  bindDirectoryPicker($(".directory-picker"), (values) => {
+    selection = values;
+    $("#dialog-save").disabled = !values.length;
+  });
+}
+
+function openDirectoryExport(items, restoreFocus) {
+  const context = previewDraftOwner();
+  const resources = scopedExportResources(context.owner);
+  const selectedFormat = () => {
+    const format = $('input[name="directory-export-format"]:checked').value;
+    return format === "openapi"
+      ? $('input[name="directory-swagger-version"]:checked').value
+      : format;
+  };
+  const http = items.filter(({ kind }) => kind === "http");
+  const only = items.length === 1 ? items[0] : undefined;
+  const clipboardKind =
+    only &&
+    context.owner.requests.some(
+      (request) => request.id === only.id && request.graphqlEditorVersion === 1,
+    )
+      ? "graphql"
+      : ["grpc", "socketio"].includes(only?.kind)
+        ? only.kind
+        : null;
+  const exportKind = (row) =>
+    row.kind === "http"
+      ? "api"
+      : ["grpc", "socketio"].includes(row.kind)
+        ? row.kind
+        : "protocol";
+  for (const row of items.filter((item) => item.kind !== "http"))
+    resources.push({ kind: exportKind(row), id: row.id, name: row.name });
+  const errorRegion =
+    '<p data-directory-dialog-error class="field-error" role="alert" hidden></p>';
+  const report = (message) => {
+    const field = $("[data-directory-dialog-error]");
+    if (!field) return;
+    field.textContent = message;
+    field.hidden = !message;
+  };
+  const assertCurrent = () => {
+    context.assertCurrent();
+    if (dirty) throw Error("请先保存项目草稿，再导出选中的定义");
+  };
+  modal(
+    "导出",
+    directoryExportHTML(http.length, items.length, Boolean(clipboardKind)),
+    async () => {
+      report("");
+      assertCurrent();
+      const selected = selectedFormat();
+      const copy = selected === "apipost-clipboard";
+      const path = "/projects/" + context.owner.id;
+      if (copy && clipboardKind === "graphql") {
+        const read = async () => {
+          const { text } = await api(
+            path +
+              "/directory-clipboard?" +
+              new URLSearchParams({ graphql: only.id }),
+          );
+          const node = JSON.parse(text);
+          if (node?.target_type !== "graphql" || node.name !== only.name)
+            throw Error("剪贴板内容与所选接口不一致");
+          return text;
+        };
+        const text = await read();
+        assertCurrent();
+        modal(
+          "复制 GraphQL 接口",
+          uiHTML`<p>${esc(uiText("将 {name} 的查询、变量、响应示例及 Schema 复制到系统剪贴板。", { name: only.name }))}</p><p class="muted">在 Apipost 中打开目标目录，选择「粘贴接口/文本」。</p>` +
+            errorRegion,
+          async () => {
+            assertCurrent();
+            const current = await read();
+            assertCurrent();
+            if (current !== text)
+              throw Error("所选定义已经变化，请重新打开导出确认");
+            await writeWorkbenchClipboard(current);
+            toast("复制成功");
+          },
+          "确定复制",
+          restoreFocus,
+          report,
+        );
+        context.bindDialog();
+        return;
+      }
+      const format = copy ? "apipost" : selected;
+      const input = {
+        format,
+        selection: {
+          mode: "explicit",
+          resources: (format !== "apipost" ? http : items).map((row) => ({
+            kind: exportKind(row),
+            id: row.id,
+          })),
+        },
+      };
+      const preview = assertScopedExportPreview(
+        await api(path + "/export-preview", "POST", input),
+        input,
+        context.owner,
+      );
+      assertCurrent();
+      if (selectedFormat() !== selected)
+        throw Error("导出格式已改变，请重新确认");
+      const finish = async () => {
+        assertCurrent();
+        const result = await api(
+          path + "/export-selection",
+          "POST",
+          scopedExportRequest(input, preview),
+        );
+        assertCurrent();
+        const accept = $("#scoped-export-accept");
+        if (accept && !accept.checked) throw Error("请确认导出范围与依赖");
+        const document = assertScopedExportResult(result, preview);
+        if (copy) {
+          const nodes = Array.isArray(document.apis)
+            ? document.apis.filter(
+                (node) => node?.target_type === clipboardKind,
+              )
+            : [];
+          if (
+            !clipboardKind ||
+            nodes.length !== 1 ||
+            nodes[0].name !== items[0].name
+          )
+            throw Error("剪贴板内容与所选接口不一致");
+          await writeWorkbenchClipboard(JSON.stringify(nodes[0]));
+          toast("复制成功");
+        } else {
+          download(
+            context.owner.name + ".selected." + format + ".json",
+            document,
+          );
+        }
+      };
+      if (copy) {
+        const grpc = clipboardKind === "grpc";
+        const grpcDefinition = grpc
+          ? context.owner.settings?.grpcDefinitions?.find(
+              ({ id }) => id === only.id,
+            )
+          : undefined;
+        const grpcBundle = Object.keys(grpcDefinition?.files ?? {}).length > 0;
+        const messageSchemas = grpc
+          ? []
+          : (context.owner.settings?.wireTabEditors?.[
+              only.id
+            ]?.messages.flatMap((message) => [
+              message.requestSchema,
+              message.response?.schema,
+            ]) ?? []);
+        const socketIOModels = messageSchemas.some((schema) =>
+          socketIOSchemaHasModels(schema),
+        );
+        const socketIOOverrides = messageSchemas.some((schema) =>
+          socketIOSchemaHasModels(schema, true),
+        );
+        const summary = uiText(
+          grpc
+            ? "将 {name} 所选方法的 Proto、请求示例及 Metadata 行复制到系统剪贴板。Metadata 值留空。"
+            : "将 {name} 的已保存定义复制到系统剪贴板，包含监听事件、消息与响应示例，以及 Ack 设置。",
+          { name: items[0].name },
+        );
+        modal(
+          grpc ? "复制 gRPC 接口" : "复制 Socket.IO 接口",
+          uiHTML`<p>${esc(summary)}</p><p class="muted">在 Apipost 中打开目标目录，选择「粘贴接口/文本」。</p>${grpcBundle ? uiHTML`<p class="muted">支持把同包、同语法的本地依赖合并为一个 Proto。</p>` : ""}${socketIOModels ? uiHTML`<p class="muted">剪贴板只携带模型引用。目标项目需要同 ID 的模型。</p>` : ""}${socketIOOverrides ? uiHTML`<p class="muted">Apipost 2.0.1 重新粘贴后可能隐藏有覆盖设置的字段。定义仍保留覆盖数据。</p>` : ""}` +
+            errorRegion,
+          finish,
+          "确定复制",
+          restoreFocus,
+          report,
+        );
+        context.bindDialog();
+      } else if (preview.scope.dependencies.length) {
+        modal(
+          "确认导出范围与依赖",
+          scopedExportConfirmationHTML(preview, resources) + errorRegion,
+          () => {
+            if (!$("#scoped-export-accept").checked)
+              throw Error("请确认导出范围与依赖");
+            return finish();
+          },
+          "确定导出",
+          restoreFocus,
+          report,
+        );
+        context.bindDialog();
+      } else await finish();
+    },
+    "确定导出",
+    restoreFocus,
+    report,
+  );
+  context.bindDialog();
+  const versions = $("#directory-swagger-options");
+  const update = () => {
+    versions.hidden = !$(
+      'input[name="directory-export-format"][value="openapi"]',
+    ).checked;
+    $("#dialog-save").textContent = uiText(
+      selectedFormat() === "apipost-clipboard" ? "确定复制" : "确定导出",
+    );
+  };
+  for (const choice of document.querySelectorAll(
+    'input[name="directory-export-format"]',
+  ))
+    choice.addEventListener("change", update);
+  update();
+}
+
+const insideDirectory = (path, root) =>
+  path === root || path?.startsWith(root + "/");
+
+async function editRetainedFolder(owner, source, parent, name, changes = {}) {
+  const destination = folderPathForWrite(owner, parent, name, source.path);
+  const storedName = destination.split("/").at(-1);
+  const parentId = parent
+    ? owner.settings.nativeInheritance.folders.find((f) => f.path === parent)
+        ?.sourceId
+    : "0";
+  if (!parentId) throw Error("目标目录不属于活动继承图");
+  const tabs = projectExtraTabs();
+  const rebase = (path) =>
+    insideDirectory(path, source.path)
+      ? destination + path.slice(source.path.length)
+      : path;
+  await commitDirectoryOperation(
+    owner,
+    (path, configRevision) =>
+      api(path + "/native-inheritance-edit", "POST", {
+        configRevision,
+        operation: {
+          type: "edit-folder",
+          sourceId: source.sourceId,
+          parentId,
+          name: storedName,
+          displayName: name,
+          ...changes,
+        },
+      }),
+    (saved) =>
+      saved.settings?.nativeInheritance?.folders.some(
+        (f) =>
+          f.sourceId === source.sourceId &&
+          f.path === destination &&
+          f.parentId === parentId,
+      ),
+    () => {
+      for (const tab of tabs.values()) {
+        if (
+          tab.type === "folder" &&
+          tab.path === source.path &&
+          (!tab.dirty ||
+            tab.name === folderDisplayName(source.path, owner.settings))
+        )
+          tab.name = name;
+        tab.path = rebase(tab.path);
+        tab.folder = rebase(tab.folder);
+      }
+      const scope = parameterScopes.get(owner.id);
+      if (scope) parameterScopes.set(owner.id, rebase(scope));
+      const prefix = owner.id + ":";
+      for (const key of [...collapsedFolders]) {
+        if (
+          !key.startsWith(prefix) ||
+          !insideDirectory(key.slice(prefix.length), source.path)
+        )
+          continue;
+        collapsedFolders.delete(key);
+        collapsedFolders.add(prefix + rebase(key.slice(prefix.length)));
+      }
+    },
+  );
+}
+
+function openFolderLifecycle(action, root, opener) {
+  const owner = project;
+  const graph = owner.settings?.nativeInheritance;
+  const node = graph?.folders.find(({ path }) => path === root);
+  const displayName = folderDisplayName(root, owner.settings);
+  const isMove = action === "move";
+  const dialogRevision = modalRevision + 1;
+  const supported = !graph || Boolean(node);
+  modal(
+    isMove ? "移动" : "删除目录",
+    (isMove
+      ? uiHTML`<select id="folder-move-destination" aria-label="目标目录">${directoryDestination(owner, root)}</select>`
+      : `<p>确定将「${esc(displayName)}」及其内容移到回收站？</p>`) +
+      (supported
+        ? ""
+        : uiHTML(
+            '<p class="muted">当前目录缺少原生继承绑定，请刷新项目核对。</p>',
+          )),
+    async () => {
+      if (project !== owner || modalRevision !== dialogRevision)
+        throw Error("目录或项目已变化，请重新打开菜单");
+      const tabs = projectExtraTabs();
+      if (isMove) {
+        const parent = $("#folder-move-destination").value;
+        const destination = folderPathForWrite(
+          owner,
+          parent,
+          displayName,
+          root,
+        );
+        if (destination === root) return;
+        const parentId = parent
+          ? graph?.folders.find(({ path }) => path === parent)?.sourceId
+          : "0";
+        if (graph && !parentId) throw Error("目标目录不属于原生继承图");
+        const next = graph ? null : moveFolderTree(owner, root, destination);
+        if (next) setFolderDisplayName(next.settings, destination, displayName);
+        const rebase = (value) =>
+          insideDirectory(value, root)
+            ? destination + value.slice(root.length)
+            : value;
+        await commitDirectoryOperation(
+          owner,
+          (path, configRevision) =>
+            graph
+              ? api(path + "/native-inheritance-edit", "POST", {
+                  configRevision,
+                  operation: {
+                    type: "edit-folder",
+                    sourceId: node.sourceId,
+                    parentId,
+                    name: destination.split("/").at(-1),
+                    displayName,
+                  },
+                })
+              : api(path, "PUT", { ...next, history: [], runs: [] }),
+          (saved) =>
+            saved.folders.includes(destination) &&
+            !saved.folders.includes(root),
+          () => {
+            for (const tab of tabs.values()) {
+              tab.path = rebase(tab.path);
+              tab.folder = rebase(tab.folder);
+              if (
+                tab.definition &&
+                insideDirectory(tab.definition.folder, root)
+              )
+                tab.definition =
+                  project.protocols.find(
+                    ({ id }) => id === tab.definition.id,
+                  ) || tab.definition;
+            }
+            const scope = parameterScopes.get(owner.id);
+            if (insideDirectory(scope, root))
+              parameterScopes.set(owner.id, rebase(scope));
+            const prefix = owner.id + ":";
+            for (const key of [...collapsedFolders]) {
+              if (
+                !key.startsWith(prefix) ||
+                !insideDirectory(key.slice(prefix.length), root)
+              )
+                continue;
+              collapsedFolders.delete(key);
+              collapsedFolders.add(prefix + rebase(key.slice(prefix.length)));
+            }
+            const ancestors = parent ? parent.split("/") : [];
+            for (let length = 1; length <= ancestors.length; length++)
+              collapsedFolders.delete(
+                prefix + ancestors.slice(0, length).join("/"),
+              );
+          },
+        );
+        toast("已移动目录");
+        return;
+      }
+      const closing = [...tabs.values()].filter(
+        (tab) =>
+          tab.type === "folder" &&
+          insideDirectory(tab.path || tab.folder, root),
+      );
+      if (closing.some((tab) => tab.dirty))
+        throw Error("请先保存涉及的目录标签，再移到回收站");
+      await trashDirectoryResources(
+        owner,
+        ["folder:" + root],
+        node ? { type: "recycle-folder", sourceId: node.sourceId } : undefined,
+        () => {
+          for (const tab of closing) {
+            tabs.delete(tab.id);
+            if (activeExtraTab === tab) activeExtraTab = null;
+          }
+          if (insideDirectory(parameterScopes.get(owner.id), root))
+            parameterScopes.delete(owner.id);
+          const active = new Set(
+            project.requests
+              .filter(({ deletedAt }) => !deletedAt)
+              .map(({ id }) => id),
+          );
+          opened = opened.filter((id) => active.has(id));
+          openedDocuments = openedDocuments.filter((id) =>
+            project.documents.some((item) => item.id === id),
+          );
+          if (!openedDocuments.includes(activeDocumentId))
+            activeDocumentId = null;
+        },
+      );
+    },
+    "确定",
+    () => {
+      if (project?.id === owner.id) restoreDirectoryControl(opener);
+    },
+  );
+  $("#dialog-save").disabled = !supported;
+  if (isMove) $("#folder-move-destination").focus();
+  else $('#dialog footer button[value="cancel"]').focus();
+}
+
+const documentSharesWorkspace = createDocumentShareWorkspace({
+  getProject: () => project,
+  getDrafts: () => unlistedWorkspaceDrafts,
+  persist: (id, update) => writeProjectPreference(id, "documentShares", update),
+  passwordAPI: (projectId, shareId, password) => {
+    const path =
+      "/projects/" + projectId + "/document-share-password/" + shareId;
+    return password === undefined ? api(path) : api(path, "POST", { password });
+  },
+  download,
+  notify: toast,
+  confirmRemove: (count, remove) =>
+    modal(
+      "删除文档分享",
+      `<p>删除选中的 ${count} 条分享后，对应链接将失效。</p>`,
+      remove,
+      "删除",
+      () => $("#create-document-share")?.focus({ preventScroll: true }),
+    ),
+});
+
+async function purgeRecycleBinEntries(projectId, entries) {
+  if (project?.id !== projectId || busy || saving)
+    throw Error("请等待当前操作结束，再删除资源");
+  nativeRequestLifecycle.assertCanSave(projectId);
+  collect();
+  const owner = project;
+  const revision = owner.configRevision ?? owner.revision ?? 0;
+  const version = editVersion;
+  const operation = projectImports.beginSave(projectId);
+  const targets = entries.map(({ kind, id }) => ({ kind, id }));
+  saving = true;
+  try {
+    const saved = await api(
+      "/projects/" + projectId + "/api-resource-purge",
+      "POST",
+      {
+        configRevision: revision,
+        fingerprint: owner._diskFingerprint,
+        targets,
+      },
+    );
+    if (
+      project !== owner ||
+      version !== editVersion ||
+      saved?.id !== projectId ||
+      saved.configRevision !== revision + 1 ||
+      typeof saved._diskFingerprint !== "string" ||
+      !Array.isArray(saved.requests) ||
+      (owner.apiResourceTrash &&
+        !Array.isArray(saved.apiResourceTrash?.batches)) ||
+      targets.some(({ kind, id }) =>
+        kind === "batch"
+          ? saved.apiResourceTrash?.batches.some((batch) => batch.id === id)
+          : saved.requests.some((request) => request.id === id),
+      )
+    )
+      throw Error("删除回执不完整或当前草稿已变化");
+    // Adopt only server-owned history and the confirmed tombstone removals.
+    // Active request objects may contain an unsaved editor draft.
+    const remaining = new Set(saved.requests.map((item) => item.id));
+    owner.requests = owner.requests.filter(
+      (item) => !item.deletedAt || remaining.has(item.id),
+    );
+    if (saved.apiResourceTrash) owner.apiResourceTrash = saved.apiResourceTrash;
+    if (saved.requestDefinitionHistory)
+      owner.requestDefinitionHistory = saved.requestDefinitionHistory;
+    const graph = owner.settings?.nativeInheritance;
+    if (graph) {
+      const updated = saved.settings.nativeInheritance;
+      const folders = new Set(updated.folders.map((item) => item.sourceId));
+      graph.folders = graph.folders.filter((item) =>
+        folders.has(item.sourceId),
+      );
+      graph.bindings = graph.bindings.filter((item) =>
+        remaining.has(item.requestId),
+      );
+      if (updated.folderLifecycle)
+        graph.folderLifecycle = updated.folderLifecycle;
+      else delete graph.folderLifecycle;
+    }
+    adoptProjectSaveMetadata(owner, saved);
+  } catch (error) {
+    if (error.projectCommitOutcome?.commit_outcome !== "not_committed") {
+      operation.requireReconciliation();
+      throw Error("删除结果未确认，请刷新项目核对。 " + error.message);
+    }
+    throw error;
+  } finally {
+    operation.finish();
+    saving = false;
+    render(true);
+  }
+}
+
+async function restoreRecycleBinEntry(projectId, entry) {
+  if (project?.id !== projectId || busy || saving)
+    throw Error("请等待当前操作完成，再恢复资源");
+  if (entry.kind === "project") {
+    const restored = await api("/projects/" + entry.id);
+    if (!restored.archived) throw Error("此项目已恢复，请重新加载项目列表");
+    restored.archived = false;
+    await api("/projects/" + entry.id, "PUT", restored);
+    projects = await api("/projects");
+    render(true);
+    toast("项目已恢复");
+    return;
+  }
+  if (entry.kind === "request") {
+    const target = project.requests.find(({ id }) => id === entry.id);
+    if (!target?.deletedAt) throw Error("此接口已恢复，请重新打开回收站");
+    if (target.nativeInheritance) {
+      await changeNativeRequestLifecycle(target.id, true);
+      return;
+    }
+    await writeProjectPreference(
+      projectId,
+      "requests",
+      (saved) => {
+        const row = saved.requests.find(({ id }) => id === entry.id);
+        if (!row) throw Error("接口不存在，请刷新项目后核对");
+        delete row.deletedAt;
+        return saved.requests;
+      },
+      {
+        verify: (requests) =>
+          requests.some(({ id, deletedAt }) => id === entry.id && !deletedAt),
+        adopt: () => {
+          delete target.deletedAt;
+        },
+      },
+    );
+    toast("接口已恢复");
+    return;
+  }
+  collect();
+  if (dirty) {
+    if (!confirm("当前有未保存修改，先保存再恢复？")) return;
+    await save();
+  }
+  if (project.id !== projectId || dirty || busy || saving)
+    throw Error("项目或草稿已变化，请重新打开回收站");
+  const owner = project;
+  const batch = owner.apiResourceTrash?.batches.find(
+    ({ id }) => id === entry.id,
+  );
+  if (!batch || batch.restoredAt) throw Error("此批次已恢复，请重新打开回收站");
+  const configRevision = owner.configRevision ?? owner.revision ?? 0;
+  const native = Boolean(owner.settings?.nativeInheritance);
+  const operation = projectImports.beginSave(projectId);
+  const version = editVersion;
+  saving = true;
+  try {
+    const path = native ? "native-inheritance-edit" : "api-resource-restore";
+    const restored = await api(
+      "/projects/" + projectId + "/" + path,
+      "POST",
+      native
+        ? {
+            configRevision,
+            operation: { type: "restore-folder", batchId: entry.id },
+          }
+        : { configRevision, batchId: entry.id },
+    );
+    const restoredBatch = native
+      ? restored?.settings?.nativeInheritance?.folderLifecycle?.records.some(
+          (record) =>
+            record.batchId === entry.id && record.state === "restored",
+        )
+      : restored?.apiResourceTrash?.batches.some(
+          ({ id, restoredAt }) => id === entry.id && restoredAt,
+        );
+    if (
+      project !== owner ||
+      version !== editVersion ||
+      restored?.id !== projectId ||
+      restored.configRevision !== configRevision + 1 ||
+      !restoredBatch
+    )
+      throw Error("恢复回执不完整或当前草稿已变化");
+    project = restored;
+    toast("已恢复到 APIs");
+  } catch (error) {
+    const outcome = error.projectCommitOutcome;
+    if (outcome?.commit_outcome !== "not_committed")
+      operation.requireReconciliation();
+    throw Error("恢复未确认，请刷新项目后核对。 " + error.message);
+  } finally {
+    operation.finish();
+    saving = false;
+    render(true);
+  }
+}
+
 function render(preserveEditingFocus = false) {
+  if (page !== "apis") HTTPResponseEncodings.clear();
   curlPreview.dismiss();
+  const extra = visibleExtraTab();
   provisionalQuery.observe(
     project,
-    page === "apis" && mode === "design" && !workspaceDocument()
+    page === "apis" && mode === "design" && !workspaceDocument() && !extra
       ? request()
       : null,
   );
@@ -2075,7 +5229,7 @@ function render(preserveEditingFocus = false) {
   const namedDelete = $("#graphql-named-delete-confirm");
   if (namedDelete?.matches(":popover-open")) namedDelete.hidePopover();
   manualResponseView.observe(
-    page === "apis" && mode === "debug" && !workspaceDocument()
+    page === "apis" && mode === "debug" && !workspaceDocument() && !extra
       ? project
       : null,
     current,
@@ -2097,11 +5251,13 @@ function render(preserveEditingFocus = false) {
   const oldTabs = $(".tab-scroll");
   const oldTabScroll = oldTabs?.scrollLeft || 0;
   const tabIdentity = (button) =>
-    button?.dataset.openDocumentTab !== undefined
-      ? "doc:" + button.dataset.openDocumentTab
-      : button?.dataset.openTab !== undefined
-        ? "http:" + button.dataset.openTab
-        : null;
+    button?.dataset.openExtraTab !== undefined
+      ? "extra:" + button.dataset.openExtraTab
+      : button?.dataset.openDocumentTab !== undefined
+        ? "doc:" + button.dataset.openDocumentTab
+        : button?.dataset.openTab !== undefined
+          ? "http:" + button.dataset.openTab
+          : null;
   const oldSelectedTab = tabIdentity(
     oldTabs?.querySelector(".selected .tab-switch"),
   );
@@ -2131,11 +5287,11 @@ function render(preserveEditingFocus = false) {
     : null;
   const r = request();
   const doc = workspaceDocument();
-  const nextPreOwner = page === "apis" && !doc ? r : undefined;
+  const nextPreOwner = page === "apis" && !doc && !extra ? r : undefined;
   if (httpPreOwner && httpPreOwner !== nextPreOwner)
     httpPreEditors.delete(httpPreOwner);
   httpPreOwner = nextPreOwner;
-  if (page === "apis" && !doc && r) {
+  if (page === "apis" && !doc && !extra && r) {
     const nextOwner = JSON.stringify([project.id, r.id]);
     const switched = debugParameterOwner !== nextOwner;
     debugParameterOwner = nextOwner;
@@ -2153,7 +5309,7 @@ function render(preserveEditingFocus = false) {
   );
   document.body.classList.toggle("compact-ui", compactUI);
   $("#app").innerHTML =
-    `<header class="top"><div class="top-group"><div class="brand"><span class="logo">↗</span>Local API <span class="subtle">单机版</span></div>${projectTopMenu(busy || saving)}</div><div class="top-group project-group"><select id="project-select" ${busy || saving ? "disabled" : ""} aria-label="项目">${selectableProjects(
+    uiHTML`<header class="top"><div class="top-group"><div class="brand"><span class="logo" aria-hidden="true">${lineIcon("brand")}</span><span class="brand-name">Local API</span> <span class="subtle">单机版</span></div>${projectTopMenu(busy || saving)}</div><div class="top-group project-group"><select id="project-select" ${busy || saving ? "disabled" : ""} aria-hidden="true" tabindex="-1">${selectableProjects(
       projects,
     )
       .map(
@@ -2162,45 +5318,29 @@ function render(preserveEditingFocus = false) {
       )
       .join(
         "",
-      )}</select>${projectSwitcherHTML(busy || saving)}<button id="open-location" class="ghost">打开位置</button><button id="save-project" ${saving ? "disabled" : ""} class="${dirty ? "primary" : "ghost"}">保存项目</button></div><div class="top-group top-actions"><button data-page="plans" class="ghost top-plan ${page === "plans" ? "active" : ""}"><span class="icon">${lineIcon("plan-play")}</span>执行计划</button>${mcpTopStatusButton(mcpTopStatusKnown ? mcpState : null, mcpTopStatusUnavailable)}<button id="theme" class="ghost" aria-label="切换主题">◐</button><button type="button" id="appearance-settings" class="ghost" title="全局外观设置" aria-label="全局外观设置" aria-haspopup="dialog">${lineIcon("⚙")}</button></div></header><div class="shell"><nav class="rail" aria-label="工作区导航">${nav()}<button data-page="trash" class="bottom ${page === "trash" ? "active" : ""}" ${page === "trash" ? 'aria-current="page"' : ""}><span class="icon">${lineIcon("♲")}</span>回收站</button></nav><aside class="sidebar" data-sidebar-page="${page}">${
+      )}</select>${projectSwitcherHTML(busy || saving, project?.name)}<button id="open-location" class="ghost">打开位置</button>${projectRefreshButton()}<button id="save-project" ${saving ? "disabled" : ""} class="${dirty ? "primary" : "ghost"}">保存项目</button></div><div class="top-group top-actions"><button data-page="plans" aria-label="执行计划" class="ghost top-plan ${page === "plans" ? "active" : ""}"><span class="icon">${lineIcon("plan-play")}</span><span class="top-plan-caption">AI执行计划</span></button>${mcpTopStatusButton(mcpTopStatusKnown ? mcpState : null, mcpTopStatusUnavailable)}<button id="theme" class="ghost" title="切换主题" aria-label="切换主题"><span class="theme-icon-moon" aria-hidden="true">${lineIcon("theme-moon")}</span><span class="theme-icon-sun" aria-hidden="true">${lineIcon("theme-sun")}</span></button></div></header><div class="shell"><nav id="workspace-nav" class="rail" aria-label="工作区导航">${nav()}<button data-page="trash" class="bottom" aria-haspopup="dialog"><span class="icon">${lineIcon("♲")}</span>回收站</button></nav><aside class="sidebar" data-sidebar-page="${apiWorkspaceVisible() ? "apis" : page}">${
       page === "settings"
-        ? settingsSidebar(settingsSection)
-        : page === "dictionary" || page === "database-manager"
-          ? dictionarySidebar(page === "database-manager")
-          : `<div class="search"><div class="search-filter"><input id="search" placeholder="⌕ 关键字 / URL" aria-label="搜索接口" value="${esc(search)}"><select id="tree-type" aria-label="内容类型">${[
-              ["all", "全部"],
-              ["http", "HTTP"],
-              ["sse", "SSE"],
-              ["websocket", "WebSocket"],
-              ["tcp", "TCP"],
-              ["grpc", "gRPC"],
-              ["socketio", "Socket.IO"],
-              ["document", "文档"],
-            ]
-              .map(
-                ([value, label]) =>
-                  `<option value="${value}" ${value === searchType ? "selected" : ""}>${label}</option>`,
-              )
-              .join(
-                "",
-              )}</select></div><button id="add-request" class="primary" aria-label="新建接口">＋</button></div><div class="section-label"><span>全部接口</span><div><button id="locate-request" class="ghost" title="${doc ? "定位当前文档" : "定位当前接口"}" aria-label="${doc ? "定位当前文档" : "定位当前接口"}">定位</button><button id="import" class="ghost" title="导入" aria-label="导入项目">导入</button><button id="export" class="ghost" title="导出项目" aria-label="导出项目">导出</button></div></div><div id="tree">${tree()}</div>${apiCreateMenu()}`
-    }</aside><main class="workspace">${
-      page === "apis"
-        ? `<div class="tabs"><div class="tab-scroll">${opened
-            .filter((id) =>
-              project.requests.some((r) => r.id === id && !r.deletedAt),
-            )
-            .map((id) => {
-              const item = project.requests.find((r) => r.id === id);
-              const graphql = item.graphqlEditorVersion === 1;
-              const graphqlName = graphql ? esc("GraphQL " + item.name) : "";
-              return `<div class="tab ${!doc && current === id ? "selected" : ""}"><button class="ghost tab-switch" data-open-tab="${id}"${graphql ? ` title="${graphqlName}" aria-label="${graphqlName}"` : ""}><span class="method ${graphql ? "graphql-badge" : item.method}"${graphql ? ' aria-hidden="true" title="GraphQL"' : ""}>${graphql ? "GQL" : item.method}</span> <span data-tab-name="${id}">${esc(item.name)}</span></button><button class="ghost tab-close" data-close-tab="${id}" aria-label="关闭 ${esc(item.name)}">×</button></div>`;
-            })
-            .join(
-              "",
-            )}${documentWorkspaceTabs(project, openedDocuments, doc?.id)}<button id="tab-add" class="ghost" aria-label="新建接口标签页">＋</button></div><div class="tools"><select id="env" aria-label="执行环境">${project?.environments.map((e) => `<option value="${e.id}" ${e.id === env() ? "selected" : ""}>${esc(e.name)}</option>`).join("") || ""}</select><button id="open-environment-settings" type="button" class="ghost" title="环境设置" aria-label="环境设置" aria-haspopup="dialog">☷</button></div></div>${doc ? workspaceDocumentHTML(doc, { editing: documentModes.get(doc.id)?.view === "edit", saving, synchronized: documentModes.get(doc.id)?.synchronized !== false, status: (project.settings?.statuses || []).find((item) => item.id === doc.statusId)?.name }) : r ? editor(r) : apiWelcome()}`
+        ? settingsSidebar(settingsSection, collapsedSettingsGroups)
+        : page === "docs"
+          ? ""
+          : page === "dictionary" || page === "database-manager"
+            ? dictionarySidebar(page === "database-manager")
+            : uiHTML`<div class="search"><div class="search-filter"><span class="search-filter-icon" aria-hidden="true">${lineIcon("search")}</span><input id="search" placeholder="关键字 / URL" aria-label="搜索接口" value="${esc(search)}"><select id="tree-type" aria-label="内容类型">${workspaceTreeTypes
+                .map(
+                  ([value, label]) =>
+                    `<option value="${value}" ${value === searchType ? "selected" : ""}>${uiText(label)}</option>`,
+                )
+                .join(
+                  "",
+                )}</select></div><button id="add-request" type="button" class="primary" aria-label="新建或导入" aria-expanded="false" aria-controls="api-create-menu" popovertarget="api-create-menu">${lineIcon("add")}</button></div><div class="section-label"><span>全部接口</span><div><button id="locate-request" class="ghost" title="${uiText(doc ? "定位当前文档" : "定位当前接口")}" aria-label="${uiText(doc ? "定位当前文档" : "定位当前接口")}">${lineIcon("search")}</button><button id="import" class="ghost" title="导入项目" aria-label="导入项目">${lineIcon("arrow-up")}</button><button id="export" class="ghost" title="导出项目" aria-label="导出项目">${lineIcon("arrow-down")}</button></div></div><div id="tree">${tree()}</div>${apiCreateMenu()}`
+    }</aside>${page === "apis" || extra ? uiHTML('<div id="workspace-sidebar-resize" role="separator" aria-orientation="vertical" aria-controls="workspace-sidebar" aria-label="调整接口树宽度" tabindex="0"></div>') : ""}<main class="workspace">${
+      page === "apis" || extra
+        ? uiHTML`<div class="tabs"><div class="tab-scroll">${workspaceTabsHTML(doc, extra)}</div><div class="tools">${workspaceTabTools()}${legacyProtocolTools()}<select id="env" aria-label="执行环境">${project?.environments.map((e) => `<option value="${e.id}" ${e.id === env() ? "selected" : ""}>${esc(e.name)}</option>`).join("") || ""}</select><button id="open-environment-settings" type="button" class="ghost" title="环境设置" aria-label="环境设置" aria-haspopup="dialog">${lineIcon("env-settings")}</button></div></div>${extra ? renderExtraTab(extra) : doc ? workspaceDocumentHTML(doc, { editing: documentModes.get(doc.id)?.view === "edit", saving, shareable: !unlistedWorkspaceDrafts.has(doc), synchronized: documentModes.get(doc.id)?.synchronized !== false, status: (project.settings?.statuses || []).find((item) => item.id === doc.statusId)?.name }) : r ? editor(r) : apiWelcome()}`
         : renderPage()
-    }</main></div><footer class="statusbar"><span>◈ 本地工作空间 &nbsp; / &nbsp; ${esc(project?.name || "")} &nbsp; <span id="saved-state">${dirty ? "● 未保存" : "✓ 已保存"}</span></span><span class="status-actions"><button id="compact-ui" aria-pressed="${compactUI}" title="隐藏项目树，保留导航和工作区">${compactUI ? "完整模式" : "精简模式"}</button><button id="response-layout" ${page !== "apis" || doc || mode !== "debug" ? "disabled" : ""} aria-pressed="${responseLayout === "split"}">${responseLayout === "split" ? "上下布局" : "左右布局"}</button><span id="product-version-footer"></span></span></footer>`;
+    }</main></div><footer class="statusbar"><div class="status-meta"><button type="button" id="compact-ui" aria-controls="workspace-nav" aria-pressed="${compactUI}" title="收起或展开工作区导航">${lineIcon("helper-rail-left")}<span>${compactModeLabel()}</span></button><span class="status-project">◈ ${uiText("本地工作空间")} &nbsp; / &nbsp; ${esc(project?.name || "")} &nbsp; <span id="saved-state">${uiText(dirty ? "● 未保存" : "✓ 已保存")}</span></span></div><span class="status-actions">${page === "apis" && !doc && !extra && mode === "debug" ? `<button id="response-layout" aria-pressed="${responseLayout === "split"}">${uiText(responseLayout === "split" ? "上下布局" : "左右布局")}</button>` : ""}<span id="product-version-footer"></span><button type="button" id="appearance-settings" class="ghost" title="全局应用设置" aria-label="全局外观设置" aria-haspopup="dialog">${lineIcon("⚙")}设置</button></span></footer>`;
+  const sidebarSeparator = $("#workspace-sidebar-resize");
+  if (sidebarSeparator)
+    bindSidebarResize($(".sidebar"), sidebarSeparator, workbenchStorage);
   updateProductVersion(document, currentBuild);
   bind();
   if (page === "dictionary")
@@ -2214,6 +5354,7 @@ function render(preserveEditingFocus = false) {
     });
   }
   const tabScroll = $(".tab-scroll");
+  updateWorkspaceTabScroll = undefined;
   if (tabScroll) {
     tabScroll.scrollLeft = oldTabScroll;
     const selectedTab = tabScroll.querySelector(".selected .tab-switch");
@@ -2222,6 +5363,13 @@ function render(preserveEditingFocus = false) {
         block: "nearest",
         inline: "nearest",
       });
+    updateWorkspaceTabScroll = bindWorkspaceTabTools(
+      $(".tabs .tools"),
+      tabScroll,
+      (action) =>
+        actOnWorkspaceTabs(action).catch((error) => toast(error.message)),
+    );
+    updateWorkspaceTabScroll?.();
   }
   restoreResponseTabsPosition($(".response-tabs"), responseTabsPosition);
   const nextParameterStrip = $(".param-tabs");
@@ -2270,7 +5418,7 @@ function render(preserveEditingFocus = false) {
 function editor(r) {
   const httpLayout = mode === "debug" && r.graphqlEditorVersion !== 1;
   const responseHeaders = httpLayout ? httpResponseHeaderRows(response) : null;
-  return `<section data-editor-mode="${esc(mode)}"${httpLayout ? " data-http-response-layout" : ""} class="editor ${mode === "debug" && (httpLayout ? activeHTTPResponseLayout() : responseLayout) === "split" ? "split-layout" : ""}"><div class="subnav"><div class="request-modes" role="group" aria-label="接口工作模式">${[
+  return uiHTML`<section data-editor-mode="${esc(mode)}"${httpLayout ? " data-http-response-layout" : ""} class="editor ${mode === "debug" && (httpLayout ? activeHTTPResponseLayout() : responseLayout) === "split" ? "split-layout" : ""}"><div class="subnav"><div class="request-modes" role="group" aria-label="接口工作模式">${[
     ["design", "设计"],
     ["debug", "调试"],
     ["cases", "接口用例"],
@@ -2279,11 +5427,11 @@ function editor(r) {
   ]
     .map(
       ([key, label]) =>
-        `<button data-mode="${key}" class="${mode === key ? "active" : ""}" aria-pressed="${mode === key}">${label}</button>`,
+        `<button data-mode="${key}" class="${mode === key ? "active" : ""}" aria-pressed="${mode === key}">${uiText(label)}</button>`,
     )
     .join(
       "",
-    )}</div><select id="request-status" aria-label="接口状态"><option value="">未设置状态</option>${(project.settings?.statuses || []).map((status) => `<option value="${esc(status.id)}" ${r.statusId === status.id ? "selected" : ""}>${esc(status.name)}</option>`).join("")}</select><input id="request-name" class="request-name" aria-label="接口名称" value="${esc(r.name)}"><button id="share-api">分享</button>${requestCurlAction(mode === "debug")}<button id="duplicate" title="复制接口">⧉</button><button id="delete" title="删除接口" class="danger">×</button></div><div class="urlbar"><div class="url-input"><select id="method" aria-label="请求方法"${r.graphqlEditorVersion === 1 ? " disabled" : ""}>${methodOptions.map((m) => `<option ${r.method === m ? "selected" : ""}>${m}</option>`).join("")}</select><input id="url" aria-label="请求 URL" placeholder="输入请求地址，支持 {{变量}}" value="${esc(r.url)}"><select id="http-version" aria-label="HTTP协议版本"><option value="1.1" ${r.httpVersion !== "2" ? "selected" : ""}>http/1.1</option><option value="2" ${r.httpVersion === "2" ? "selected" : ""}>http/2</option></select></div>${mode === "design" ? `<button id="request-design-preview">预 览</button><button id="save" class="primary">保 存</button>${busy && !caseCancellationOwner() ? '<button id="cancel">取消</button>' : ""}` : httpRequestActions({ debug: mode === "debug", busy, cancel: busy && mode !== "cases" && !caseCancellationOwner(), dirty })}</div>${
+    )}</div><select id="request-status" aria-label="接口状态">${requestStatusOptions(project.settings, r.statusId)}</select><input id="request-name" class="request-name" aria-label="接口名称" value="${esc(r.name)}"><button id="share-api" title="分享接口">${lineIcon("share")}<span>分享</span></button>${requestCurlAction(mode === "debug")}<button id="duplicate" title="复制接口" aria-label="复制接口">${lineIcon("copy-request")}</button><button id="delete" title="删除接口" aria-label="删除接口" class="danger">${lineIcon("♲")}</button></div><div class="urlbar"><div class="url-input"><select id="method" aria-label="请求方法"${r.graphqlEditorVersion === 1 ? " disabled" : ""}>${methodOptions.map((m) => `<option ${r.method === m ? "selected" : ""}>${m}</option>`).join("")}</select><input id="url" aria-label="请求 URL" placeholder="输入请求地址，支持 {{变量}}" value="${esc(r.url)}"><select id="http-version" aria-label="HTTP协议版本"><option value="1.1" ${r.httpVersion !== "2" ? "selected" : ""}>http/1.1</option><option value="2" ${r.httpVersion === "2" ? "selected" : ""}>http/2</option></select></div>${mode === "design" ? uiHTML`<button id="request-design-preview">预 览</button><button id="save" class="primary">保 存</button>${busy && !caseCancellationOwner() ? uiHTML('<button id="cancel">取消</button>') : ""}` : httpRequestActions({ debug: mode === "debug", busy, cancel: busy && mode !== "cases" && !caseCancellationOwner(), dirty })}</div>${
     mode === "debug"
       ? `${requestParameterTabs(r, param, usesDesignPathDraft(project, r))}${httpLayout ? requestParameterOverflowHTML() : ""}<div class="request-panel ${["headers", "query", "path", "cookies"].includes(param) ? "request-pairs-panel" : ""} ${bodyExpanded && param === "body" && r.bodyType !== "binary" ? "body-expanded" : ""} ${param === "body" && !["none", "form-data", "urlencoded", "binary"].includes(r.bodyType) ? "body-panel" : ""}">${paramPanel(r, param)}</div><div class="response${responseTab === "body" && isPopulatedHTTPResponse(response) ? " http-success-response-active" : ""}"><div class="response-top">${httpResponseTabs(responseTab, response?.subrequests?.length, responseHeaders?.length)}<div class="metrics">${response && !(httpLayout && responseTab === "examples") ? `<span class="${response.status < 400 ? "success" : "failed"}">${response.status || "ERROR"} ${esc(project.settings?.statusCodes?.find((item) => item.httpHint === true && String(item.code) === String(response.status))?.label || "")}</span><span>${response.duration ?? 0} ms</span><span>${response.size ?? 0} B</span>` : ""}</div></div><div class="response-body">${responseContent(responseHeaders)}</div>${httpLayout ? httpResponseLayoutHTML(!busy && !response && responseTab === "body") : ""}</div>`
       : modePanel(r)
@@ -2304,14 +5452,14 @@ function pairs(rows, key, designOptions, debugOptions, formBodyType) {
       : debugComposer
         ? debugQueryEquality(debugOptions.queryAddEqual)
         : design
-          ? `<label class="design-query-equality" title="空值 Query 参数添加等号（仅参数表）"><input id="query-add-equal" type="checkbox" ${designOptions.queryAddEqual !== false ? "checked" : ""} aria-label="空值 Query 参数添加等号"><span aria-hidden="true">=</span></label>`
+          ? uiHTML`<label class="design-query-equality" title="空值 Query 参数添加等号（仅参数表）"><input id="query-add-equal" type="checkbox" ${designOptions.queryAddEqual !== false ? "checked" : ""} aria-label="空值 Query 参数添加等号"><span aria-hidden="true">=</span></label>`
           : "";
   const valueHeading =
     debugComposer && key === "query"
-      ? `<span class="debug-query-value-heading">${queryEquality}参数值</span>`
+      ? uiHTML`<span class="debug-query-value-heading">${queryEquality}参数值</span>`
       : queryEquality + "参数值";
   if (debugComposer && !compactDebug && !rows.length)
-    return `<table class="pairs-table request-pairs-table debug-pairs-table debug-pairs-empty"><colgroup><col span="3"></colgroup><thead><tr><th scope="col" class="debug-pair-name-heading">参数名</th><th scope="col">${valueHeading}</th><th scope="col">描述</th></tr></thead><tbody>${debugPairComposer(key, true)}</tbody></table>`;
+    return uiHTML`<table class="pairs-table request-pairs-table debug-pairs-table debug-pairs-empty"><colgroup><col span="3"></colgroup><thead><tr><th scope="col" class="debug-pair-name-heading">参数名</th><th scope="col">${valueHeading}</th><th scope="col">描述</th></tr></thead><tbody>${debugPairComposer(key, true)}</tbody></table>`;
   const designComposer = design && isDesignPairKind(key);
   const compactEmpty = designComposer && !rows.length;
   const queryMetadata = design && key === "query";
@@ -2329,18 +5477,20 @@ function pairs(rows, key, designOptions, debugOptions, formBodyType) {
       const allowFile = form && formBodyType === "form-data";
       const selector =
         form && (allowFile || fileLike)
-          ? `<select data-field-type="${i}" aria-label="字段类型"><option value="text" ${fileLike ? "" : "selected"}>文本</option><option value="file" ${fileLike ? "selected" : ""} ${allowFile ? "" : "disabled"}>文件</option></select>`
+          ? uiHTML`<select data-field-type="${i}" aria-label="字段类型"><option value="text" ${fileLike ? "" : "selected"}>文本</option><option value="file" ${fileLike ? "selected" : ""} ${allowFile ? "" : "disabled"}>文件</option></select>`
           : "";
       const value =
         fileLike && (!allowFile || p.type !== "file")
-          ? '<span class="muted">文件数据未作为文本显示；请转换字段或保留为 multipart 文件。</span>'
+          ? uiHTML(
+              '<span class="muted">文件数据未作为文本显示；请转换字段或保留为 multipart 文件。</span>',
+            )
           : fileLike
             ? `<span class="pair-file"><input type="file" data-field-file="${i}"><small title="${esc(p.filename || "未选择文件")}">${esc(p.filename || "未选择文件")}</small></span>`
             : `<input data-pair="${key}:${i}:value" placeholder="参数值 / {{变量}}" value="${esc(p.value)}">`;
-      const name = `<input data-pair="${key}:${i}:key" placeholder="参数名" value="${esc(p.key)}"${debugHeader ? ' list="debug-header-names" autocomplete="off" spellcheck="false"' : ""}>`;
+      const name = uiHTML`<input data-pair="${key}:${i}:key" placeholder="参数名" value="${esc(p.key)}"${debugHeader ? ' list="debug-header-names" autocomplete="off" spellcheck="false"' : ""}>`;
       const metadata = inlineQuery ? designQueryMetadataHTML(p, i, esc) : "";
-      const enabled = `<input type="checkbox" data-pair-enabled="${key}:${i}" ${p.enabled !== false ? "checked" : ""} aria-label="启用参数">`;
-      const actions = `<div class="pair-row-actions"><button data-dynamic-pair="${key}:${i}">${p.dynamic ? "动态✓" : "动态"}</button><button data-dictionary-pair="${key}:${i}">字典</button><button data-define-pair="${key}:${i}" title="参数类型、必填与说明">定义</button><button data-remove-pair="${key}:${i}" aria-label="删除参数">×</button></div>`;
+      const enabled = uiHTML`<input type="checkbox" data-pair-enabled="${key}:${i}" ${p.enabled !== false ? "checked" : ""} aria-label="启用参数">`;
+      const actions = uiHTML`<div class="pair-row-actions"><button data-dynamic-pair="${key}:${i}">${p.dynamic ? "动态✓" : "动态"}</button><button data-dictionary-pair="${key}:${i}">字典</button><button data-define-pair="${key}:${i}" title="参数类型、必填与说明">定义</button><button data-remove-pair="${key}:${i}" aria-label="删除参数">×</button></div>`;
       const description = esc(p.description || "");
       if (compactDebug)
         return `<tr><td><div class="debug-${debugGroup}-name">${enabled}${name}</div></td><td>${value}</td><td class="pair-description" title="${description}">${description}${actions}</td></tr>`;
@@ -2349,9 +5499,9 @@ function pairs(rows, key, designOptions, debugOptions, formBodyType) {
     .join("");
   if (compactDebug) {
     const { checked, disabled } = debugPairSelection(rows);
-    return `<table class="pairs-table request-pairs-table debug-pairs-table debug-${debugGroup}-pairs" aria-label="${debugLabel} 请求参数"><colgroup><col span="3"></colgroup><thead><tr><th scope="col"><div class="debug-${debugGroup}-name"><input type="checkbox" id="debug-${debugGroup}-enable-all" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="启用全部 ${debugLabel} 参数（仅参数表）"><span>参数名</span></div></th><th scope="col">参数值</th><th scope="col">描述</th></tr></thead><tbody>${rowsHTML}${debugPairComposer(key, false, debugHeader)}</tbody></table>${debugHeader ? debugHeaderNameListHTML() : ""}`;
+    return uiHTML`<table class="pairs-table request-pairs-table debug-pairs-table debug-${debugGroup}-pairs" aria-label="${debugLabel} 请求参数"><colgroup><col span="3"></colgroup><thead><tr><th scope="col"><div class="debug-${debugGroup}-name"><input type="checkbox" id="debug-${debugGroup}-enable-all" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="启用全部 ${debugLabel} 参数（仅参数表）"><span>参数名</span></div></th><th scope="col">参数值</th><th scope="col">描述</th></tr></thead><tbody>${rowsHTML}${debugPairComposer(key, false, debugHeader)}</tbody></table>${debugHeader ? debugHeaderNameListHTML() : ""}`;
   }
-  return `<table class="pairs-table ${metadataColumn ? "request-pairs-table" : ""}${debugComposer ? " debug-pairs-table" : ""}${compactEmpty ? " design-pairs-empty" : ""}${compactEmpty && queryMetadata ? " design-pairs-query-empty" : ""}${inlineQuery ? " design-query-metadata-table" : ""}">${compactEmpty ? '<colgroup class="design-empty-pair-columns"><col><col><col><col></colgroup>' : ""}<thead><tr><th class="pair-enabled-heading" aria-label="启用">${queryDraft ? provisionalQueryEnabled(queryDraft, true) : ""}</th><th class="pair-name-heading">参数名</th><th>${valueHeading}</th>${metadataColumn ? '<th class="pair-description-heading">描述</th>' : ""}${compactEmpty ? "" : '<th class="pair-actions-heading">操作</th>'}</tr></thead><tbody>${rowsHTML}${debugComposer ? debugPairComposer(key, false) : designComposer ? designPairComposer(key, compactEmpty, queryDraft) : ""}</tbody></table>${inlineQuery || queryDraft ? designQueryTypeMenuHTML() : ""}${queryDraft ? provisionalQueryNotice(queryDraft) : ""}${designComposer || debugComposer ? "" : `<div class="pair-actions"><button data-add-pair="${key}">＋ 添加参数</button></div>`}`;
+  return uiHTML`<table class="pairs-table ${metadataColumn ? "request-pairs-table" : ""}${debugComposer ? " debug-pairs-table" : ""}${compactEmpty ? " design-pairs-empty" : ""}${compactEmpty && queryMetadata ? " design-pairs-query-empty" : ""}${inlineQuery ? " design-query-metadata-table" : ""}">${compactEmpty ? '<colgroup class="design-empty-pair-columns"><col><col><col><col></colgroup>' : ""}<thead><tr><th class="pair-enabled-heading" aria-label="启用">${queryDraft ? provisionalQueryEnabled(queryDraft, true) : ""}</th><th class="pair-name-heading">参数名</th><th>${valueHeading}</th>${metadataColumn ? uiHTML('<th class="pair-description-heading">描述</th>') : ""}${compactEmpty ? "" : uiHTML('<th class="pair-actions-heading">操作</th>')}</tr></thead><tbody>${rowsHTML}${debugComposer ? debugPairComposer(key, false) : designComposer ? designPairComposer(key, compactEmpty, queryDraft) : ""}</tbody></table>${inlineQuery || queryDraft ? designQueryTypeMenuHTML() : ""}${queryDraft ? provisionalQueryNotice(queryDraft) : ""}${designComposer || debugComposer ? "" : uiHTML`<div class="pair-actions"><button data-add-pair="${key}">＋ 添加参数</button></div>`}`;
 }
 function bindBodyParameterHelper() {
   const panel = $("#body-parameter-helper");
@@ -2416,20 +5566,20 @@ function refreshHTTPLayoutRawHelper() {
 }
 
 function bodyParameterHelper(r, tabbed) {
-  const reference = `<button type="button" class="raw-helper-action-card" id="raw-helper-reference-variable" aria-label="引用变量"><span class="raw-helper-variable-icon">${lineIcon("helper-variable")}</span><span><strong>引用变量</strong><small>引用已配置的环境、集合或全局变量</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
-  const fixed = `<button type="button" class="raw-helper-action-card" id="raw-helper-insert-fixed" aria-label="固定值"><span class="raw-helper-fixed-icon">${lineIcon("helper-fixed")}</span><span><strong>固定值</strong><small>插入固定文本</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
-  const mock = `<button type="button" class="raw-helper-action-card" id="raw-helper-insert-mock" aria-label="Mock数据"><span class="raw-helper-mock-icon">${lineIcon("helper-mock")}</span><span><strong>Mock数据</strong><small>选择 Workbench 内置生成规则</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
-  const dynamic = `${tabbed ? reference + mock + fixed : ""}<h4>动态值</h4><button id="new-body-dynamic">插入动态值</button>${Object.keys(
+  const reference = uiHTML`<button type="button" class="raw-helper-action-card" id="raw-helper-reference-variable" aria-label="引用变量"><span class="raw-helper-variable-icon">${lineIcon("helper-variable")}</span><span><strong>引用变量</strong><small>引用已配置的环境、集合或全局变量</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
+  const fixed = uiHTML`<button type="button" class="raw-helper-action-card" id="raw-helper-insert-fixed" aria-label="固定值"><span class="raw-helper-fixed-icon">${lineIcon("helper-fixed")}</span><span><strong>固定值</strong><small>插入固定文本</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
+  const mock = uiHTML`<button type="button" class="raw-helper-action-card" id="raw-helper-insert-mock" aria-label="Mock数据"><span class="raw-helper-mock-icon">${lineIcon("helper-mock")}</span><span><strong>Mock数据</strong><small>选择 Workbench 内置生成规则</small></span><span class="raw-helper-variable-next">${lineIcon("helper-pane-right")}</span></button>`;
+  const dynamic = uiHTML`${tabbed ? reference + mock + fixed : ""}<h4>动态值</h4><button id="new-body-dynamic">插入动态值</button>${Object.keys(
     r.bodyDynamic || {},
   )
     .map(
       (id) =>
-        `<button data-edit-body-dynamic="${esc(id)}">编辑 ${esc(id.slice(0, 8))}</button>`,
+        uiHTML`<button data-edit-body-dynamic="${esc(id)}">编辑 ${esc(id.slice(0, 8))}</button>`,
     )
     .join("")}${
     tabbed
       ? ""
-      : `<h4>插入环境变量</h4>${
+      : uiHTML`<h4>插入环境变量</h4>${
           Object.keys({
             ...project.globalVariables,
             ...project.environments.find((item) => item.id === env())
@@ -2439,10 +5589,10 @@ function bodyParameterHelper(r, tabbed) {
               (key) =>
                 `<button data-insert-variable="${esc(key)}">{{${esc(key)}}}</button>`,
             )
-            .join("") || "<p>暂无变量</p>"
+            .join("") || uiHTML("<p>暂无变量</p>")
         }`
   }<h4>内置动态变量</h4><select id="builtin-variable" aria-label="内置动态变量">${builtinVariableNames.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}</select><button id="insert-builtin-variable">插入占位符</button><small>每次发送生成；JSON字符串值须加引号。</small>`;
-  const more = `<h4>共享函数</h4><p class="muted">供前后置脚本调用</p>${(project.settings?.functions || []).map((fn) => `<code>utils.${esc(fn.name)}(...)</code>`).join("<br>")}<h4>请求结构</h4><pre>${esc(JSON.stringify(r.schema, null, 2))}</pre>`;
+  const more = uiHTML`<h4>共享函数</h4><p class="muted">供前后置脚本调用</p>${(project.settings?.functions || []).map((fn) => `<code>utils.${esc(fn.name)}(...)</code>`).join("<br>")}<h4>请求结构</h4><pre>${esc(JSON.stringify(r.schema, null, 2))}</pre>`;
   const contents = tabbed
     ? rawHelperTabs(
         effectiveParameterDictionary(project),
@@ -2450,13 +5600,13 @@ function bodyParameterHelper(r, tabbed) {
         bodyHelperState(r),
       )
     : dynamic +
-      `<h4>参数字典 · 插入 JSON 字段</h4>${
+      uiHTML`<h4>参数字典 · 插入 JSON 字段</h4>${
         effectiveParameterDictionary(project)
           .map(
             (entry) =>
               `<button data-insert-dictionary="${esc(entry.id)}" title="${esc(entry.description)}">${esc(entry.key)} · ${esc(entry.type)}</button>`,
           )
-          .join("") || "<p>暂无字典参数</p>"
+          .join("") || uiHTML("<p>暂无字典参数</p>")
       }` +
       more;
   return `<aside id="body-parameter-helper" class="parameter-helper${tabbed ? " raw-helper-open" : ""}">${contents}</aside>`;
@@ -2476,11 +5626,13 @@ function paramPanel(r, param, design = false) {
   if (r.graphqlEditorVersion === 1 && param === "graphql" && !design)
     return graphqlWorkspaceHTML(r, graphqlDrafts, esc, project.id);
   if (r.graphqlEditorVersion === 1 && param === "body")
-    return '<p class="notice">此接口使用 GraphQL 请求编辑器。切到调试可编辑 Query / Variables，或保留完整正文并打开原始 HTTP 编辑器。</p><button type="button" id="graphql-design-debug" class="ghost">打开 GraphQL 调试</button>';
+    return uiHTML(
+      '<p class="notice">此接口使用 GraphQL 请求编辑器。切到调试可编辑 Query / Variables，或保留完整正文并打开原始 HTTP 编辑器。</p><button type="button" id="graphql-design-debug" class="ghost">打开 GraphQL 调试</button>',
+    );
   if (["headers", "query", "path", "cookies"].includes(param))
     return (
       (param === "headers"
-        ? `<div class="header-common-parameters"><button type="button" class="ghost" data-page="settings" data-settings-target="settings-global-parameters" title="管理项目及目录公共请求参数">${lineIcon("⚙")}公共参数（Header）</button></div>`
+        ? uiHTML`<div class="header-common-parameters"><button type="button" class="ghost" data-page="settings" data-settings-target="settings-global-parameters" title="管理项目及目录公共请求参数">${lineIcon("⚙")}公共参数（Header）</button></div>`
         : "") +
       (!design &&
       mode === "debug" &&
@@ -2504,7 +5656,7 @@ function paramPanel(r, param, design = false) {
           : null,
       ) +
       (param === "cookies"
-        ? `<div class="cookie-toolbar"><div class="cookie-manager-row"><button id="cookie-manager">Cookie管理器</button><span class="muted">按项目与环境隔离，默认关闭</span></div><label class="cookie-encoding-field">参数表 Cookie 编码<select id="cookie-encoding">${[
+        ? uiHTML`<div class="cookie-toolbar"><div class="cookie-manager-row"><button id="cookie-manager">Cookie管理器</button><span class="muted">按项目与环境隔离，默认关闭</span></div><label class="cookie-encoding-field">参数表 Cookie 编码<select id="cookie-encoding">${[
             ["raw", "保持原值"],
             ["apipost", "名称和值：避免重复编码"],
             ["apipost-name", "仅名称：避免重复编码"],
@@ -2526,6 +5678,11 @@ function paramPanel(r, param, design = false) {
     const binary = r.bodyType === "binary";
     const expandLabel = bodyExpanded ? "收起编辑器" : "展开编辑器";
     const tabbedHelper = helperOpen && debugRawJSON && useTabbedRawHelper();
+    const helperLabel = uiText("参数助手");
+    const helperCaption =
+      document.documentElement.lang === "en"
+        ? `<span class="helper-caption">${esc(helperLabel)}</span>`
+        : "<span>参</span><span>数</span><span>助</span><span>手</span>";
     return `${httpBodyModesHTML(r.bodyType, {
       polish:
         !design &&
@@ -2535,7 +5692,7 @@ function paramPanel(r, param, design = false) {
           urlencoded ||
           binary),
       compact: !design && mode === "debug" && r.graphqlEditorVersion !== 1,
-    })}${r.bodyType === "none" || multipart || urlencoded || binary ? "" : `<div class="body-actions${debugRawJSON ? " http-debug-raw-actions" : ""}"><button id="generate-body" class="ghost">基于数据结构生成</button><span class="grow">请求体 · 保存在本地</span><button id="format-json" class="ghost"${debugRawJSON ? ' aria-label="格式化 JSON"' : ""}>${debugRawJSON ? "美化" : "格式化 JSON"}</button>${design ? "" : `<button id="expand-body" class="ghost" ${["none", "form-data", "urlencoded"].includes(r.bodyType) ? "disabled" : ""} aria-pressed="${bodyExpanded}" title="展开编辑器，Esc 收起">${debugRawJSON ? `<span class="debug-raw-expand-icon">${lineIcon("editor-expand")}</span><span class="debug-raw-expand-label">${expandLabel}</span>` : expandLabel}</button>`}</div>`}${
+    })}${r.bodyType === "none" || multipart || urlencoded || binary ? "" : uiHTML`<div class="body-actions${debugRawJSON ? " http-debug-raw-actions" : ""}"><button id="generate-body" class="ghost">基于数据结构生成</button><span class="grow">请求体 · 保存在本地</span><button id="format-json" class="ghost"${debugRawJSON ? ' aria-label="格式化 JSON"' : ""}>${uiText(debugRawJSON ? "美化" : "格式化 JSON")}</button>${design ? "" : uiHTML`<button id="expand-body" class="ghost" ${["none", "form-data", "urlencoded"].includes(r.bodyType) ? "disabled" : ""} aria-pressed="${bodyExpanded}" title="展开编辑器，Esc 收起">${debugRawJSON ? `<span class="debug-raw-expand-icon">${lineIcon("editor-expand")}</span><span class="debug-raw-expand-label">${expandLabel}</span>` : expandLabel}</button>`}</div>`}${
       binary
         ? binaryBodyHTML(r, { debug: !design, icon: lineIcon })
         : multipart
@@ -2545,13 +5702,13 @@ function paramPanel(r, param, design = false) {
             : ["form-data", "urlencoded"].includes(r.bodyType)
               ? pairs(r.form, "form", undefined, undefined, r.bodyType)
               : r.bodyType === "none"
-                ? `<div class="body-none"><span class="body-none-icon">${lineIcon("body-empty")}</span><p>当前请求未包含 Body</p>${design ? "" : '<button id="generate-body" class="ghost">基于数据结构生成</button>'}</div>`
-                : `<div class="body-editor-shell"><div class="code-editor"><pre id="code-gutter" aria-hidden="true">${r.body
+                ? uiHTML`<div class="body-none"><span class="body-none-icon">${lineIcon("body-empty")}</span><p>当前请求未包含 Body</p>${design ? "" : uiHTML('<button id="generate-body" class="ghost">基于数据结构生成</button>')}</div>`
+                : uiHTML`<div class="body-editor-shell"><div class="code-editor"><pre id="code-gutter" aria-hidden="true">${r.body
                     .split("\n")
                     .map((_, i) => i + 1)
                     .join(
                       "\n",
-                    )}</pre><pre id="code-highlight" aria-hidden="true"${debugRawJSON ? ' class="debug-raw-json-highlight"' : ""}>${highlightJSON(r.body)}\n</pre><textarea id="body-code" class="code" wrap="off" spellcheck="false" aria-label="请求体"${debugRawJSON ? ' placeholder=" "' : ""}>${esc(r.body)}</textarea></div><button id="toggle-parameter-helper" class="helper-toggle${debugRawJSON ? " debug-raw-helper" : ""}" aria-label="参数助手" aria-expanded="${helperOpen}"${helperOpen ? ' aria-controls="body-parameter-helper"' : ""}><span class="helper-label" aria-hidden="true">${debugRawJSON ? `<span class="helper-rail-chevron">${lineIcon("helper-rail-left")}</span>` : ""}${tabbedHelper ? `<span class="helper-pane-chevron">${lineIcon("helper-pane-right")}</span>` : ""}<span>参</span><span>数</span><span>助</span><span>手</span></span></button>${
+                    )}</pre><pre id="code-highlight" aria-hidden="true"${debugRawJSON ? ' class="debug-raw-json-highlight"' : ""}>${highlightJSON(r.body)}\n</pre><textarea id="body-code" class="code" wrap="off" spellcheck="false" aria-label="请求体"${debugRawJSON ? ' placeholder=" "' : ""}>${esc(r.body)}</textarea></div><button id="toggle-parameter-helper" class="helper-toggle${debugRawJSON ? " debug-raw-helper" : ""}" aria-label="${esc(helperLabel)}" aria-expanded="${helperOpen}"${helperOpen ? ' aria-controls="body-parameter-helper"' : ""}><span class="helper-label" aria-hidden="true">${debugRawJSON ? `<span class="helper-rail-chevron">${lineIcon("helper-rail-left")}</span>` : ""}${tabbedHelper ? `<span class="helper-pane-chevron">${lineIcon("helper-pane-right")}</span>` : ""}${helperCaption}</span></button>${
                     helperOpen ? bodyParameterHelper(r, tabbedHelper) : ""
                   }</div>`
     }`;
@@ -2561,12 +5718,12 @@ function paramPanel(r, param, design = false) {
       ? httpRequestAuthPane(r, design ? "design" : "debug")
       : httpAuthPane(r.auth, r.inheritAuth);
   if (param === "assertions")
-    return `<table><thead><tr><th>目标</th><th>操作</th><th>预期值（JSON 或文本）</th><th></th></tr></thead><tbody>${r.assertions.map((a, i) => `<tr><td><input data-rule="${i}:target" value="${esc(a.target)}" placeholder="status / $.data.id / duration"></td><td><select data-rule="${i}:op">${["eq", "neq", "contains", "exists", "lt", "gt"].map((op) => `<option ${a.op === op ? "selected" : ""}>${op}</option>`).join("")}</select></td><td><input data-rule="${i}:value" value="${esc(JSON.stringify(a.value))}"></td><td><button data-remove-rule="${i}">×</button></td></tr>`).join("")}</tbody></table><p><button id="add-assertion">＋ 添加断言</button> <button id="edit-operations">JSON 高级编辑</button></p><div class="notice">status 为状态码，duration 为毫秒，body 为原文；JSON 路径如 $.data.id；响应头使用 header:content-type。</div>`;
+    return uiHTML`<table><thead><tr><th>目标</th><th>操作</th><th>预期值（JSON 或文本）</th><th></th></tr></thead><tbody>${r.assertions.map((a, i) => `<tr><td><input data-rule="${i}:target" value="${esc(a.target)}" placeholder="status / $.data.id / duration"></td><td><select data-rule="${i}:op">${["eq", "neq", "contains", "exists", "lt", "gt"].map((op) => `<option ${a.op === op ? "selected" : ""}>${op}</option>`).join("")}</select></td><td><input data-rule="${i}:value" value="${esc(JSON.stringify(a.value))}"></td><td><button data-remove-rule="${i}">×</button></td></tr>`).join("")}</tbody></table><p><button id="add-assertion">＋ 添加断言</button> <button id="edit-operations">JSON 高级编辑</button></p><div class="notice">status 为状态码，duration 为毫秒，body 为原文；JSON 路径如 $.data.id；响应头使用 header:content-type。</div>`;
   if (param === "extract")
-    return `<table><thead><tr><th>变量名</th><th>保存至</th><th>来源</th><th>路径 / 头名 / Cookie / 正则</th><th>捕获组</th><th></th></tr></thead><tbody>${r.extract
+    return uiHTML`<table><thead><tr><th>变量名</th><th>保存至</th><th>来源</th><th>路径 / 头名 / Cookie / 正则</th><th>捕获组</th><th></th></tr></thead><tbody>${r.extract
       .map(
         (a, i) =>
-          `<tr><td><input data-extract="${i}:name" value="${esc(a.name)}"></td><td><select data-extract="${i}:scope">${[
+          uiHTML`<tr><td><input data-extract="${i}:name" value="${esc(a.name)}"></td><td><select data-extract="${i}:scope">${[
             ["runtime", "运行时"],
             ["local", "本请求"],
             ["environment", "环境（保存）"],
@@ -2602,7 +5759,7 @@ function paramPanel(r, param, design = false) {
       mode === "debug" &&
       param === "before" &&
       r.graphqlEditorVersion !== 1;
-    const scriptControls = `<div class="script-mode-controls"><label>脚本兼容模式<select id="script-dialect">${scriptDialectOptions(r.scriptDialect)}</select></label><label>URL脚本模式<select id="script-url-mode">${scriptURLModeOptions(r.scriptURLMode)}</select></label></div><p class="script-actions">${preWorkspace ? "" : '<button id="expand-script" aria-haspopup="dialog">展开脚本编辑器</button> '}<button id="edit-operations">声明式操作（高级）</button> <button id="add-db-operation">添加数据库查询</button></p>`;
+    const scriptControls = uiHTML`<div class="script-mode-controls"><label>脚本兼容模式<select id="script-dialect">${scriptDialectOptions(r.scriptDialect)}</select></label><label>URL脚本模式<select id="script-url-mode">${scriptURLModeOptions(r.scriptURLMode)}</select></label></div><p class="script-actions">${preWorkspace ? "" : uiHTML('<button id="expand-script" aria-haspopup="dialog">展开脚本编辑器</button> ')}<button id="edit-operations">声明式操作（高级）</button> <button id="add-db-operation">添加数据库查询</button></p>`;
     const inlineScript = `<textarea id="script-code" class="full-code" aria-label="接口脚本" spellcheck="false" placeholder="${param === "before" ? "apt.setVar('requestId', 'demo');" : "pm.test('status', () => pm.expect(pm.response.code).to.equal(200));"}">${esc(r[param + "Script"] || "")}</textarea>`;
     const postWorkspace =
       !design &&
@@ -2623,7 +5780,7 @@ function paramPanel(r, param, design = false) {
             httpSnippetEditors.get(r)?.[param] === true,
           )
         : inlineScript;
-    const scriptHelp = `<p class="muted">${scriptDialectNotice}</p><label class="notice"><input id="inherit-shared-scripts" type="checkbox" ${r.inheritSharedScripts !== false ? "checked" : ""}>调试继承项目/当前目录脚本；执行计划不自动继承。</label><details class="notice script-policy"><summary>JavaScript 沙箱 · 无文件访问 · 250ms计算 / 2s总截止</summary><p>JavaScript 在独立 QuickJS 沙箱中执行，无文件/Node或任意模块访问。支持Promise/await、有界定时器及pm.sendRequest(config[, callback]) HTTP子请求（最多10次/并发4次、总计仍限2秒），以及 apt.setVar/getVar、set/removeRequestQuery/Header/Body、pm.environment/pm.globals（持久化）、pm.variables（仅当前请求）、pm.response、pm.test/Chai断言、CryptoJS（含受限安全随机数）、lodash（_）、moment、uuid、JSON5（输入/输出各64KiB）、有界 csv2array(text) / xml2Json(text) 和 console.log；累计250ms脚本运行预算（墙钟时间，不含HTTP等待）、2秒worker总截止、16MiB VM 内存限制。前置 getFinalRequestRawBody() 支持至多64KiB的 raw/JSON正文及已有变量替换，写回后避免发送时重复替换；暂不支持表单和声明式动态正文。后置脚本可用 apt.visualizer.set(template, data) 生成隔离的静态表格/列表；数据库操作须单独授权会话连接。</p><p>表单支持 pm.request.body.update 和 urlencoded/formdata 集合；one/all/each 的文本项可赋值或 update。最多1000项，单值64KiB、文本合计256KiB；文件仅提供已选择的元数据，不接受路径或新增文件。后置 setBody/setCode 仅生成独立脚本视图，不改写网络证据。</p></details>`;
+    const scriptHelp = uiHTML`<p class="muted">${scriptDialectNotice}</p><label class="notice"><input id="inherit-shared-scripts" type="checkbox" ${r.inheritSharedScripts !== false ? "checked" : ""}>调试继承项目/当前目录脚本；执行计划不自动继承。</label><details class="notice script-policy"><summary>JavaScript 沙箱 · 无文件访问 · 250ms计算 / 2s总截止</summary><p>${esc(scriptSandboxHelp[0])}</p><p>${esc(scriptSandboxHelp[1])}</p></details>`;
     const operations = r[param] || [];
     const hasWaits =
       preWorkspace && supportsHTTPPreWait(r) && operations.some(isHTTPPreWait);
@@ -2637,13 +5794,13 @@ function paramPanel(r, param, design = false) {
               httpPreWaitDrafts.read(operation),
               esc,
             )
-          : `<div class="operation-card" data-operation-index="${index}"><div class="row"><strong class="grow">${index + 1}. ${esc(operation.name || operation.type)} · ${operation.type === "database" ? "数据库只读" : esc(operation.type)}${operation.enabled === false && operation.type === "database" ? "（停用）" : ""}</strong>${operation.type === "database" ? `<button data-edit-db-operation="${index}">编辑 / 重新绑定</button><button data-toggle-db-operation="${index}" title="启停查询不会清除已有运行时变量">${operation.enabled === false ? "启用" : "停用"}</button>` : ""}<button data-move-operation="${index}:-1" ${index === 0 ? "disabled" : ""}>上移</button><button data-move-operation="${index}:1" ${index === r[param].length - 1 ? "disabled" : ""}>下移</button><button data-remove-operation="${index}">移除</button></div><pre>${esc(operation.type === "database" ? operation.sql : JSON.stringify(operation))}</pre></div>`,
+          : uiHTML`<div class="operation-card" data-operation-index="${index}"><div class="row"><strong class="grow">${index + 1}. ${esc(operation.name || operation.type)} · ${operation.type === "database" ? "数据库只读" : esc(operation.type)}${operation.enabled === false && operation.type === "database" ? "（停用）" : ""}</strong>${operation.type === "database" ? uiHTML`<button data-edit-db-operation="${index}">编辑 / 重新绑定</button><button data-toggle-db-operation="${index}" title="启停查询不会清除已有运行时变量">${uiText(operation.enabled === false ? "启用" : "停用")}</button>` : ""}<button data-move-operation="${index}:-1" ${index === 0 ? "disabled" : ""}>上移</button><button data-move-operation="${index}:1" ${index === r[param].length - 1 ? "disabled" : ""}>下移</button><button data-remove-operation="${index}">移除</button></div><pre>${esc(operation.type === "database" ? operation.sql : JSON.stringify(operation))}</pre></div>`,
       )
       .join("");
     const configured = !operations.length
       ? ""
       : hasWaits
-        ? `<div class="http-pre-operation-list" aria-label="声明式前置操作">${cards}<p class="http-pre-safety">等待仅支持普通 HTTP 手动调试；计划、用例和压测不执行此定义。</p></div>`
+        ? uiHTML`<div class="http-pre-operation-list" aria-label="声明式前置操作">${cards}<p class="http-pre-safety">等待仅支持普通 HTTP 手动调试；计划、用例和压测不执行此定义。</p></div>`
         : `<details class="operation-summary" open><summary>${operations.length} 条声明式操作（先于本阶段 JavaScript）</summary>${cards}</details>`;
     if (preWorkspace) {
       const editor = httpPreEditors.get(r);
@@ -2674,7 +5831,7 @@ function paramPanel(r, param, design = false) {
     before: "声明式操作：set、uuid、timestamp、delete。不会执行任意系统代码。",
     after: "响应后的声明式变量操作，执行记录可追溯。",
   };
-  return `<div class="notice">${descriptions[param]}</div><pre>${esc(JSON.stringify(r[param], null, 2))}</pre><button id="edit-operations">编辑${param === "assertions" ? "断言" : param === "extract" ? "提取规则" : "操作"}</button>`;
+  return uiHTML`<div class="notice">${descriptions[param]}</div><pre>${esc(JSON.stringify(r[param], null, 2))}</pre><button id="edit-operations">编辑${uiText(param === "assertions" ? "断言" : param === "extract" ? "提取规则" : "操作")}</button>`;
 }
 const unsentActualRequestSections = new WeakMap();
 function responseContent(responseHeaders) {
@@ -2698,7 +5855,8 @@ function responseContent(responseHeaders) {
           (example) =>
             `<h4>${esc(example.name)} · ${esc(example.status)}</h4><pre>${esc(example.body)}</pre>`,
         )
-        .join("") || '<div class="empty"><p>在 Mock 页添加响应示例</p></div>'
+        .join("") ||
+      uiHTML('<div class="empty"><p>在 Mock 页添加响应示例</p></div>')
     );
   }
   if (!response) {
@@ -2716,29 +5874,52 @@ function responseContent(responseHeaders) {
     const data = !busy && unsentResponseData(responseTab);
     return (
       data ||
-      `<div class="empty http-response-empty"><div class="empty-symbol">${lineIcon("rocket")}</div><p>输入 URL 后点击发送获取响应结果</p><small>Ctrl + Enter 发送请求 · Ctrl + S 保存接口</small></div>`
+      uiHTML`<div class="empty http-response-empty"><div class="empty-symbol">${lineIcon("rocket")}</div><p>输入 URL 后点击发送获取响应结果</p><small>Ctrl + Enter 发送请求 · Ctrl + S 保存接口</small></div>`
     );
   }
   if (
     mode === "debug" &&
     responseTab === "body" &&
     isPopulatedHTTPResponse(response)
-  )
-    return httpSuccessResponseHTML();
+  ) {
+    const named =
+      request()?.graphqlEditorVersion === 1 &&
+      readGraphQLNamedQueries(request());
+    if (named)
+      return httpSuccessResponseHTML(
+        named.items.map(({ id, name }) => ({ key: id, name })),
+        { named: true },
+      );
+    return httpSuccessResponseHTML(
+      debugExampleChoices(request()).choices.map(
+        ({ key, name, row, status }) => ({
+          key,
+          name,
+          status: row?.status ?? status,
+        }),
+      ),
+    );
+  }
   if (responseTab === "scriptResponse") {
     if (!response.scriptResponse)
-      return '<div class="notice">后置脚本可用 pm.response.setBody(value) / setCode(code) 创建处理视图；不改写原始网络证据。</div>';
+      return uiHTML(
+        '<div class="notice">后置脚本可用 pm.response.setBody(value) / setCode(code) 创建处理视图；不改写原始网络证据。</div>',
+      );
     const view = response.scriptResponse;
-    return `<div class="notice">脚本处理视图，不改写网络响应、预设断言或最终成功状态。Header、耗时和大小仍属于原始网络响应。</div><p>处理状态：${esc(view.status ?? response.status)} · 网络状态：${esc(response.status)}</p><pre id="response-script-view">${esc(view.body ?? response.body ?? "")}</pre>`;
+    return uiHTML`<div class="notice">脚本处理视图，不改写网络响应、预设断言或最终成功状态。Header、耗时和大小仍属于原始网络响应。</div><p>处理状态：${esc(view.status ?? response.status)} · 网络状态：${esc(response.status)}</p><pre id="response-script-view">${esc(view.body ?? response.body ?? "")}</pre>`;
   }
   if (responseTab === "visualization")
     return typeof response.visualization === "string"
-      ? '<p class="muted">隔离静态预览：不执行脚本、不加载外部资源、不打开链接。可用 apt.visualizer.set(template, data)。</p><iframe id="response-visualization" title="响应可视化" sandbox="" referrerpolicy="no-referrer"></iframe>'
-      : '<div class="notice">后置脚本调用 apt.visualizer.set(template, data) 后在此预览；支持 Handlebars 表格、列表；采用内置样式。</div>';
+      ? uiHTML(
+          '<p class="muted">隔离静态预览：不执行脚本、不加载外部资源、不打开链接。可用 apt.visualizer.set(template, data)。</p><iframe id="response-visualization" title="响应可视化" sandbox="" referrerpolicy="no-referrer"></iframe>',
+        )
+      : uiHTML(
+          '<div class="notice">后置脚本调用 apt.visualizer.set(template, data) 后在此预览；支持 Handlebars 表格、列表；采用内置样式。</div>',
+        );
   if (responseTab === "assertions") {
     const assertions = response.assertions || [];
     const counts = assertionCounts(assertions);
-    return `${response.error ? `<div class="notice failed">${esc(response.error)}</div>` : ""}<p class="assertion-counts">通过 ${counts.passed} · 失败 ${counts.failed} · 跳过 ${counts.skipped}（跳过项未执行，不计为通过）</p><pre>${esc(JSON.stringify(assertions, null, 2))}</pre>`;
+    return uiHTML`${response.error ? `<div class="notice failed">${esc(response.error)}</div>` : ""}<p class="assertion-counts">通过 ${counts.passed} · 失败 ${counts.failed} · 跳过 ${counts.skipped}（跳过项未执行，不计为通过）</p><pre>${esc(JSON.stringify(assertions, null, 2))}</pre>`;
   }
   let v =
     responseTab === "body"
@@ -2758,10 +5939,10 @@ function responseContent(responseHeaders) {
     responseTab === "headers" && responseHeaders
       ? httpResponseHeadersHTML(responseHeaders, esc)
       : `<pre>${esc(typeof v === "string" ? v : JSON.stringify(v, null, 2))}</pre>`;
-  return `${failure}${response.rawBodyBase64 ? '<button id="download-response-binary">下载原始二进制响应</button>' : ""}${response.codecError ? `<div class="notice">解码失败，以下为 Base64：${esc(response.codecError)}</div>` : ""}${content}`;
+  return `${failure}${response.rawBodyBase64 ? uiHTML('<button id="download-response-binary">下载原始二进制响应</button>') : ""}${response.codecError ? uiHTML`<div class="notice">解码失败，以下为 Base64：${esc(response.codecError)}</div>` : ""}${content}`;
 }
 function designParameterPanel(r) {
-  return `<div class="design-parameter-tabs" role="tablist" aria-label="设计请求参数标签">${designParameterTabs
+  return uiHTML`<div class="design-parameter-tabs" role="tablist" aria-label="设计请求参数标签">${designParameterTabs
     .map(([key, label]) => {
       const selected = key === designParameter;
       const path = key === "path" && usesDesignPathDraft(project, r);
@@ -2775,15 +5956,15 @@ function modePanel(r) {
   if (mode === "design") {
     const descriptionOpen =
       openDesignDescriptions.get(r) ?? Boolean(r.description);
-    return `<div class="page http-design-canvas">${r.importNotes?.length ? `<div class="notice import-notes" role="region" aria-label="导入兼容性提示" tabindex="0">导入提示：${r.importNotes.map(esc).join("<br>")}</div>` : ""}${importedScriptTasksHTML(r.importedScriptTasks)}<div class="design-meta"><label for="folder">目录<input id="folder" value="${esc(r.folder)}" placeholder="根目录"></label><label for="request-service">绑定服务<select id="request-service"><option value="">完整 URL 直连 / 相对路径继承目录</option>${(project.servers || []).map((server) => `<option value="${server.id}" ${r.serviceId === server.id ? "selected" : ""}>${esc(server.name)}</option>`).join("")}</select></label></div>
-    <section class="request-description-section" aria-label="详细说明"><h2><span>${lineIcon("▧")}</span>详细说明</h2><details id="design-description" ${descriptionOpen ? "open" : ""}><summary><span class="design-description-closed">＋ 添加详细说明</span><span class="design-description-open">收起</span></summary><div class="design-description-toolbar" role="group" aria-label="说明格式工具">${markdownTools.map(([key, glyph, label]) => `<button type="button" class="ghost" data-design-markdown="${key}" aria-label="${label}" title="${label}">${esc(glyph)}</button>`).join("")}</div><div class="design-description-editor"><textarea id="description" aria-label="接口详细说明" spellcheck="false">${esc(r.description)}</textarea><div id="design-description-preview" class="markdown-content" role="region" aria-label="说明预览" tabindex="0">${descriptionOpen ? renderMarkdown(r.description) : ""}</div></div><div class="design-description-footer"><small id="design-description-count">${documentCounts(r.description || "")}</small><div class="design-description-scroll-controls"><label><input type="checkbox" id="design-description-sync"${designDescriptionScroll.get(r)?.linked === false ? "" : " checked"}>同步滚动</label><button type="button" class="ghost" id="design-description-top">回到顶部</button></div></div></details></section>
+    return uiHTML`<div class="page http-design-canvas">${r.importNotes?.length ? uiHTML`<div class="notice import-notes" role="region" aria-label="导入兼容性提示" tabindex="0">导入提示：${r.importNotes.map(esc).join("<br>")}</div>` : ""}${importedScriptTasksHTML(r.importedScriptTasks)}<div class="design-meta"><label for="folder">目录<input id="folder" value="${esc(r.folder)}" placeholder="根目录"></label><label for="request-service">绑定服务<select id="request-service"><option value="">完整 URL 直连 / 相对路径继承目录</option>${(project.servers || []).map((server) => `<option value="${server.id}" ${r.serviceId === server.id ? "selected" : ""}>${esc(server.name)}</option>`).join("")}</select></label></div>
+    <section class="request-description-section" aria-label="详细说明"><h2><span>${lineIcon("▧")}</span>详细说明</h2><details id="design-description" ${descriptionOpen ? "open" : ""}><summary><span class="design-description-closed">＋ 添加详细说明</span><span class="design-description-open">收起</span></summary><div class="design-description-toolbar" role="group" aria-label="说明格式工具">${markdownTools.map(([key, , label]) => `<button type="button" class="ghost" data-design-markdown="${key}" aria-label="${label}" title="${label}">${workspaceMarkdownIcon(key)}</button>`).join("")}</div><div class="design-description-editor"><textarea id="description" aria-label="接口详细说明" spellcheck="false">${esc(r.description)}</textarea><div id="design-description-preview" class="markdown-content" role="region" aria-label="说明预览" tabindex="0">${descriptionOpen ? renderMarkdown(r.description) : ""}</div></div><div class="design-description-footer"><small id="design-description-count">${documentCounts(r.description || "")}</small><div class="design-description-scroll-controls"><label><input type="checkbox" id="design-description-sync"${designDescriptionScroll.get(r)?.linked === false ? "" : " checked"}>同步滚动</label><button type="button" class="ghost" id="design-description-top">回到顶部</button></div></div></details></section>
     <section class="design-request-parameters" aria-label="设计请求参数"><h2><span>${lineIcon("☷")}</span>设计请求参数</h2>${designParameterPanel(r)}</section>
     <section class="design-response-structure" aria-label="设计响应参数"><h2><span>${lineIcon("▤")}</span>设计响应参数</h2>${designResponsePanel(r.responses || [], designResponseSelections.get(designResponseKey(r)), r.openapiExampleBindingsVersion === 1, r.examples, collapsedDesignResponseRoots.get(r), designResponseSettingsDrafts.get(r))}</section>
-    <section class="design-request-structure" aria-label="请求数据结构"><h2><span>${lineIcon("☷")}</span>请求数据结构</h2><div><button id="visual-schema" type="button">可视化编辑结构</button>${r.graphqlEditorVersion === 1 || r.bodyType === "binary" || (designParameter === "body" && r.bodyType !== "none") ? "" : '<button id="generate-body" type="button" class="ghost">基于数据结构生成</button>'}<textarea id="schema" aria-label="请求 JSON Schema">${esc(JSON.stringify(r.schema, null, 2))}</textarea></div></section>
+    <section class="design-request-structure" aria-label="请求数据结构"><h2><span>${lineIcon("☷")}</span>请求数据结构</h2><div><button id="visual-schema" type="button">可视化编辑结构</button>${r.graphqlEditorVersion === 1 || r.bodyType === "binary" || (designParameter === "body" && r.bodyType !== "none") ? "" : uiHTML('<button id="generate-body" type="button" class="ghost">基于数据结构生成</button>')}<textarea id="schema" aria-label="请求 JSON Schema">${esc(JSON.stringify(r.schema, null, 2))}</textarea></div></section>
     <section class="design-advanced" aria-label="请求选项"><h2><span>${lineIcon("⚙")}</span>请求选项</h2><div class="form-grid"><label>全局请求参数</label><label><input id="inherit-global-parameters" type="checkbox" ${r.inheritGlobalParameters !== false ? "checked" : ""}>继承项目及目录 Header / Query / Cookie / 表单参数</label><label>超时（ms）</label><input id="timeout" type="number" min="100" max="60000" value="${r.timeout}"><label>HTTP/HTTPS 代理</label><input id="request-proxy" value="${esc(r.proxy)}" placeholder="http://127.0.0.1:8080"><label>自定义 CA（PEM）</label><textarea data-tls="ca">${esc(r.tls?.ca || "")}</textarea><label>HTTPS代理 CA（PEM，与目标站点CA分开）</label><textarea data-tls="proxyCa">${esc(r.tls?.proxyCa || "")}</textarea><label>客户端证书（PEM）</label><textarea data-tls="cert">${esc(r.tls?.cert || "")}</textarea><label>客户端私钥（PEM）</label><textarea data-tls="key">${esc(r.tls?.key || "")}</textarea><label>私钥口令</label><input data-tls="passphrase" type="password" value="${esc(r.tls?.passphrase || "")}">${attributeFields(project.settings?.attributes || [], r.attributes)}</div><div class="notice">TLS 校验始终开启，可粘贴自定义 CA。保存接口会将证书/私钥写入本地项目；导出前务必删除敏感凭据。执行计划保存独立快照。</div></div></section></div>`;
   }
   if (mode === "mock")
-    return `<div class="page"><h2>本地 Mock 与响应示例</h2><button id="edit-mock-rules">编辑条件响应期望规则</button><button data-page="settings" data-settings-target="settings-mock-fields">配置智能字段 Mock</button><p class="muted">指定示例时直接返回该示例；否则按顺序匹配规则，不匹配时返回首个示例；没有示例时按 2xx JSON 响应 Schema 和项目字段规则生成。</p><p class="muted">Mock 地址只在本机应用运行时可用。切换调试会先保存当前改动；指定示例会停用请求中同名 example 参数，其他全局参数与脚本仍会执行。HTML 响应隔离展示，不运行页面脚本；禁止 Set-Cookie 等修改浏览器状态的头。</p><input class="mock-url" readonly value="${esc(mockURL(location.origin, project.id, r.id))}"><div class="toolbar"><button id="add-example">＋ 新增示例</button><button id="use-mock">用 Mock 地址调试</button></div>${r.examples.map((e, i) => `<div class="card"><div class="row"><strong class="grow">${esc(e.name)} · ${esc(e.status)}</strong><button data-use-example="${i}">调试此示例</button><button data-edit-example="${i}">编辑</button><button data-delete-example="${i}">删除</button></div><pre>${esc(e.body)}</pre></div>`).join("")}</div>`;
+    return uiHTML`<div class="page"><h2>本地 Mock 与响应示例</h2><button id="edit-mock-rules">编辑条件响应期望规则</button><button data-page="settings" data-settings-target="settings-mock-fields">配置智能字段 Mock</button><p class="muted">指定示例时直接返回该示例；否则按顺序匹配规则，不匹配时返回首个示例；没有示例时按 2xx JSON 响应 Schema 和项目字段规则生成。</p><p class="muted">Mock 地址只在本机应用运行时可用。切换调试会先保存当前改动；指定示例会停用请求中同名 example 参数，其他全局参数与脚本仍会执行。HTML 响应隔离展示，不运行页面脚本；禁止 Set-Cookie 等修改浏览器状态的头。</p><input class="mock-url" readonly value="${esc(mockURL(location.origin, project.id, r.id))}"><div class="toolbar"><button id="add-example">＋ 新增示例</button><button id="use-mock">用 Mock 地址调试</button></div>${r.examples.map((e, i) => uiHTML`<div class="card"><div class="row"><strong class="grow">${esc(e.name)} · ${esc(e.status)}</strong><button data-use-example="${i}">调试此示例</button><button data-edit-example="${i}">编辑</button><button data-delete-example="${i}">删除</button></div><pre>${esc(e.body)}</pre></div>`).join("")}</div>`;
   if (
     mode === "cases" &&
     !(
@@ -2805,12 +5986,15 @@ function modePanel(r) {
         caseResults.collapsed(project.id),
       ),
     );
+  const loadRun =
+    loadResult?.projectId === project.id && loadResult.requestId === r.id
+      ? loadResult
+      : null;
   return loadWorkspace(
     loadOptions.get(project.id + ":" + r.id),
-    loadResult?.projectId === project.id && loadResult.requestId === r.id
-      ? loadResult.result
-      : null,
+    loadRun?.result,
     busy,
+    loadRun?.running,
   );
 }
 function selectedSSEOwner(
@@ -2842,18 +6026,18 @@ function paintSSECapture() {
 }
 function renderPage() {
   if (page === "socketio")
-    return `<div class="page"><button id="socketio-project-reload" ${busy || saving ? "disabled" : ""}>重新加载项目核对（不重发）</button><p class="muted">刷新页面不重连。内存会话可能仍在运行；请显式读取列表核对。定义和消息正文可进入项目历史，临时认证/TLS不保存。</p>${renderSocketIO(socketioWorkbenchState, project.settings?.socketioDefinitions || [])}</div>`;
+    return uiHTML`<div class="page"><button id="socketio-project-reload" ${busy || saving ? "disabled" : ""}>重新加载项目核对（不重发）</button><p class="muted">刷新页面不重连。内存会话可能仍在运行；请显式读取列表核对。定义和消息正文可进入项目历史，临时认证/TLS不保存。</p>${renderSocketIO(socketioWorkbenchState, project.settings?.socketioDefinitions || [])}</div>`;
   if (page === "grpc")
-    return `<div class="page"><button id="grpc-project-reload" ${busy || saving ? "disabled" : ""}>重新加载项目核对（不重发）</button><p class="muted">重新加载仅核对本机记录，不证明远端未执行。普通项目草稿和gRPC定义草稿分别保存。</p>${renderGrpcUnary(grpcWorkbenchState, project.settings?.grpcDefinitions || [])}${renderGrpcStream(grpcStreamState, project.settings?.grpcDefinitions || [])}<details><summary>最近已保存gRPC记录（正文保存在项目历史，可能敏感）</summary>${
+    return uiHTML`<div class="page"><button id="grpc-project-reload" ${busy || saving ? "disabled" : ""}>重新加载项目核对（不重发）</button><p class="muted">重新加载仅核对本机记录，不证明远端未执行。普通项目草稿和gRPC定义草稿分别保存。</p>${renderGrpcUnary(grpcWorkbenchState, project.settings?.grpcDefinitions || [])}${renderGrpcStream(grpcStreamState, project.settings?.grpcDefinitions || [])}<details><summary>最近已保存gRPC记录（正文保存在项目历史，可能敏感）</summary>${
       (project.protocolRuns || [])
         .filter((item) => item.type === "grpc")
         .slice(-10)
         .reverse()
         .map(
           (item) =>
-            `<p>运行 ${esc(item.runId || item.id)} · ${esc(item.createdAt)} · ${esc(item.status)} · gRPC ${esc(item.result?.status?.code)} · ${esc(item.result?.messages?.length || 0)} 条消息</p>`,
+            uiHTML`<p>运行 ${esc(item.runId || item.id)} · ${esc(item.createdAt)} · ${esc(item.status)} · gRPC ${esc(item.result?.status?.code)} · ${esc(item.result?.messages?.length || 0)} 条消息</p>`,
         )
-        .join("") || "<p>本机暂无已保存记录；不代表远端未执行。</p>"
+        .join("") || uiHTML("<p>本机暂无已保存记录；不代表远端未执行。</p>")
     }</details></div>`;
   if (!project) return "";
   if (page === "settings")
@@ -2863,34 +6047,30 @@ function renderPage() {
       parameterScopes.get(project.id) || "",
       mcpState,
       projects,
+      projectLocations.get(project.id) || "",
     );
   if (page === "plans")
-    return renderPlans({ project, planId, lastRun, busy, tab: planTab });
+    return renderPlans({
+      project,
+      planId,
+      draft: visiblePlanDraft(),
+      lastRun,
+      busy,
+      tab: planTab,
+      requests: project.requests.filter(
+        (request) => !unlistedWorkspaceDrafts.has(request),
+      ),
+    });
   if (page === "history")
     return recentHistoryPage(project.history, {
-      disabled: busy || saving,
-      protocol: protocolHistoryView(project),
+      protocol: project.protocolRuns?.length
+        ? protocolHistoryView(project)
+        : "",
     });
-  if (page === "trash")
-    return `<div class="page"><h1>回收站</h1>${projects
-      .filter((p) => p.archived)
-      .map(
-        (p) =>
-          `<div class="list-row"><strong class="grow">归档项目 · ${esc(p.name)}</strong><button data-restore-project="${p.id}">恢复项目</button></div>`,
-      )
-      .join("")}<p class="muted">删除的接口在这里保留，可随时恢复。</p>${
-      project.requests
-        .filter((r) => r.deletedAt)
-        .map(
-          (r) =>
-            `<div class="list-row"><span class="method">${r.method}</span><strong class="grow">${esc(r.name)}</strong><span class="subtle">${esc(r.deletedAt)}</span><button data-restore="${r.id}">恢复</button></div>`,
-        )
-        .join("") || '<div class="empty"><p>回收站为空</p></div>'
-    }</div>`;
   if (page === "database-manager") return databaseManagerHTML();
   if (page === "dictionary") {
     const draft = workspaceModelDrafts.get(project.id);
-    return `<div class="page dictionary-page" data-dictionary-project="${esc(project.id)}">${dictionaryPanel(project, temporaryParameters.get(project.id) || [], { tab: modelDraftTab(draft), active: draft?.active, editor: draft?.active ? modelDraftPanel(project, draft) : "" })}<section class="dictionary-models" aria-labelledby="dictionary-models-heading"${draft?.active ? " hidden" : ""}><div class="page-head"><div><h2 id="dictionary-models-heading" tabindex="-1">数据模型</h2><span class="muted">统一管理可复用的字段定义与枚举</span></div><div class="toolbar"><button id="add-model-folder">＋ 新建目录</button><button id="add-dictionary" class="primary">＋ 新建数据模型</button></div></div>${modelCards(project)}</section></div>`;
+    return uiHTML`<div class="page dictionary-page" data-dictionary-project="${esc(project.id)}">${dictionaryPanel(project, temporaryParameters.get(project.id) || [], { tab: modelDraftTab(draft), active: draft?.active, editor: draft?.active ? modelDraftPanel(project, draft) : "" })}<section class="dictionary-models" aria-labelledby="dictionary-models-heading"${draft?.active ? " hidden" : ""}><div class="page-head"><div><h2 id="dictionary-models-heading" tabindex="-1">数据模型</h2><span class="muted">统一管理可复用的字段定义与枚举</span></div><div class="toolbar"><button id="add-model-folder">＋ 新建目录</button><button id="add-dictionary" class="primary">＋ 新建数据模型</button></div></div>${modelCards(project)}</section></div>`;
   }
   if (page === "protocols") {
     const selected = project.protocols?.find(
@@ -2908,7 +6088,7 @@ function renderPage() {
     if (sse) return sse;
   }
   if (page === "protocols")
-    return `<div class="page"><h1>实时协议调试</h1><div class="row"><input id="protocol-name" placeholder="连接名称" value="${esc(project.protocols?.find((item) => item.id === selectedProtocolId)?.name || "")}"><button id="save-protocol">保存连接定义</button><button id="delete-protocol" class="danger">删除连接定义</button></div><p class="muted">支持短时采集与交互会话。交互会话最长 15 分钟、8 MiB，保留最近 200 条消息。</p><div class="form-grid"><label>协议</label><select id="protocol-type">${[
+    return uiHTML`<div class="page"><h1>实时协议调试</h1><div class="row"><input id="protocol-name" placeholder="连接名称" value="${esc(project.protocols?.find((item) => item.id === selectedProtocolId)?.name || "")}"><button id="save-protocol">保存连接定义</button><button id="delete-protocol" class="danger">删除连接定义</button></div><p class="muted">支持短时采集与交互会话。交互会话最长 15 分钟、8 MiB，保留最近 200 条消息。</p><div class="form-grid"><label>协议</label><select id="protocol-type">${[
       ["sse", "SSE"],
       ["websocket", "WebSocket"],
       ["tcp", "TCP"],
@@ -2921,24 +6101,11 @@ function renderPage() {
         "",
       )}</select><label>URL / TCP Host</label><input id="protocol-url" placeholder="http://localhost:8080/events" value="${esc(project.protocols?.find((item) => item.id === selectedProtocolId)?.url || "")}"><label>TCP 端口</label><input id="protocol-port" type="number" value="${project.protocols?.find((item) => item.id === selectedProtocolId)?.port || 8080}"><label>采集时长 ms</label><input id="protocol-duration" type="number" value="3000" min="100" max="30000"><label>发送消息</label><textarea id="protocol-message"></textarea></div><p><button id="protocol-run" class="primary" ${busy ? "disabled" : ""}>连接并采集</button> <button id="cancel">断开</button></p><pre id="protocol-result"></pre><div class="card"><div class="toolbar"><strong>当前全局会话</strong><button id="session-connect" class="primary" ${sessionState.canConnect ? "" : "disabled"}>建立交互会话</button><button id="session-send" ${sessionState.canSend ? "" : "disabled"}>发送消息</button><button id="session-stop" ${sessionState.canStop ? "" : "disabled"}>断开会话</button><button id="session-refresh">核对会话</button><button id="session-export">导出消息</button><span id="session-status">${esc(sessionLabel())}</span></div><pre id="session-events">${esc(activeSession?.events?.map((event) => `${event.at} ${event.direction} ${event.data}`).join("\n") || "")}</pre></div></div>`;
   if (page === "database") return databaseConnectionHTML();
-  if (page === "git")
-    return `<div class="page"><h1>Git 协同</h1><p><button id="git-terminal" class="primary">在项目位置打开终端</button></p><p class="muted">本地项目是格式化 JSON 文件，可以纳入你自己的 Git 仓库。</p><div class="card"><h3>推荐流程</h3><ol class="markdown"><li>导出项目，检查并移除环境密钥与历史中的敏感信息。</li><li>把接口定义文件放入项目仓库。</li><li>通过 Git diff 审查变更，通过 PR 协作。</li><li>其他成员导入同一文件，继续本地编辑。</li></ol><button id="export">导出项目文件</button></div><div class="notice">打开终端后由你执行 Git 命令；本应用不会自动提交凭据或推送代码。执行记录与历史可能含敏感数据，请勿公开提交。</div></div>`;
-  return `<div class="page"><div class="page-head"><div><h1>接口文档</h1><span class="muted">从当前项目定义生成，离线阅读与导出</span></div><div class="toolbar"><button id="new-document">＋ 新建文档</button><button id="export-docs" class="primary">导出文档</button></div></div>${
-    errorCodeHTML(project.settings?.statusCodes || []) +
-      project.documents
-        .map(
-          (document, index) =>
-            `<article class="card markdown"><div class="row"><h3 class="grow">${esc(document.title)}</h3><span class="subtle">${esc((project.settings?.statuses || []).find((status) => status.id === document.statusId)?.name || "")}</span><button data-edit-document="${index}">编辑</button><button data-delete-document="${index}" class="danger">删除</button></div><div class="markdown-content">${renderMarkdown(document.content)}</div></article>`,
-        )
-        .join("") +
-      project.requests
-        .filter((r) => !r.deletedAt)
-        .map(
-          (r) =>
-            `<article class="card markdown"><div class="row"><span class="method ${esc(r.method)}">${esc(r.method)}</span><h3>${esc(r.name)}</h3></div><pre>${esc(r.url)}</pre><div class="markdown-content">${renderMarkdown(r.description || "暂无描述")}</div>${requestDocumentationHTML(r, 4)}</article>`,
-        )
-        .join("") || '<div class="empty"><p>创建接口后自动生成文档</p></div>'
-  }</div>`;
+  return page === "docs"
+    ? documentPreview
+      ? projectDocumentationPreview(project)
+      : documentSharePage()
+    : "";
 }
 function on(selector, event, fn, root = document) {
   root.querySelectorAll(selector).forEach((el) =>
@@ -2967,22 +6134,85 @@ function download(name, data, type = "application/json") {
 function addRequest() {
   addHTTPDraft(false);
 }
-function addHTTPDraft(graphql) {
+function addHTTPDraft(graphql, folder = "") {
   collect();
-  const r = defaultRequest(graphql ? "未命名 GraphQL 查询" : undefined);
+  const preferences = readWorkbenchSettings(workbenchStorage);
+  const r = defaultRequest(graphql ? "未命名 GraphQL 查询" : "未命名接口");
   if (graphql) {
     Object.assign(r, newGraphQLEditorRequest(), { url: "" });
     param = "graphql";
     responseTab = "body";
     bodyExpanded = false;
+  } else {
+    r.url = "";
+    r.method = preferences.requestMethod;
+    r.bodyType = preferences.requestBody;
+    const redirect = readNewHTTPRedirect(workbenchStorage);
+    if (redirect) r.redirect = redirect;
+    param = "body";
+    responseTab = "body";
+    bodyExpanded = false;
   }
-  r.timeout = readNewHTTPTimeout(localStorage);
+  r.timeout = readNewHTTPTimeout(workbenchStorage);
+  r.folder = folder;
+  r.statusId =
+    interfaceDefaultStatus(project.settings.statuses || [])?.id || "";
+  r.queryAddEqual = preferences.queryAddEqual;
+  r.cookieEncoding = preferences.cookieEncoding;
   project.requests.push(r);
+  unlistedWorkspaceDrafts.add(r);
   current = r.id;
+  activeExtraTab = null;
   activeDocumentId = null;
   if (!opened.includes(r.id)) opened.push(r.id);
   page = "apis";
+  mode = graphql ? "debug" : preferredRequestMode(r.id);
+  response = null;
+  mark();
+  render();
+}
+
+async function openCurlDraft(document, owns, existing, folder = "") {
+  const owner = project;
+  const version = editVersion;
+  const intent = projectOpenRequestSequence;
+  const request = await api("/projects/" + owner.id + "/curl-draft", "POST", {
+    document,
+  });
+  if (
+    !owns() ||
+    project !== owner ||
+    version !== editVersion ||
+    intent !== projectOpenRequestSequence
+  )
+    throw Error("项目或导入内容已变化，请重新导入");
+  if (existing) {
+    for (const key of [
+      "method",
+      "url",
+      "headers",
+      "cookies",
+      "query",
+      "bodyType",
+      "body",
+      "form",
+      "auth",
+    ])
+      existing[key] = request[key];
+  } else {
+    request.name = "未命名接口";
+    request.folder = folder;
+    project.requests.push(request);
+    unlistedWorkspaceDrafts.add(request);
+    current = request.id;
+    opened.push(current);
+  }
+  page = "apis";
+  activeDocumentId = null;
+  activeExtraTab = null;
   mode = "debug";
+  param = "body";
+  responseTab = "body";
   response = null;
   mark();
   render();
@@ -3098,7 +6328,7 @@ function editRules(ownsWorkspace) {
   };
   modal(
     "编辑 " + param,
-    `<p>示例</p><pre>${esc(JSON.stringify(sample[param], null, 2))}</pre>${jsonEditor(r[param])}`,
+    uiHTML`<p>示例</p><pre>${esc(JSON.stringify(sample[param], null, 2))}</pre>${jsonEditor(r[param])}`,
     () => {
       if (ownsWorkspace && !ownsWorkspace())
         throw Error("接口或阶段已切换，请重新打开操作编辑器");
@@ -3110,28 +6340,6 @@ function editRules(ownsWorkspace) {
       render();
     },
   );
-}
-function showMCPClientConfiguration(configuration) {
-  let selected = "Cursor";
-  modal(
-    "MCP 连接配置",
-    `<div class="toolbar">${mcpClients.map((client) => `<button data-mcp-client="${esc(client)}">${esc(client)}</button>`).join("")}</div><pre id="mcp-client-code">${esc(clientConfiguration(selected, configuration))}</pre><p class="muted">配置只在本机显示/复制，不会自动联系任何 Agent。模板按客户端格式生成；仍需在客户端允许此连接。Trae 为通用 HTTP 模板，尚未逐客户端实机验证。</p>`,
-    () =>
-      navigator.clipboard.writeText(
-        clientConfiguration(selected, configuration),
-      ),
-    "复制配置",
-  );
-  for (const button of document.querySelectorAll("[data-mcp-client]"))
-    button.onclick = () => {
-      selected = button.dataset.mcpClient;
-      $("#mcp-client-code").textContent = clientConfiguration(
-        selected,
-        configuration,
-      );
-      for (const item of document.querySelectorAll("[data-mcp-client]"))
-        item.classList.toggle("primary", item === button);
-    };
 }
 function bind() {
   // Path URL edits replace only their parameter panel, never the URL input.
@@ -3164,12 +6372,7 @@ function bind() {
       : null;
 
   const planEditor = $(".plans-page .plan-editor");
-  if (planEditor)
-    bindPlanInspection(
-      planEditor,
-      project,
-      project.plans.find((item) => item.id === planId),
-    );
+  if (planEditor) bindPlanInspection(planEditor, project, currentPlan());
   const unsentActualRequest = $(".actual-request-unsent");
   if (unsentActualRequest) {
     const owner = project;
@@ -3190,6 +6393,7 @@ function bind() {
   const successBody = $(".http-success-response");
   if (successBody) {
     const ownedResponse = response;
+    const key = httpWorkspaceKey();
     bindHTTPSuccessResponse(
       successBody,
       ownedResponse,
@@ -3198,12 +6402,38 @@ function bind() {
         page === "apis" &&
         mode === "debug" &&
         responseTab === "body",
+      {
+        preferred: HTTPResponseFormats.get(key),
+        preferredEncoding: HTTPResponseEncodings.get(key) || "UTF-8",
+        changeEncoding: (encoding) => HTTPResponseEncodings.set(key, encoding),
+        decode: (encoding, base64) =>
+          api("/http-response/decode", "POST", { encoding, base64 }),
+        change: (view) => HTTPResponseFormats.set(key, view),
+        notify: toast,
+        capture: (choiceKey) => {
+          if (
+            request()?.graphqlEditorVersion === 1 &&
+            readGraphQLNamedQueries(request())
+          )
+            editGraphQLNamedExample(
+              choiceKey,
+              ownedResponse.body,
+              $(".http-response-to-example > summary"),
+            );
+          else captureHTTPExample(choiceKey, ownedResponse);
+        },
+        showAssertions: readAfterSendPresentation(
+          workbenchStorage,
+          "assertions",
+        ),
+      },
     );
   }
   bindSocketIOWorkbench();
   on("#socketio-project-reload", "click", () => openProject(project.id));
   bindGrpcWorkbench();
   bindGrpcStreamWorkbench();
+  bindExtraWireTab(visibleExtraTab());
   on("#grpc-project-reload", "click", () => openProject(project.id));
   const mcpPanel = $("#settings-mcp");
   updateMCPPanel = mcpPanel
@@ -3211,7 +6441,7 @@ function bind() {
         projects,
         initial: mcpState,
         loadConfig: () => api("/mcp/config"),
-        copy: (text) => navigator.clipboard.writeText(text),
+        copy: writeWorkbenchClipboard,
       })
     : null;
   if (mcpPanel) {
@@ -3236,11 +6466,12 @@ function bind() {
     }
   }
   on("#cookie-manager", "click", () => openCookieManager());
-  on("#compact-ui", "click", () => {
-    collect();
+  on("#compact-ui", "click", (_, button) => {
     compactUI = !compactUI;
-    localStorage.setItem("compact-ui", String(compactUI));
-    render();
+    workbenchStorage.setItem("compact-ui", String(compactUI));
+    document.body.classList.toggle("compact-ui", compactUI);
+    button.setAttribute("aria-pressed", String(compactUI));
+    button.querySelector("span").textContent = compactModeLabel();
   });
   const layoutEditor = $("[data-http-response-layout]");
   if (layoutEditor) {
@@ -3250,7 +6481,7 @@ function bind() {
       media: httpResponseLayoutMedia,
       preferred: () => responseLayout,
       writePreference(next) {
-        localStorage.setItem("response-layout", next);
+        workbenchStorage.setItem("response-layout", next);
         responseLayout = next;
       },
       onLayoutChange: refreshHTTPLayoutRawHelper,
@@ -3260,17 +6491,22 @@ function bind() {
     on("#response-layout", "click", () => {
       collect();
       responseLayout = responseLayout === "split" ? "stacked" : "split";
-      localStorage.setItem("response-layout", responseLayout);
+      workbenchStorage.setItem("response-layout", responseLayout);
       render();
     });
   }
   on("[data-page]", "click", (event, e) => {
-    if (
-      e.dataset.page === "trash" &&
-      project &&
-      !hasVisibleTrash(project, projects)
-    ) {
-      openEmptyTrash($("#empty-trash-dialog"), e);
+    if (e.dataset.page === "git") return openProjectTerminal(e);
+    if (e.dataset.page === "trash" && project) {
+      const id = project.id;
+      openRecycleBin($("#empty-trash-dialog"), {
+        opener: e,
+        findOpener: () => $('.rail [data-page="trash"]'),
+        entries: () =>
+          project.id === id ? recycleBinEntries(project, projects) : [],
+        restore: (entry) => restoreRecycleBinEntry(id, entry),
+        purge: (entries) => purgeRecycleBinEntries(id, entries),
+      });
       return;
     }
     const fromRailKeyboard =
@@ -3278,6 +6514,8 @@ function bind() {
     collect();
     bodyExpanded = false;
     page = e.dataset.page;
+    if (page === "docs") documentPreview = false;
+    if (page === "apis" && activeExtraTab) page = extraTabPage(activeExtraTab);
     if (e.dataset.settingsTarget) settingsSection = e.dataset.settingsTarget;
     if (page === "plans") planTab = "plans";
     render();
@@ -3296,6 +6534,108 @@ function bind() {
     else if (fromRailKeyboard) $(".rail [aria-current='page']")?.focus();
   });
   bindWorkspaceDocument();
+  on("[data-open-extra-tab]", "click", (event, button) => {
+    const id = button.dataset.openExtraTab;
+    const tab = projectExtraTabs().get(id);
+    if (tab) selectExtraTab(tab);
+    else {
+      const definition = project.protocols.find((item) => item.id === id);
+      if (definition) openSavedWireTab(definition);
+    }
+    if (event.detail === 0) $(".tab.selected .tab-switch")?.focus();
+  });
+  on("[data-advanced-protocol]", "click", (_, button) => {
+    collect();
+    selectedProtocolId = project.protocols?.some(
+      ({ id }) => id === activeExtraTab?.id,
+    )
+      ? activeExtraTab.id
+      : "";
+    activeExtraTab = null;
+    page = button.dataset.advancedProtocol;
+    render();
+  });
+  on("[data-close-extra-tab]", "click", async (event, button) => {
+    const owner = project.id;
+    const sequence = projectOpenSequence;
+    const tabs = projectExtraTabs();
+    const tab = tabs.get(button.dataset.closeExtraTab);
+    if (!tab) return;
+    if (tab.running || tab.state?.pending || tab.state?.stopPending)
+      throw Error("请先结束当前请求");
+    if (
+      tab.state?.session &&
+      ["open", "connecting"].includes(tab.state.session.state)
+    )
+      throw Error("请先断开当前会话再关闭标签");
+    const assertOpen = () => {
+      if (
+        project.id !== owner ||
+        projectOpenSequence !== sequence ||
+        tabs.get(tab.id) !== tab
+      )
+        throw Error("项目或标签已变化，请重新操作");
+    };
+    const close = async () => {
+      assertOpen();
+      if (tab.session?.canStop) await tab.controller.stop();
+      if (tab.session?.canStop || tab.session?.phase?.startsWith("uncertain"))
+        throw Error("连接状态待核对，请断开后再关闭标签");
+      sessionStorage.removeItem(
+        "local-api-workspace-session:" + owner + ":" + tab.id,
+      );
+      tabs.delete(tab.id);
+      if (project.id !== owner) return;
+      if (activeExtraTab === tab) {
+        const index = workspaceTabOrder.indexOf("extra:" + tab.id);
+        const fallback =
+          workspaceTabOrder[index + 1] || workspaceTabOrder[index - 1];
+        activeExtraTab = null;
+        page = "apis";
+        if (fallback?.startsWith("extra:")) {
+          selectExtraTab(tabs.get(fallback.slice(6)));
+        } else if (fallback?.startsWith("doc:")) {
+          activeDocumentId = fallback.slice(4);
+        } else if (fallback?.startsWith("http:")) {
+          current = fallback.slice(5);
+          response = responses.get(project.id + ":" + current) || null;
+        }
+      }
+      render();
+    };
+    if (tab.state?.draftDirty || tab.dirty) {
+      if (tab.type === "grpc") {
+        modal(
+          "关闭未保存的标签",
+          uiHTML`<p><strong>${esc(tab.state.definition.name || tab.name)}</strong></p><p>修改尚未保存。要在关闭前保存吗？</p><p role="alert" id="tab-close-error"></p>`,
+          async () => {
+            await saveProtocolDraft(tab.type, tab.state, tab, assertOpen);
+            await close();
+          },
+          "保存并关闭",
+          () => {
+            if (project.id !== owner || projectOpenSequence !== sequence)
+              return;
+            const focus =
+              tabs.get(tab.id) === tab
+                ? $(`[data-close-extra-tab="${CSS.escape(tab.id)}"]`)
+                : $(".tab.selected .tab-switch") || $("#tab-add");
+            focus?.focus({ preventScroll: true });
+          },
+          (message) => {
+            $("#tab-close-error").textContent = uiText(message);
+          },
+          { label: "不保存", action: close },
+        );
+        $("#dialog footer [value=cancel]").focus();
+        return;
+      }
+      if (!confirm("关闭这个未保存的标签？")) return;
+    }
+    await close();
+    if (event.detail === 0)
+      ($(".tab.selected .tab-switch") || $("#tab-add"))?.focus();
+  });
   on("[data-open-document-tab]", "click", (event, button) => {
     const keyboard = event.detail === 0 && button === document.activeElement;
     openWorkspaceDocument(button.dataset.openDocumentTab);
@@ -3304,6 +6644,15 @@ function bind() {
   on("[data-close-document-tab]", "click", (event, button) => {
     const keyboard = event.detail === 0 && button === document.activeElement;
     const id = button.dataset.closeDocumentTab;
+    collect();
+    const closing = project.documents.find((item) => item.id === id);
+    if (unlistedWorkspaceDrafts.has(closing)) {
+      if (!confirm("关闭并丢弃此 Markdown 草稿？")) return;
+      unlistedWorkspaceDrafts.delete(closing);
+      project.documents = project.documents.filter((item) => item.id !== id);
+      documentModes.delete(id);
+      mark();
+    }
     openedDocuments = openedDocuments.filter((entry) => entry !== id);
     if (activeDocumentId === id)
       activeDocumentId = openedDocuments.at(-1) ?? null;
@@ -3314,7 +6663,10 @@ function bind() {
     const fromKeyboard = event.detail === 0 && e === document.activeElement;
     collect();
     current = e.dataset.openTab;
+    mode = preferredRequestMode(current);
+    activeExtraTab = null;
     activeDocumentId = null;
+    page = "apis";
     response = responses.get(project.id + ":" + current) || null;
     render();
     if (fromKeyboard) $(".tab.selected .tab-switch")?.focus();
@@ -3324,42 +6676,67 @@ function bind() {
     const closing = project.requests.find((r) => r.id === e.dataset.closeTab);
     if (graphqlDrafts.pending(closing)) throw Error(unappliedGraphQL);
     collect();
+    if (unlistedWorkspaceDrafts.has(closing)) {
+      if (!confirm("关闭并丢弃此接口草稿？")) return;
+      unlistedWorkspaceDrafts.delete(closing);
+      project.requests = project.requests.filter(
+        (item) => item.id !== closing.id,
+      );
+      mark();
+    }
     opened = opened.filter((id) => id !== e.dataset.closeTab);
+    HTTPModes.delete(httpWorkspaceKey(e.dataset.closeTab));
+    HTTPResponseFormats.delete(httpWorkspaceKey(e.dataset.closeTab));
+    HTTPResponseEncodings.delete(httpWorkspaceKey(e.dataset.closeTab));
     if (current === e.dataset.closeTab) {
       current = opened.at(-1);
+      mode = preferredRequestMode(current);
       response = responses.get(project.id + ":" + current) || null;
     }
     render();
     if (fromKeyboard)
       ($(".tab.selected .tab-switch") || $("#tab-add"))?.focus();
   });
-  on("#git-terminal", "click", async () => {
+  async function openProjectTerminal(opener) {
+    const owner = project;
     if (window.desktop?.openProjectTerminal)
-      return window.desktop.openProjectTerminal(project.id);
-    const location = await api("/projects/" + project.id + "/location");
+      return window.desktop.openProjectTerminal(owner.id);
+    const location = await api("/projects/" + owner.id + "/location");
+    if (project !== owner || !opener.isConnected) return;
+    const directory = location.directory || location.path;
     modal(
       "项目位置",
-      `<pre>${esc(location.path)}</pre><p>浏览器模式请在该文件所在目录自行打开终端。桌面版可直接打开。</p>`,
-      () => navigator.clipboard.writeText(location.path),
+      uiHTML`<pre>${esc(directory)}</pre><p>浏览器模式请在此目录中打开终端。</p>`,
+      () => writeWorkbenchClipboard(directory),
       "复制路径",
+      () => opener.focus({ preventScroll: true }),
     );
-  });
-  on("#open-location", "click", async () => {
-    if (window.desktop?.openProjectLocation)
-      return window.desktop.openProjectLocation(project.id);
-    const location = await api("/projects/" + project.id + "/location");
-    modal(
-      "本地项目位置",
-      `<pre>${esc(location.path)}</pre><p>浏览器模式请在文件管理器中打开此路径。</p>`,
-      () => navigator.clipboard.writeText(location.path),
-      "复制路径",
-    );
-  });
-  on("#mcp-config", "click", async () => {
+  }
+  on(
+    "#open-location,[data-open-project-location]",
+    "click",
+    async (_, opener) => {
+      const owner = project;
+      if (window.desktop?.openProjectLocation)
+        return window.desktop.openProjectLocation(owner.id);
+      const location = await api("/projects/" + owner.id + "/location");
+      if (project !== owner || !opener.isConnected) return;
+      const directory = location.directory || location.path;
+      modal(
+        "本地项目位置",
+        uiHTML`<pre>${esc(directory)}</pre><p>浏览器模式请在文件管理器中打开此路径。</p>`,
+        () => writeWorkbenchClipboard(directory),
+        "复制路径",
+        () => opener.focus({ preventScroll: true }),
+      );
+    },
+  );
+  on("#mcp-config", "click", async (_, opener) => {
     const config = await api("/mcp/config");
+    if (!opener.isConnected) return;
     modal(
       "MCP 项目授权",
-      `${config.warning ? `<p class="notice">${esc(config.warning)}</p>` : ""}<details><summary>stdio共享进度</summary><p>stdio客户端需将LOCAL_API_DATA环境变量设为此数据根目录，并单独授权project/write/execute。HTTP开关不代替stdio权限。</p><pre>${esc(config.dataRoot)}</pre></details><label><input id="mcp-enabled" type="checkbox" ${config.enabled ? "checked" : ""}> 开启本地 MCP 服务</label><label><input id="mcp-write" type="checkbox" ${config.write ? "checked" : ""}> 允许写入项目</label><label><input id="mcp-execute" type="checkbox" ${config.execute ? "checked" : ""}> 允许执行已有计划（会向计划 URL 发送请求）</label><label><input id="mcp-remember" type="checkbox" ${config.remember ? "checked" : ""}>下次启动保留本机授权、端口和连接密钥</label><label><input id="mcp-rotate" type="checkbox">重新生成连接密钥（使旧配置失效）</label><p class="notice">持久授权会将连接密钥写入本机应用数据目录；仅对可信客户端开启，不要分享配置。</p><h4>授权项目</h4>${projects.map((p) => `<label><input data-mcp-project="${p.id}" type="checkbox" ${config.projects.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}<div class="notice">凭据只用于本机 MCP 接入。不要分享给不信任的 Agent。关闭服务会立即撤销当前令牌。</div>`,
+      uiHTML`${config.warning ? `<p class="notice">${esc(config.warning)}</p>` : ""}<details><summary>stdio共享进度</summary><p>stdio客户端需将LOCAL_API_DATA环境变量设为此数据根目录，并单独授权project/write/execute。HTTP开关不代替stdio权限。</p><pre>${esc(config.dataRoot)}</pre></details><label><input id="mcp-enabled" type="checkbox" ${config.enabled ? "checked" : ""}> 开启本地 MCP 服务</label><label><input id="mcp-write" type="checkbox" ${config.write ? "checked" : ""}> 允许写入项目</label><label><input id="mcp-execute" type="checkbox" ${config.execute ? "checked" : ""}> 允许执行已有计划（会向计划 URL 发送请求）</label><label><input id="mcp-remember" type="checkbox" ${config.remember ? "checked" : ""}>下次启动保留本机授权、端口和连接密钥</label><label><input id="mcp-rotate" type="checkbox">重新生成连接密钥（使旧配置失效）</label><p class="notice">持久授权会将连接密钥写入本机应用数据目录；仅对可信客户端开启，不要分享配置。</p><h4>授权项目</h4>${projects.map((p) => `<label><input data-mcp-project="${p.id}" type="checkbox" ${config.projects.includes(p.id) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}<div class="notice">凭据只用于本机 MCP 接入。不要分享给不信任的 Agent。关闭服务会立即撤销当前令牌。</div>`,
       async () => {
         const result = await api("/mcp/config", "POST", {
           enabled: $("#mcp-enabled").checked,
@@ -3377,16 +6754,18 @@ function bind() {
         mcpTopStatusUnavailable = !mcpTopStatusKnown;
         updateMCPTopStatus($("#mcp-status"), result, mcpTopStatusUnavailable);
         updateMCPPanel?.(result);
-        if (result.enabled) {
-          setTimeout(() => showMCPClientConfiguration(result), 0);
-        } else toast("MCP 已关闭，令牌已撤销");
+        toast(
+          uiText(result.enabled ? "已保存 MCP 授权" : "MCP 已关闭，令牌已撤销"),
+        );
       },
       "应用授权",
+      () => opener.focus({ preventScroll: true }),
     );
   });
   const readTheme = () => activeAppearanceTheme(document.body);
   const chooseTheme = (theme) => {
-    applyAppearanceTheme(document.body, localStorage, theme);
+    applyAppearanceTheme(document.body, workbenchStorage, theme);
+    syncDesktopOverlay(theme);
     refreshResponsiveRawHelper();
   };
   on("#theme", "click", () =>
@@ -3398,11 +6777,27 @@ function bind() {
       findOpener: () => $("#appearance-settings"),
       read: readTheme,
       apply: chooseTheme,
-      readScale: () => readFontScale(localStorage),
+      readScale: () => readFontScale(workbenchStorage),
       readBuild: () => currentBuild,
-      storage: localStorage,
+      networkApi: api,
+      storage: workbenchStorage,
+      async applyLanguage(value) {
+        collect();
+        // Return a clean API editor to the welcome screen without losing a
+        // draft, a protocol session, or a foreground request.
+        const closeCleanTabs =
+          page === "apis" &&
+          !busy &&
+          !saving &&
+          !hasDesktopDraft() &&
+          projectExtraTabs().size === 0;
+        if (closeCleanTabs) await actOnWorkspaceTabs("close-all");
+        workbenchStorage.setItem(workbenchLanguageKey, value);
+        applyWorkbenchLanguage(value, document);
+        render(true);
+      },
       applyScale(scale) {
-        localStorage.setItem(fontScaleKey, String(scale));
+        workbenchStorage.setItem(fontScaleKey, String(scale));
         applyFontScale(document.documentElement, scale);
       },
     });
@@ -3519,50 +6914,226 @@ function bind() {
     bindTree();
   });
   bindTree();
-  bindApiCreateMenu($(".tree-create"));
+  bindApiCreateMenu($(".tree-create"), $("#add-request"), $("#tab-add"));
+  const creationFolder = (button) =>
+    button.closest("#api-create-menu")?.dataset.folder || "";
   on("[data-tree-protocol]", "click", (_, button) => {
     const type = button.dataset.treeProtocol;
-    if (!["sse", "websocket", "tcp"].includes(type)) return;
-    collect();
-    selectedProtocolId = "";
-    page = "protocols";
-    render();
-    $("#protocol-type").value = type;
-    $("#protocol-name").focus();
+    if (!["sse", "websocket", "tcp", "socketio"].includes(type)) return;
+    selectExtraTab(
+      makeExtraTab(type, undefined, { folder: creationFolder(button) }),
+    );
+    $("[data-wire-field='address'], #socketio-url")?.focus();
   });
-  on("[data-tree-import]", "click", (_, button) => {
-    $("#import")?.click();
-    const selector =
-      button.dataset.treeImport === "file" ? "#import-file" : "#import-text";
-    const input = $(selector);
-    if (button.dataset.treeImport === "curl" && input)
-      input.placeholder = "粘贴 cURL 命令。导入只解析定义，不执行命令。";
-    input?.focus({ preventScroll: true });
+  on("[data-tree-import]", "click", async (_, button) => {
+    const action = button.dataset.treeImport;
+    const folder = creationFolder(button);
+    if (action === "file") {
+      collect();
+      page = "settings";
+      settingsSection = "settings-import";
+      render();
+      $("#manual-import-title")?.focus({ preventScroll: true });
+      return;
+    }
+    try {
+      collect();
+      const owner = project;
+      const intent = projectOpenRequestSequence;
+      const revision = modalRevision;
+      if (action === "curl") {
+        modal(
+          "从 cURL 导入接口",
+          '<div class="curl-import-editor"><pre aria-hidden="true" id="curl-import-lines">1</pre><textarea id="curl-import-text" aria-label="cURL 命令" placeholder="粘贴 cURL 命令" spellcheck="false" wrap="off"></textarea></div>',
+          () => {
+            const editor = $("#curl-import-text");
+            const document = editor.value.trim();
+            if (!/^curl\s/.test(document))
+              throw Error("请粘贴有效的 cURL 命令");
+            return openCurlDraft(
+              document,
+              () =>
+                $("#dialog").open &&
+                editor.isConnected &&
+                projectOpenRequestSequence === intent &&
+                editor.value.trim() === document,
+              undefined,
+              folder,
+            );
+          },
+          "导入",
+          () => $("#add-request")?.focus({ preventScroll: true }),
+          importFeedback,
+        );
+        const editor = $("#curl-import-text");
+        const lines = $("#curl-import-lines");
+        editor.addEventListener("input", () => {
+          lines.textContent = editor.value
+            .split("\n")
+            .map((_, index) => index + 1)
+            .join("\n");
+          lines.scrollTop = editor.scrollTop;
+        });
+        editor.addEventListener("scroll", () => {
+          lines.scrollTop = editor.scrollTop;
+        });
+        editor.focus();
+        return;
+      }
+      const version = editVersion;
+      const ownsClipboard = () =>
+        (page === "apis" || visibleExtraTab()) &&
+        project.id === owner.id &&
+        projectOpenRequestSequence === intent &&
+        modalRevision === revision;
+      let document;
+      try {
+        document = await readClipboardText();
+      } catch {
+        if (!ownsClipboard()) return;
+        const selector = folder
+          ? '[data-folder-create="' + CSS.escape(folder) + '"]'
+          : "#add-request";
+        return openDirectoryPastePrompt(owner, folder, () => {
+          if (project === owner) $(selector)?.focus({ preventScroll: true });
+        });
+      }
+      if (!ownsClipboard() || editVersion !== version) return;
+      if (folder || isDirectoryClipboard(document)) {
+        if (!isDirectoryClipboard(document))
+          throw Error("剪贴板中暂无目录信息");
+        await pasteDirectoryInto(owner, folder, document);
+        const selector = folder
+          ? '[data-folder-create="' + CSS.escape(folder) + '"]'
+          : "#add-request";
+        if (
+          project === owner &&
+          window.document.activeElement === window.document.body
+        )
+          $(selector)?.focus({ preventScroll: true });
+        return;
+      }
+      if (!document?.trim()) throw Error("剪贴板中暂无任何内容");
+      if (/^curl\s/.test(document.trimStart()))
+        return await openCurlDraft(
+          document.trim(),
+          ownsClipboard,
+          undefined,
+          folder,
+        );
+      await submitProjectImport({
+        importMode: "interfaces",
+        openImported: true,
+        readDocument: () => document,
+        inputChanged: () => !ownsClipboard(),
+      });
+    } catch (error) {
+      importFeedback(error.message);
+    }
   });
-  on("#new-graphql-request", "click", (event) => {
-    addHTTPDraft(true);
+  const manualImport = $(".settings-import-page .local-project-import");
+  if (manualImport) {
+    const owner = project;
+    const panel = $(".settings-import-page");
+    const apply = $("#manual-import-submit");
+    bindLocalProjectImport(manualImport);
+    const previewApipost = bindDefinitionFileReview(manualImport);
+    const importMode = manualImport.querySelector("#import-mode");
+    const updateAction = () => {
+      apply.textContent = uiText(
+        importMode.value === "apipost-file" ? "预览 Apipost" : "导入",
+      );
+    };
+    manualImport.addEventListener("change", updateAction);
+    updateAction();
+    apply.addEventListener("click", async () => {
+      if (importMode.value === "apipost-file") {
+        if (!manualImport.querySelector("#import-file").files.length)
+          return toast("请先选择导入文件");
+        return previewApipost();
+      }
+      apply.disabled = true;
+      const revision = modalRevision;
+      const intent = projectOpenRequestSequence;
+      const ownsPage = () =>
+        project.id === owner.id &&
+        page === "settings" &&
+        settingsSection === "settings-import" &&
+        projectOpenRequestSequence === intent &&
+        modalRevision === revision &&
+        !$("#dialog").open;
+      try {
+        const pick = (selector) => manualImport.querySelector(selector);
+        const directory = pick("#import-mode").value === "apipost-directory";
+        if (
+          !pick(directory ? "#import-directory" : "#import-file").files.length
+        )
+          throw Error(directory ? "请先选择项目目录" : "请先选择导入文件");
+        await submitImportForm(
+          pick,
+          () => ownsPage() && manualImport.isConnected,
+          async () => {
+            try {
+              await save();
+            } finally {
+              if (ownsPage() && !panel.isConnected)
+                $(".settings-import-page")?.replaceWith(panel);
+            }
+          },
+        );
+      } catch (error) {
+        importFeedback(error.message);
+      } finally {
+        if (apply.isConnected) apply.disabled = false;
+      }
+    });
+  }
+  on("#new-graphql-request", "click", (event, button) => {
+    addHTTPDraft(true, creationFolder(button));
     if (event.detail === 0) $("#graphql-query")?.focus({ preventScroll: true });
   });
-  on("#new-tree-document", "click", () => editDocument());
-  on("#new-folder", "click", () =>
-    modal("新建目录", '<label>目录名称</label><input id="folder-name">', () => {
-      const name = $("#folder-name").value.trim();
-      if (!name) throw Error("名称不能为空");
-      project.folders = [...new Set([...(project.folders || []), name])];
-      mark();
-      render();
-    }),
-  );
-  on("#new-document", "click", () => editDocument());
-  on("[data-edit-document]", "click", (_, element) =>
-    editDocument(Number(element.dataset.editDocument)),
-  );
-  on("[data-delete-document]", "click", (_, element) => {
-    if (!confirm("删除此项目文档？")) return;
-    project.documents.splice(Number(element.dataset.deleteDocument), 1);
-    mark();
-    render();
+  on("#url", "paste", (event, input) => {
+    const document = event.clipboardData?.getData("text")?.trim();
+    const target = request();
+    if (
+      !document ||
+      !/^curl\s/.test(document) ||
+      !target ||
+      target.graphqlEditorVersion === 1
+    )
+      return;
+    event.preventDefault();
+    return openCurlDraft(
+      document,
+      () => input.isConnected && target === request(),
+      target,
+    );
   });
+  on("#new-grpc-request", "click", (_, button) =>
+    openNewGrpcDialog(creationFolder(button)),
+  );
+  on("#new-tree-document", "click", (_, button) =>
+    openMarkdownDraft(undefined, undefined, creationFolder(button)),
+  );
+  on("#new-folder", "click", (_, button) => {
+    selectExtraTab(
+      makeExtraTab("folder", undefined, { folder: creationFolder(button) }),
+    );
+    $("[data-wire-field='name']")?.select();
+  });
+  const documentShareRoot = $(".document-shares");
+  if (documentShareRoot)
+    documentSharesWorkspace.mount(documentShareRoot, project);
+  on("#preview-docs,#back-to-document-shares", "click", (_, button) => {
+    documentPreview = button.id === "preview-docs";
+    render();
+    $(
+      documentPreview ? "#project-docs-preview-heading" : "#preview-docs",
+    )?.focus({ preventScroll: true });
+  });
+  on("[data-open-preview-document]", "click", (_, button) =>
+    openWorkspaceDocument(button.dataset.openPreviewDocument),
+  );
   const topProjectOwner = project;
   bindProjectTopMenu(
     $("#new-project"),
@@ -3671,7 +7242,9 @@ function bind() {
       }
     };
   });
-  on("#add-request,#new-request,#tab-add", "click", addRequest);
+  on("#new-request", "click", (_, button) =>
+    addHTTPDraft(false, creationFolder(button)),
+  );
   on("#welcome-add", "click", () => {
     addRequest();
     $("#request-name")?.focus({ preventScroll: true });
@@ -3831,7 +7404,9 @@ function bind() {
         esc(media) +
         '"></label><label>说明<input id="schema-response-description" value="' +
         esc(definition.description || "") +
-        '"></label></div><p class="muted">更换 Content-Type 会添加新类型。已有类型请切换后直接编辑，原有类型及示例不会被覆盖。</p><div id="schema-editor">' +
+        uiHTML(
+          '"></label></div><p class="muted">更换 Content-Type 会添加新类型。已有类型请切换后直接编辑，原有类型及示例不会被覆盖。</p><div id="schema-editor">',
+        ) +
         schemaEditor(schema) +
         "</div>",
       () => {
@@ -4069,7 +7644,9 @@ function bind() {
       type ? "编辑根节点类型" : "添加根字段",
       type
         ? responseRootTypeFields(schema)
-        : '<label for="design-response-root-field">根字段名称</label><input id="design-response-root-field" maxlength="200" autocomplete="off">',
+        : uiHTML(
+            '<label for="design-response-root-field">根字段名称</label><input id="design-response-root-field" maxlength="200" autocomplete="off">',
+          ),
       () =>
         edit.apply(
           action,
@@ -4732,15 +8309,27 @@ function bind() {
   });
   on("#share-api", "click", () => {
     collect();
+    const currentRequest = request();
+    if (!unlistedWorkspaceDrafts.has(currentRequest)) {
+      const kind =
+        currentRequest.graphqlEditorVersion === 1 ? "graphql" : "http";
+      documentSharesWorkspace.edit("#share-api", null, {
+        kind,
+        ref: kind + ":" + currentRequest.id,
+        name: currentRequest.name,
+      });
+      return;
+    }
     modal(
       "分享当前接口",
-      "<p>生成单接口离线HTML文件。请检查参数和示例中的密钥/业务数据后再分享。</p>" +
-        attributeChooser(project),
+      uiHTML(
+        "<p>生成单接口离线HTML文件。请检查参数和示例中的密钥/业务数据后再分享。</p>",
+      ) + attributeChooser(project),
       () => {
         download(
-          request().name + ".html",
+          currentRequest.name + ".html",
           exportDocumentation(
-            { ...project, documents: [], requests: [request()] },
+            { ...project, documents: [], requests: [currentRequest] },
             "html",
             { attributeKeys: selectedSharedAttributes() },
           ),
@@ -4750,6 +8339,27 @@ function bind() {
       "生成离线文档",
     );
   });
+  async function saveDictionaryEntries(entries) {
+    const previous = structuredClone(project.parameterDictionary || []);
+    project.parameterDictionary = entries;
+    mark();
+    try {
+      return await save();
+    } catch (error) {
+      rollbackProjectSave(error, () => {
+        project.parameterDictionary = previous;
+      });
+      throw error;
+    }
+  }
+  function removeSavedCaptures(projectId, captures) {
+    const current = temporaryParameters.get(projectId) || [];
+    temporaryParameters.set(
+      projectId,
+      current.filter((entry) => !captures.includes(entry)),
+    );
+    if (project.id === projectId) render();
+  }
   function editParameterEntry(id, initial) {
     const owner = project,
       version = editVersion;
@@ -4759,50 +8369,36 @@ function bind() {
     if (id && !existing) throw Error("字典参数已不存在");
     const entry = existing ||
       initial || { key: "", type: "string", description: "", note: "" };
+    let readEntry;
     modal(
       existing ? "编辑字典参数" : "新建字典参数",
       dictionaryEntryEditor(entry),
       async () => {
         if (project !== owner || editVersion !== version)
           throw Error("项目或字典草稿已变化，请重新打开编辑器");
-        const extras = JSON.parse($("#modal-json").value);
-        if (!extras || typeof extras !== "object" || Array.isArray(extras))
-          throw Error("扩展定义必须是JSON对象");
-        const key = $("#dict-key").value.trim();
+        const fields = readEntry();
         if (
-          !key ||
-          key.length > 200 ||
-          ["__proto__", "prototype", "constructor"].includes(key)
+          !fields.key ||
+          fields.key.length > 200 ||
+          ["__proto__", "prototype", "constructor"].includes(fields.key)
         )
           throw Error("参数名无效");
-        if (extras.enum !== undefined && !Array.isArray(extras.enum))
-          throw Error("枚举值必须是数组");
-        const previous = structuredClone(project.parameterDictionary || []);
         const value = {
           ...(entry.required !== undefined ? { required: entry.required } : {}),
-          ...extras,
+          ...fields,
           id: entry.id || uid(),
-          key: $("#dict-key").value,
-          type: $("#dict-type").value,
-          description: $("#dict-description").value,
-          note: $("#dict-note").value,
         };
-        project.parameterDictionary ??= [];
-        const index = project.parameterDictionary.findIndex(
-          (item) => item.id === id,
-        );
-        if (index < 0) project.parameterDictionary.push(value);
-        else project.parameterDictionary[index] = value;
-        mark();
-        try {
-          await save();
-        } catch (error) {
-          rollbackProjectSave(error, () => {
-            project.parameterDictionary = previous;
-          });
-          throw error;
-        }
+        const entries = owner.parameterDictionary || [];
+        const next = id
+          ? entries.map((item) => (item.id === id ? value : item))
+          : [...entries, value];
+        const receipt = await saveDictionaryEntries(next);
+        if (initial && receipt) removeSavedCaptures(owner.id, [initial]);
       },
+    );
+    readEntry = bindDictionaryEntryEditor(
+      $("#dialog-content .dictionary-entry-editor"),
+      entry,
     );
   }
   on("#builtin-dictionary", "change", (_, element) => {
@@ -4830,6 +8426,22 @@ function bind() {
       ],
     ),
   );
+  on("#save-temporary-dictionary", "click", async () => {
+    const owner = project;
+    const captures = [...(temporaryParameters.get(owner.id) || [])];
+    if (!captures.length) return;
+    const entries = owner.parameterDictionary || [];
+    const saved = new Set(entries.map(({ key, type }) => key + "\0" + type));
+    const fresh = captures.filter(
+      ({ key, type }) => !saved.has(key + "\0" + type),
+    );
+    if (!fresh.length) return removeSavedCaptures(owner.id, captures);
+    const receipt = await saveDictionaryEntries([
+      ...entries,
+      ...fresh.map((entry) => ({ ...entry, id: uid() })),
+    ]);
+    if (receipt) removeSavedCaptures(owner.id, captures);
+  });
   onPair(
     "[data-dictionary-pair], [data-debug-pair-dictionary]",
     "click",
@@ -4924,11 +8536,13 @@ function bind() {
           throw Error("字典预览结果无效，未写入任何内容");
         modal(
           "确认字典导入",
-          "<p>同名同类型的已有项默认不选；源内重复项取信息更完整者。</p>" +
+          uiHTML(
+            "<p>同名同类型的已有项默认不选；源内重复项取信息更完整者。</p>",
+          ) +
             preview
               .map(
                 (item, index) =>
-                  `<label><input data-import-parameter="${index}" type="checkbox" ${item.duplicate ? "" : "checked"}>${esc(item.entry.key)} · ${esc(item.entry.type)} · ${item.duplicate ? "已有重复" : "新增"}${item.entry.note ? `<br><small class="muted">${esc(item.entry.note)}</small>` : ""}</label>`,
+                  `<label><input data-import-parameter="${index}" type="checkbox" ${item.duplicate ? "" : "checked"}>${esc(item.entry.key)} · ${esc(item.entry.type)} · ${uiText(item.duplicate ? "已有重复" : "新增")}${item.entry.note ? `<br><small class="muted">${esc(item.entry.note)}</small>` : ""}</label>`,
               )
               .join(""),
           async () => {
@@ -4975,7 +8589,7 @@ function bind() {
     const existing = project.settings?.parameterDescriptions?.[index];
     modal(
       existing ? "编辑参数说明" : "新增参数说明",
-      `<label>参数名</label><input id="description-library-key" maxlength="200" value="${esc(existing?.key || "")}"><label>说明</label><textarea id="description-library-text" maxlength="8000">${esc(existing?.description || "")}</textarea><p class="muted">保存后可在参数定义中明确选择使用，不会自动覆盖现有参数。</p>`,
+      uiHTML`<label>参数名</label><input id="description-library-key" maxlength="200" value="${esc(existing?.key || "")}"><label>说明</label><textarea id="description-library-text" maxlength="8000">${esc(existing?.description || "")}</textarea><p class="muted">保存后可在参数定义中明确选择使用，不会自动覆盖现有参数。</p>`,
       async () => {
         const rows = structuredClone(
           project.settings?.parameterDescriptions || [],
@@ -5032,7 +8646,7 @@ function bind() {
     const parameter = request()[kind][Number(index)];
     modal(
       "参数定义",
-      `<label>说明</label><input id="parameter-description" value="${esc(parameter.description || "")}">${project.settings?.parameterDescriptions?.length ? parameterDescriptionChoices(project.settings.parameterDescriptions, parameter.key) : ""}<label><input id="parameter-required" type="checkbox" ${parameter.required ? "checked" : ""}>必填</label><label>JSON Schema</label>${jsonEditor(parameter.schema ?? { type: "string" })}`,
+      uiHTML`<label>说明</label><input id="parameter-description" value="${esc(parameter.description || "")}">${project.settings?.parameterDescriptions?.length ? parameterDescriptionChoices(project.settings.parameterDescriptions, parameter.key) : ""}<label><input id="parameter-required" type="checkbox" ${parameter.required ? "checked" : ""}>必填</label><label>JSON Schema</label>${jsonEditor(parameter.schema ?? { type: "string" })}`,
       () => {
         compactPair?.assertCurrent();
         parameter.description = $("#parameter-description").value;
@@ -5157,7 +8771,9 @@ function bind() {
       .join("\n");
     modal(
       "批量编辑错误码",
-      '<p>每行 错误码:描述。提交后整体替换字典，未列出的代码会移除。多行说明可使用带引号的 JSON 字符串。</p><textarea id="error-codes-source"></textarea>',
+      uiHTML(
+        '<p>每行 错误码:描述。提交后整体替换字典，未列出的代码会移除。多行说明可使用带引号的 JSON 字符串。</p><textarea id="error-codes-source"></textarea>',
+      ),
       async () => {
         context.assertCurrent();
         const input = $("#error-codes-source").value;
@@ -5398,12 +9014,78 @@ function bind() {
     settingsSection = element.dataset.settingsAnchor;
     render();
   });
+  on("[data-settings-group]", "toggle", (_, group) => {
+    if (group.open) collapsedSettingsGroups.delete(group.dataset.settingsGroup);
+    else collapsedSettingsGroups.add(group.dataset.settingsGroup);
+  });
+  const storagePath = $("#project-storage-path");
+  if (storagePath && !projectLocations.has(project.id)) {
+    const id = project.id;
+    api("/projects/" + id + "/location")
+      .then(({ path, directory }) => {
+        if (!storagePath.isConnected || project.id !== id) return;
+        projectLocations.set(id, directory || path);
+        storagePath.textContent = directory || path;
+      })
+      .catch(() => {
+        if (storagePath.isConnected)
+          storagePath.textContent = uiText("暂时无法读取位置");
+      });
+  }
+  const statusSettings = $(".interface-status-page");
+  if (statusSettings) {
+    const owner = project;
+    bindInterfaceStatusDraft(
+      statusSettings,
+      (data) => changeProjectStatus(owner, "add", uid(), data),
+      toast,
+    );
+    on(
+      "[data-interface-status-default]",
+      "click",
+      (_, button) =>
+        changeProjectStatus(
+          owner,
+          "default",
+          button.dataset.interfaceStatusDefault,
+        ),
+      statusSettings,
+    );
+    on(
+      "[data-interface-status-remove]",
+      "click",
+      (_, button) => {
+        const id = button.dataset.interfaceStatusRemove;
+        const status = interfaceStatuses(owner.settings).find(
+          (item) => item.id === id,
+        );
+        if (
+          !status ||
+          id === interfaceDefaultStatus(interfaceStatuses(owner.settings))?.id
+        )
+          return;
+        modal(
+          "删除接口状态",
+          `<p>确定删除「${esc(status.name)}」？使用该状态的接口将切换到默认状态。</p>`,
+          () => changeProjectStatus(owner, "remove", id),
+          "确定",
+          () => {
+            (button.isConnected ? button : $("#interface-status-add"))?.focus({
+              preventScroll: true,
+            });
+          },
+        );
+        $('#dialog footer button[value="cancel"]').focus();
+      },
+      statusSettings,
+    );
+  }
   on("[data-edit-resource]", "click", (_, element) => {
     const key = element.dataset.editResource,
       spec = resources[key];
     modal(
       "编辑" + spec.name,
-      `<p>${esc(spec.help)}</p><details><summary>示例格式</summary><pre>${esc(JSON.stringify(spec.sample, null, 2))}</pre></details>${jsonEditor(project.settings?.[key] || [])}`,
+      uiHTML`<p>${esc(spec.help)}</p><details><summary>示例格式</summary><pre>${esc(JSON.stringify(spec.sample, null, 2))}</pre></details>${jsonEditor(project.settings?.[key] || [])}`,
       async () => {
         const value = JSON.parse($("#modal-json").value);
         if (!Array.isArray(value)) throw Error("资源必须是数组");
@@ -5442,6 +9124,7 @@ function bind() {
     const fromKeyboard = event.detail === 0 && e === document.activeElement;
     collect();
     mode = e.dataset.mode;
+    HTTPModes.set(httpWorkspaceKey(), mode);
     render();
     if (fromKeyboard) $('.request-modes [aria-pressed="true"]')?.focus();
   });
@@ -5569,6 +9252,55 @@ function bind() {
       request: target,
       drafts: graphqlDrafts,
       directory: graphqlSchemaDirectory,
+      fetchSchema: async (signal) => {
+        if (!owns() || busy || saving)
+          throw Error("请先结束请求或保存，再获取 Schema");
+        collect();
+        const version = editVersion,
+          environmentId = env();
+        const { cache } = await api(
+          "/projects/" + owner.id + "/graphql-schema",
+          "POST",
+          {
+            request: structuredClone(target),
+            environmentId,
+          },
+          { signal },
+        );
+        if (
+          !owns() ||
+          !graphqlEditor.isConnected ||
+          editVersion !== version ||
+          env() !== environmentId
+        )
+          throw Error("请求或环境已变化，请重新获取 Schema");
+        return cache;
+      },
+      editArguments: (field, values, apply, opener) => {
+        if (!owns() || busy || saving || $("#dialog").open) return;
+        const version = editVersion;
+        modal(
+          "GraphQL 字段参数",
+          uiHTML`<p><strong>${esc(field.name)}</strong></p><div class="graphql-argument-fields">${field.args.map(({ name, label }, index) => `<label>${esc(name)} <small>${esc(label)}</small><input data-graphql-schema-argument="${index}" value="${esc(values[name] || "")}" spellcheck="false" autocomplete="off"></label>`).join("")}</div><p class="muted">输入 GraphQL 字面量或变量名，例如 $id。</p>`,
+          () => {
+            if (!owns() || version !== editVersion)
+              throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+            apply(
+              Object.fromEntries(
+                field.args.map(({ name }, index) => [
+                  name,
+                  $(`[data-graphql-schema-argument="${index}"]`).value.trim(),
+                ]),
+              ),
+            );
+          },
+          "确定",
+          () => {
+            if (owns() && opener.isConnected)
+              opener.focus({ preventScroll: true });
+          },
+        );
+      },
       named: {
         add: (keyboard) =>
           changeNamed(
@@ -5588,6 +9320,10 @@ function bind() {
           ),
         prepareRename: prepareNamedRename,
         prepareDelete: prepareNamedDelete,
+        editExample: (id, opener) => {
+          namedState();
+          editGraphQLNamedExample(id, undefined, opener);
+        },
       },
       owns,
       revised: () => editVersion++,
@@ -5601,6 +9337,7 @@ function bind() {
           throw Error("请将所需查询复制到独立 HTTP 接口。");
         collect();
         delete target.graphqlEditorVersion;
+        delete target.graphqlSchemaCache;
         graphqlSchemaDirectory.clear(target);
         param = "body";
         mark();
@@ -6345,7 +10082,7 @@ function bind() {
     const draft = createScriptDraft(project, request(), param);
     modal(
       (param === "before" ? "前置" : "后置") + "脚本编辑器",
-      `<p class="muted">这是临时草稿。应用只更新当前接口，不执行脚本、不自动保存项目；取消或 Esc 放弃本次编辑。</p><label for="expanded-script-code">JavaScript</label><textarea id="expanded-script-code" wrap="off" spellcheck="false">${esc(draft.text)}</textarea>`,
+      uiHTML`<p class="muted">这是临时草稿。应用只更新当前接口，不执行脚本、不自动保存项目；取消或 Esc 放弃本次编辑。</p><label for="expanded-script-code">JavaScript</label><textarea id="expanded-script-code" wrap="off" spellcheck="false">${esc(draft.text)}</textarea>`,
       () => {
         if (fromPreCard && !ownsPre())
           throw Error("接口或阶段已切换，请重新打开脚本编辑器");
@@ -6575,7 +10312,7 @@ function bind() {
         throw Error("原接口认证已变化，请重新授权");
       modal(
         "OAuth1 OOB/PIN 授权",
-        `<p><a href="${esc(flow.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开服务授权页面</a></p><p>在服务页面授权后复制验证码。流程5分钟后过期；临时令牌密钥仅保留在内存。</p><label>Verifier / PIN</label><input id="oauth1-verifier" autocomplete="off">`,
+        uiHTML`<p><a href="${esc(flow.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开服务授权页面</a></p><p>在服务页面授权后复制验证码。流程5分钟后过期；临时令牌密钥仅保留在内存。</p><label>Verifier / PIN</label><input id="oauth1-verifier" autocomplete="off">`,
         async () => {
           const target =
             project.id === projectId &&
@@ -6643,7 +10380,7 @@ function bind() {
         throw Error("原接口认证已变化，请重新授权");
       modal(
         "OAuth 授权",
-        `<p>请先在身份提供方登记此回调地址：</p><pre>${esc(flow.redirectUri)}</pre><p><a href="${esc(flow.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开授权页面</a></p><p>授权结束后返回这里检查结果。流程 5 分钟后过期。</p>`,
+        uiHTML`<p>请先在身份提供方登记此回调地址：</p><pre>${esc(flow.redirectUri)}</pre><p><a href="${esc(flow.authorizationUrl)}" target="_blank" rel="noopener noreferrer">打开授权页面</a></p><p>授权结束后返回这里检查结果。流程 5 分钟后过期。</p>`,
         async () => {
           const status = await api("/oauth/status/" + flow.id);
           if (status.status === "error") throw Error(status.error);
@@ -6725,15 +10462,6 @@ function bind() {
     }
     if (workspaceDocument()) throw Error("没有当前接口可删除");
     confirmOrdinaryRequestTrash(request(), opener);
-  });
-  on("[data-restore]", "click", async (_, e) => {
-    if (project.settings?.nativeInheritance) {
-      await changeNativeRequestLifecycle(e.dataset.restore, true);
-      return;
-    }
-    delete project.requests.find((r) => r.id === e.dataset.restore).deletedAt;
-    mark();
-    await save();
   });
   on("#send", "click", send);
   const cancelForegroundRun = () =>
@@ -6836,7 +10564,7 @@ function bind() {
       $("#curl-preview-dialog"),
       opener,
       ownsPreview,
-      (value) => navigator.clipboard.writeText(value),
+      writeWorkbenchClipboard,
     );
     if (!drawer) return;
     try {
@@ -6855,120 +10583,17 @@ function bind() {
     modal(
       "导入项目（手动）",
       localProjectImportMarkup(),
-      async () => {
-        if (busy || saving) throw Error("请先结束当前请求或保存，再导入");
-        nativeRequestLifecycle.assertCanSave(project.id);
-        nativeRequestLifecycle.reloadCheckpoint();
-        const targetProjectId = project.id,
-          importRevision = modalRevision,
-          importMode = $("#import-mode").value,
-          selectedFile = $("#import-file").files[0],
-          selectedText = $("#import-text").value,
-          directoryFiles = Array.from($("#import-directory").files);
-        const inputChanged = () =>
-          project.id !== targetProjectId ||
-          modalRevision !== importRevision ||
-          !$("#dialog").open ||
-          $("#import-mode")?.value !== importMode ||
-          $("#import-file")?.files[0] !== selectedFile ||
-          $("#import-text")?.value !== selectedText ||
-          (importMode === "apipost-directory" &&
-            (Array.from($("#import-directory")?.files || []).length !==
-              directoryFiles.length ||
-              directoryFiles.some(
-                (file, index) => $("#import-directory").files[index] !== file,
-              )));
-        const operation = projectImports.begin(targetProjectId, importMode);
-        let posted = false,
-          result;
-        try {
-          collect();
-          if (dirty) {
-            if (!confirm("当前有未保存修改，先保存再导入？"))
-              throw Error("导入已取消，修改仍保留");
-            await operation.saveDraft(save);
-          }
-          if (inputChanged() || dirty || busy || saving)
-            throw Error("项目、草稿或导入内容已变化，未执行导入");
-          const targetProject = project,
-            version = editVersion,
-            openingSequence = projectOpenRequestSequence;
-          const stopped = () =>
-            inputChanged() ||
-            project !== targetProject ||
-            editVersion !== version ||
-            projectOpenRequestSequence !== openingSequence ||
-            dirty ||
-            busy ||
-            saving;
-          const document =
-            importMode === "apipost-directory"
-              ? await selectedDirectoryDocument(directoryFiles, {
-                  shouldStop: stopped,
-                })
-              : selectedFile
-                ? await selectedFile.text()
-                : selectedText;
-          if (stopped()) throw Error("项目、草稿或导入内容已变化，未执行导入");
-          const body = {
-            document:
-              importMode === "restore" && typeof document === "string"
-                ? JSON.parse(document)
-                : document,
-          };
-          posted = true;
-          result = await api(
-            importMode === "restore"
-              ? "/restore"
-              : "/projects/" + targetProjectId + "/import",
-            "POST",
-            body,
-          );
-          if (stopped())
-            throw Error("导入返回时项目或草稿已变化，未替换当前内容");
-          if (importMode === "restore") {
-            if (!result?.id || result.id === targetProjectId)
-              throw Error("恢复返回的项目身份无效");
-            operation.finish();
-            const list = await api("/projects");
-            if (stopped())
-              throw Error("恢复完成后项目或草稿已变化，未切换当前内容");
-            projects = list;
-            await openProject(result.id);
-          } else {
-            if (result?.id !== targetProjectId)
-              throw Error("导入返回的项目身份不匹配");
-            project = result;
-            dirty = false;
-            current = project.requests.at(-1)?.id;
-            activeDocumentId = null;
-            response = null;
-            if (current && !opened.includes(current)) opened.push(current);
-            if (request()?.importNotes?.length) {
-              page = "apis";
-              mode = "design";
-            }
-            render();
-          }
-          toast(
-            request()?.importNotes?.length
-              ? "导入完成，请确认导入提示"
-              : "导入完成",
-          );
-        } catch (error) {
-          if (posted) {
-            operation.requireReconciliation();
-            throw Error(
-              error.message +
-                (importMode === "restore"
-                  ? "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。"
-                  : "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。"),
-            );
-          }
-          throw error;
-        } finally {
-          operation.finish();
-        }
+      () => {
+        const targetProjectId = project.id;
+        const revision = modalRevision;
+        return submitImportForm(
+          (selector) =>
+            $("#dialog-content")?.querySelector(selector) || $(selector),
+          () =>
+            project.id === targetProjectId &&
+            modalRevision === revision &&
+            $("#dialog").open,
+        );
       },
       "导入",
       ["welcome-import", "project-menu-import"].includes(opener.id)
@@ -6980,17 +10605,157 @@ function bind() {
           }
         : undefined,
     );
-    const shell = $(".local-project-import");
+    const shell = $("#dialog-content .local-project-import");
     if (shell) {
       bindLocalProjectImport(shell);
-      bindOpenAPIFileReview(shell);
+      bindDefinitionFileReview(shell);
     }
   });
+  async function submitProjectImport({
+    importMode,
+    inputChanged,
+    readDocument,
+    openImported = false,
+    saveDraft = save,
+  }) {
+    if (busy || saving) throw Error("请先结束当前请求或保存，再导入");
+    nativeRequestLifecycle.assertCanSave(project.id);
+    nativeRequestLifecycle.reloadCheckpoint();
+    const targetProjectId = project.id;
+    const operation = projectImports.begin(targetProjectId, importMode);
+    let posted = false,
+      result;
+    try {
+      collect();
+      if (dirty) {
+        if (!confirm("当前有未保存修改，先保存再导入？"))
+          throw Error("导入已取消，修改仍保留");
+        await operation.saveDraft(saveDraft);
+      }
+      if (inputChanged() || dirty || busy || saving)
+        throw Error("项目、草稿或导入内容已变化，未执行导入");
+      const targetProject = project,
+        version = editVersion,
+        openingSequence = projectOpenRequestSequence;
+      const stopped = () =>
+        inputChanged() ||
+        project !== targetProject ||
+        editVersion !== version ||
+        projectOpenRequestSequence !== openingSequence ||
+        dirty ||
+        busy ||
+        saving;
+      const source = readDocument(stopped);
+      const document = typeof source === "string" ? source : await source;
+      if (stopped()) throw Error("项目、草稿或导入内容已变化，未执行导入");
+      const body = {
+        document:
+          importMode === "restore" && typeof document === "string"
+            ? JSON.parse(document)
+            : document,
+      };
+      posted = true;
+      result = await api(
+        importMode === "restore"
+          ? "/restore"
+          : "/projects/" + targetProjectId + "/import",
+        "POST",
+        body,
+      );
+      if (stopped()) throw Error("导入返回时项目或草稿已变化，未替换当前内容");
+      if (importMode === "restore") {
+        if (!result?.id || result.id === targetProjectId)
+          throw Error("恢复返回的项目身份无效");
+        operation.finish();
+        const list = await api("/projects");
+        if (stopped())
+          throw Error("恢复完成后项目或草稿已变化，未切换当前内容");
+        projects = list;
+        await openProject(result.id);
+      } else {
+        if (result?.id !== targetProjectId)
+          throw Error("导入返回的项目身份不匹配");
+        project = result;
+        dirty = false;
+        current = project.requests.at(-1)?.id;
+        activeExtraTab = null;
+        activeDocumentId = null;
+        response = null;
+        if (current && !opened.includes(current)) opened.push(current);
+        if (openImported || request()?.importNotes?.length) {
+          page = "apis";
+          mode = request()?.importNotes?.length ? "design" : "debug";
+        }
+        render();
+      }
+      toast(
+        request()?.importNotes?.length
+          ? "导入完成，请确认导入提示"
+          : "导入完成",
+      );
+    } catch (error) {
+      if (posted && !error.importRejected) {
+        operation.requireReconciliation();
+        const guidance =
+          importMode === "restore"
+            ? "。恢复可能已创建副本，请刷新页面检查项目列表，勿直接重复恢复；当前草稿仍保留。"
+            : "。导入可能已写入原项目，请重新加载核对，勿重复导入；当前草稿仍保留，请先复制需要保留的修改。";
+        throw Error(uiText(error.message) + uiText(guidance));
+      }
+      throw error;
+    } finally {
+      operation.finish();
+    }
+  }
+
+  async function submitImportForm(pick, ownsForm, saveDraft) {
+    const importMode = pick("#import-mode").value;
+    const selectedFile = pick("#import-file").files[0];
+    const selectedText = pick("#import-text").value;
+    const directoryFiles = Array.from(pick("#import-directory").files);
+    if (["curl-file", "markdown-file"].includes(importMode)) {
+      if (!selectedFile || selectedFile.size > 1024 * 1024)
+        throw Error("请选择不超过 1 MiB 的本地文本文件");
+      const ownsFile = () =>
+        ownsForm() &&
+        pick("#import-mode")?.value === importMode &&
+        pick("#import-file")?.files[0] === selectedFile;
+      const text = await selectedFile.text();
+      if (!ownsFile()) throw Error("导入来源已变化，请重新选择文件");
+      if (importMode === "curl-file")
+        return openCurlDraft(text.trim(), ownsFile);
+      return openMarkdownDraft(
+        selectedFile.name.replace(/\.(?:md|markdown)$/i, ""),
+        text,
+      );
+    }
+    return submitProjectImport({
+      importMode,
+      saveDraft,
+      inputChanged: () =>
+        !ownsForm() ||
+        pick("#import-mode")?.value !== importMode ||
+        pick("#import-file")?.files[0] !== selectedFile ||
+        pick("#import-text")?.value !== selectedText ||
+        (importMode === "apipost-directory" &&
+          (pick("#import-directory").files.length !== directoryFiles.length ||
+            directoryFiles.some(
+              (file, index) => pick("#import-directory").files[index] !== file,
+            ))),
+      readDocument: (shouldStop) =>
+        importMode === "apipost-directory"
+          ? selectedDirectoryDocument(directoryFiles, { shouldStop })
+          : selectedFile
+            ? selectedFile.text()
+            : selectedText,
+    });
+  }
   on("#export", "click", () => {
     modal(
       "导出项目",
-      '<button id="scoped-export-open">选择资源导出定义（预览范围和依赖）</button><hr><p>以下为整项目导出；本地项目 JSON 是完整备份，包含环境及历史。</p><label>整项目格式</label><select id="export-format"><option value="native">本地项目 JSON（包含环境和历史）</option><option value="openapi">OpenAPI 3 JSON（接口定义）</option></select><p class="notice">导出内容可能包含密钥、请求凭据和响应数据，请检查后再分享。</p>' +
-        graphqlExportNoticeHTML(project),
+      uiHTML(
+        '<button id="scoped-export-open">选择资源导出定义（预览范围和依赖）</button><hr><p>以下为整项目导出；本地项目 JSON 是完整备份，包含环境及历史。</p><label>整项目格式</label><select id="export-format"><option value="native">本地项目 JSON（包含环境和历史）</option><option value="openapi">OpenAPI 3 JSON（接口定义）</option></select><p class="notice">导出内容可能包含密钥、请求凭据和响应数据，请检查后再分享。</p>',
+      ) + graphqlExportNoticeHTML(project),
       async () => {
         await save();
         const format = $("#export-format").value;
@@ -7013,25 +10778,53 @@ function bind() {
   on("#locate-request", "click", () => {
     collect();
     const doc = workspaceDocument();
-    const selected = doc || request();
-    if (!selected || selected.deletedAt)
+    const extra = visibleExtraTab();
+    const protocols = {
+      grpc: [project.settings?.grpcDefinitions, "data-grpc-definition"],
+      socketio: [
+        project.settings?.socketioDefinitions,
+        "data-socketio-definition",
+      ],
+    };
+    let selected = doc || request();
+    let folderPath = selected?.folder || "";
+    let selector = doc
+      ? '[data-document-index="' + project.documents.indexOf(doc) + '"]'
+      : '[data-request="' + CSS.escape(current || "") + '"]';
+    if (extra?.type === "folder" && extra.path) {
+      selected = extra;
+      folderPath = extra.path;
+      selector =
+        '[data-tree-folder="' + CSS.escape(extra.path) + '"] > summary';
+    } else if (extra) {
+      const [definitions, attribute] = protocols[extra.type] || [
+        project.protocols,
+        "data-protocol-id",
+      ];
+      const id = extra.state?.selectedId || extra.definition?.id;
+      selected = definitions?.find((item) => item.id === id);
+      folderPath = selected?.folder || "";
+      selector = "[" + attribute + '="' + CSS.escape(id || "") + '"]';
+    }
+    if (
+      !selected ||
+      selected.deletedAt ||
+      unlistedWorkspaceDrafts.has(selected)
+    )
       throw Error("没有当前接口或文档可定位");
     search = "";
     searchType = "all";
-    const selectedPath = selected.folder || "";
     for (const key of [...collapsedFolders]) {
       const folder = key.slice((project.id + ":").length);
       if (
         key.startsWith(project.id + ":") &&
-        (selectedPath === folder || selectedPath.startsWith(folder + "/"))
+        (folderPath === folder || folderPath.startsWith(folder + "/"))
       )
         collapsedFolders.delete(key);
     }
     page = "apis";
     render();
-    const item = doc
-      ? $('[data-document-index="' + project.documents.indexOf(doc) + '"]')
-      : $('[data-request="' + CSS.escape(current) + '"]');
+    const item = $(selector);
     item?.scrollIntoView({ block: "nearest" });
     item?.focus({ preventScroll: true });
   });
@@ -7150,35 +10943,82 @@ function bind() {
       } else if ($("#protocol-run")) $("#protocol-run").disabled = false;
     }
   });
-  on("#db-register", "click", () => {
-    const projectId = project.id;
-    const type = $("#db-type").value;
-    const connection = isPreviewDatabase(type)
+  function databaseConnectionInput(type) {
+    const ssh = readDatabaseSSH($, type);
+    return isPreviewDatabase(type)
       ? readDatabasePreviewConnection($("#db-type"), $, type)
       : {
           type,
           filename: $("#db-path").value,
           host: $("#db-host").value,
-          port:
-            type === "mysql"
-              ? mysqlPortInput($("#db-port").value)
-              : type === "mongodb"
-                ? mongoPortInput($("#db-port").value)
-                : Number($("#db-port").value),
+          port: ["mysql", "goldendb"].includes(type)
+            ? mysqlPortInput($("#db-port").value)
+            : type === "mongodb"
+              ? mongoPortInput($("#db-port").value)
+              : Number($("#db-port").value),
           user: $("#db-user").value,
           password: $("#db-password").value,
           database: $("#db-name").value,
           ssl: $("#db-tls").checked,
           ca: $("#db-tls").checked ? $("#db-ca").value : "",
           authSource: $("#db-auth-source").value,
+          ...(ssh ? { ssh } : {}),
         };
+  }
+  let connectionTest;
+  on(".database-connection-config", "input", () => {
+    connectionTest?.abort();
+    connectionTest = undefined;
+    $("#db-test").textContent = uiText("测试连接");
+    $("#db-test-status").textContent = "";
+  });
+  on("#db-test", "click", async (_, button) => {
+    if (connectionTest) return connectionTest.abort();
+    const type = $("#db-type").value;
+    const state = $("#db-test-status");
+    const controller = new AbortController();
+    connectionTest = controller;
+    state.textContent = uiText("正在测试连接…");
+    button.textContent = uiText("取消测试");
+    try {
+      const connection = databaseConnectionInput(type);
+      const result = await api(
+        "/projects/" + project.id + "/database-test",
+        "POST",
+        connection,
+        { signal: controller.signal },
+      );
+      if (
+        state.isConnected &&
+        connectionTest === controller &&
+        !controller.signal.aborted
+      )
+        state.textContent = uiText(result.connected ? "连接成功" : "连接失败");
+    } catch (error) {
+      if (state.isConnected && connectionTest === controller)
+        state.textContent = uiText(
+          controller.signal.aborted ? "测试已取消" : error.message,
+        );
+    } finally {
+      if (connectionTest === controller) {
+        connectionTest = undefined;
+        button.textContent = uiText("测试连接");
+      }
+    }
+  });
+  on("#db-register", "click", () => {
+    const projectId = project.id;
+    const type = $("#db-type").value;
+    const connection = databaseConnectionInput(type);
     if (isPreviewDatabase(type)) {
       $("#db-password").value = "";
       $("#db-client-key").value = "";
     }
     modal(
       "授权数据库会话连接",
-      '<label>连接名称</label><input id="db-connection-name" value="调试数据库"><p class="notice">授权后，此项目的接口、用例和手动执行计划可使用此连接进行只读前后置查询，查询结果可进入变量、HTTP请求及历史。仅连接可信数据库；自定义函数仍可能有副作用。连接信息仅存本次应用进程内存，不写入项目或导出；重启后需重新授权。MCP、CLI和压测不获得该权限。</p>',
+      uiHTML(
+        '<label>连接名称</label><input id="db-connection-name" value="调试数据库"><p class="notice">授权后，此项目的接口、用例和手动执行计划可使用此连接进行只读前后置查询，查询结果可进入变量、HTTP请求及历史。仅连接可信数据库；自定义函数仍可能有副作用。连接信息仅存本次应用进程内存，不写入项目或导出；重启后需重新授权。MCP、CLI和压测不获得该权限。</p>',
+      ),
       async () => {
         if (project.id !== projectId) throw Error("项目已切换，请重新操作");
         await api("/projects/" + projectId + "/database-connections", "POST", {
@@ -7211,7 +11051,7 @@ function bind() {
                 '">撤销</button></p>',
             )
             .join("")
-        : "<p>没有已授权连接。重启后需要重新配置。</p>",
+        : uiHTML("<p>没有已授权连接。重启后需要重新配置。</p>"),
       () => {},
     );
     for (const button of $("#dialog-content").querySelectorAll(
@@ -7277,7 +11117,7 @@ function bind() {
         (original ? "编辑" : "添加") +
           (phase === "before" ? "前置" : "后置") +
           "数据库查询",
-        `<div class="form-grid"><label>会话连接</label><select id="operation-db-connection">${expired ? '<option value="" selected>原连接已失效，请重新选择</option>' : ""}${connections.map((item) => `<option value="${esc(item.id)}" ${original?.connectionId === item.id ? "selected" : ""}>${esc(item.name)} · ${esc(item.type)}</option>`).join("")}</select><label>SQL / Redis或MongoDB查询JSON</label><textarea id="operation-db-sql">${esc(original?.sql ?? "SELECT 1 AS value")}</textarea><label>绑定参数JSON数组</label><input id="operation-db-parameters" value="${esc(JSON.stringify(original?.parameters ?? []))}"><label>结果JSON路径</label><input id="operation-db-path" value="${esc(original?.path ?? "$.rows[0].value")}"><label>运行时变量名</label><input id="operation-db-name" value="${esc(original?.name ?? "dbResult")}"></div><p class="notice">只读操作先于同阶段JavaScript执行；参数支持 {{变量}}，不直接替换SQL文本。ClickHouse数组参数使用 {p0:String} 等类型化占位符。每阶段最多5项/累计10秒。结果可进入后续HTTP请求；连接不随快照导出，重启后需明确重新选择会话连接。</p>`,
+        uiHTML`<div class="form-grid"><label>会话连接</label><select id="operation-db-connection">${expired ? uiHTML('<option value="" selected>原连接已失效，请重新选择</option>') : ""}${connections.map((item) => `<option value="${esc(item.id)}" ${original?.connectionId === item.id ? "selected" : ""}>${esc(item.name)} · ${esc(item.type)}</option>`).join("")}</select><label>SQL / Redis或MongoDB查询JSON</label><textarea id="operation-db-sql">${esc(original?.sql ?? "SELECT 1 AS value")}</textarea><label>绑定参数JSON数组</label><input id="operation-db-parameters" value="${esc(JSON.stringify(original?.parameters ?? []))}"><label>结果JSON路径</label><input id="operation-db-path" value="${esc(original?.path ?? "$.rows[0].value")}"><label>运行时变量名</label><input id="operation-db-name" value="${esc(original?.name ?? "dbResult")}"></div><p class="notice">只读操作先于同阶段JavaScript执行；参数支持 {{变量}}，不直接替换SQL文本。ClickHouse数组参数使用 {p0:String} 等类型化占位符。每阶段最多5项/累计10秒。结果可进入后续HTTP请求；连接不随快照导出，重启后需明确重新选择会话连接。</p>`,
         () => {
           if (
             project.id !== projectId ||
@@ -7289,41 +11129,18 @@ function bind() {
           const operations = request()[phase] || [];
           if (original && JSON.stringify(operations[index]) !== fingerprint)
             throw Error("操作已改变，请重新打开编辑器");
-          const connectionId = $("#operation-db-connection").value;
-          if (!connections.some((item) => item.id === connectionId))
-            throw Error("请明确选择一个已授权的会话连接");
-          const parameters = parseDatabaseParameterJSON(
-              $("#operation-db-parameters").value,
-            ),
-            name = $("#operation-db-name").value.trim();
-          if (!Array.isArray(parameters) || parameters.length > 1000)
-            throw Error("绑定参数须为最多1000项的数组");
-          if (
-            !name ||
-            name.length > 100 ||
-            ["__proto__", "constructor", "prototype"].includes(name)
-          )
-            throw Error("变量名无效");
-          const enabled = original?.enabled !== false;
-          if (
-            enabled &&
-            operations.filter(
-              (item, at) =>
-                at !== index &&
-                item.type === "database" &&
-                item.enabled !== false,
-            ).length >= 5
-          )
-            throw Error("每阶段最多5项数据库操作");
-          const operation = {
-            type: "database",
-            connectionId,
-            sql: $("#operation-db-sql").value,
-            parameters,
-            name,
-            path: $("#operation-db-path").value,
-            enabled,
-          };
+          const operation = readDatabaseOperation(
+            {
+              connectionId: $("#operation-db-connection").value,
+              parameters: $("#operation-db-parameters").value,
+              name: $("#operation-db-name").value,
+              sql: $("#operation-db-sql").value,
+              path: $("#operation-db-path").value,
+            },
+            operations,
+            index,
+            connections,
+          );
           request()[phase] = original
             ? operations.map((item, at) => (at === index ? operation : item))
             : [...operations, operation];
@@ -7402,25 +11219,27 @@ function bind() {
   on("[data-toggle-db-operation]", "click", (_, element) => {
     if (stalePre()) return;
     collect();
-    const operations = request()[param],
-      operation = operations?.[Number(element.dataset.toggleDbOperation)];
+    const index = Number(element.dataset.toggleDbOperation),
+      operations = request()[param],
+      operation = operations?.[index];
     if (operation?.type !== "database") return;
-    if (
-      operation.enabled === false &&
-      operations.filter(
-        (item) => item.type === "database" && item.enabled !== false,
-      ).length >= 5
-    )
-      throw Error("每阶段最多5项数据库操作");
+    if (operation.enabled === false)
+      checkEnabledDatabaseOperation(operations, index);
     operation.enabled = operation.enabled === false;
     mark();
     render();
   });
   on("#db-type,#db-tls", "change", updateDatabaseFields);
+  on("#db-ssh-enabled,#db-ssh-auth", "change", () =>
+    updateDatabaseSSH($, $("#db-type").value),
+  );
+  on("#db-ssh-key-file", "change", (_, input) =>
+    loadDatabaseSSHKey(input, $("#db-ssh-key")),
+  );
   on("#db-write", "change", (_, element) => {
-    $("#db-query").textContent = element.checked
-      ? "确认并执行写入"
-      : "执行只读查询";
+    $("#db-query").textContent = uiText(
+      element.checked ? "确认并执行写入" : "执行只读查询",
+    );
   });
   updateDatabaseFields();
   void loadDatabasePreviewCapabilities($("#db-type"), api);
@@ -7429,7 +11248,12 @@ function bind() {
       button = $("#db-query"),
       type = $("#db-type").value;
     if (button.disabled) return;
-    const connectionControls = [$("#db-type"), $("#db-tls")];
+    const connectionControls = [
+      $("#db-type"),
+      $("#db-tls"),
+      $("#db-ssh-enabled"),
+      $("#db-ssh-auth"),
+    ];
     const input = isPreviewDatabase(type)
       ? {
           ...readDatabasePreviewConnection($("#db-type"), $, type),
@@ -7437,24 +11261,11 @@ function bind() {
           parameters: parseDatabaseParameterJSON($("#db-params").value),
         }
       : {
-          type,
-          host: $("#db-host").value,
-          port:
-            type === "mysql"
-              ? mysqlPortInput($("#db-port").value)
-              : type === "mongodb"
-                ? mongoPortInput($("#db-port").value)
-                : Number($("#db-port").value),
-          user: $("#db-user").value,
-          password: $("#db-password").value,
-          database: $("#db-name").value,
-          ssl: $("#db-tls").checked,
+          ...databaseConnectionInput(type),
           ca: $("#db-tls").checked ? $("#db-ca").value || undefined : undefined,
-          authSource: $("#db-auth-source").value,
           allowWrite:
             ["sqlite", "postgres", "redis"].includes(type) &&
             $("#db-write").checked,
-          filename: $("#db-path").value,
           sql: $("#db-sql").value,
           parameters: ["redis", "mongodb"].includes(type)
             ? []
@@ -7483,7 +11294,7 @@ function bind() {
         redisKey = JSON.stringify(command[1]);
       } catch (error) {
         $("#db-write").checked = false;
-        button.textContent = "执行只读查询";
+        button.textContent = uiText("执行只读查询");
         throw error;
       }
     }
@@ -7522,7 +11333,7 @@ function bind() {
       )
     ) {
       $("#db-write").checked = false;
-      button.textContent = "执行只读查询";
+      button.textContent = uiText("执行只读查询");
       return;
     }
     const queryMarker = {};
@@ -7555,7 +11366,7 @@ function bind() {
         if (isPreviewDatabase($("#db-type")?.value))
           $("#db-tls").disabled = true;
         $("#db-write").checked = false;
-        button.textContent = "执行只读查询";
+        button.textContent = uiText("执行只读查询");
       }
     }
   });
@@ -7572,14 +11383,6 @@ function bind() {
     }
     await openProject(next.id);
   });
-  on("[data-restore-project]", "click", async (_, element) => {
-    const restored = await api("/projects/" + element.dataset.restoreProject);
-    restored.archived = false;
-    await api("/projects/" + restored.id, "PUT", restored);
-    projects = await api("/projects");
-    render();
-    toast("项目已恢复");
-  });
   on("[data-debug-env]", "click", async (_, element) => {
     const projectId = project.id;
     const context = await api(
@@ -7590,8 +11393,9 @@ function bind() {
     );
     modal(
       "调试运行时变量",
-      "<p>这是当前有效值，包含全局/环境基础值。修改仅影响本进程内此环境的调试；不写入项目文件。删除基础值会临时隐藏它，清空调试变量后恢复。持久化变量变化后，旧运行值也会失效。</p>" +
-        jsonEditor(context.variables),
+      uiHTML(
+        "<p>这是当前有效值，包含全局/环境基础值。修改仅影响本进程内此环境的调试；不写入项目文件。删除基础值会临时隐藏它，清空调试变量后恢复。持久化变量变化后，旧运行值也会失效。</p>",
+      ) + jsonEditor(context.variables),
       async () => {
         await api("/projects/" + projectId + "/debug-variables", "PUT", {
           ...context,
@@ -7605,9 +11409,47 @@ function bind() {
     await api("/projects/" + project.id + "/clear-session", "POST", {});
     toast("临时变量已清空，后续调试使用已保存的环境值");
   });
-  on("#project-name", "input", (_, e) => {
-    project.name = e.value;
-    mark();
+  on("[data-edit-project-field]", "click", (_, opener) => {
+    const owner = project;
+    const field = opener.dataset.editProjectField;
+    const nameField = field === "name";
+    const title = nameField ? "项目名称" : "项目描述";
+    const label = esc(uiText(title));
+    const value = esc(owner[field] || "");
+    const id = nameField ? "project-name" : "project-description";
+    const control = nameField
+      ? uiHTML`<input id="${id}" aria-label="${label}" value="${value}" maxlength="100" placeholder="请输入项目名称" required>`
+      : `<textarea id="${id}" aria-label="${label}" maxlength="2000" placeholder="${esc(uiText("请输入项目描述"))}">${value}</textarea>`;
+    modal(
+      title,
+      `<div class="project-metadata-edit">${control}<p class="field-error" role="alert" hidden></p></div>`,
+      async () => {
+        if (
+          project !== owner ||
+          saving ||
+          page !== "settings" ||
+          settingsSection !== "settings-basic"
+        )
+          throw Error("当前项目已变化，请重新打开设置");
+        const input = $("#" + id);
+        const next = nameField ? input.value.trim() : input.value;
+        if (nameField && !next) throw Error("请输入项目名称");
+        if (next === (owner[field] || "")) return;
+        await writeProjectPreference(owner.id, field, () => next);
+      },
+      "确定",
+      () =>
+        $("[data-edit-project-field='" + field + "']")?.focus({
+          preventScroll: true,
+        }),
+      (message) => {
+        const feedback = $(".project-metadata-edit .field-error");
+        feedback.hidden = false;
+        feedback.textContent = uiText(message);
+      },
+    );
+    $("#" + id).focus();
+    if (nameField) $("#" + id).select();
   });
   function editVariableDefinitions(environmentId) {
     const environment = environmentId
@@ -7658,8 +11500,9 @@ function bind() {
   on("#edit-globals", "click", () =>
     modal(
       "编辑全局变量",
-      "<p>仅编辑当前值，已有初始值和说明保持不变。删除整个变量请使用变量表。</p>" +
-        jsonEditor(project.globalVariables || {}),
+      uiHTML(
+        "<p>仅编辑当前值，已有初始值和说明保持不变。删除整个变量请使用变量表。</p>",
+      ) + jsonEditor(project.globalVariables || {}),
       () => {
         const values = JSON.parse($("#modal-json").value);
         if (!values || typeof values !== "object" || Array.isArray(values))
@@ -7674,11 +11517,21 @@ function bind() {
     ),
   );
   function editService(id) {
-    const server = (project.servers || []).find((item) => item.id === id);
+    const owner = project;
+    const server = (owner.servers || []).find((item) => item.id === id);
+    if (id && !server) throw Error("服务不存在");
     modal(
       server ? "编辑共享服务" : "新建共享服务",
-      `<label>服务名称</label><input id="service-name" value="${esc(server?.name || "")}">${project.environments.map((environment) => `<label>${esc(environment.name)} 地址</label><input data-service-url="${environment.id}" value="${esc(environment.serverUrls?.[id] || "")}" placeholder="https://api.example.com">`).join("")}`,
+      uiHTML`<label for="service-name">服务名称</label><input id="service-name" value="${esc(server?.name || "")}">${owner.environments
+        .map((environment) => {
+          const key = esc(environment.id);
+          return `<label for="service-url-${key}">${esc(uiText("{name} 地址", { name: environment.name }))}</label><input id="service-url-${key}" data-service-url="${key}" value="${esc(environment.serverUrls?.[id] || "")}" placeholder="https://api.example.com">`;
+        })
+        .join(
+          "",
+        )}<p class="field-error" id="service-form-error" role="alert" hidden></p>`,
       () => {
+        if (project !== owner) throw Error("当前项目已变化，请重新打开设置");
         const name = $("#service-name").value.trim();
         if (!name) throw Error("服务名称不能为空");
         const urls = [...document.querySelectorAll("[data-service-url]")].map(
@@ -7713,7 +11566,21 @@ function bind() {
         mark();
         render();
       },
+      "确定",
+      () => {
+        if (project !== owner) return;
+        const opener = server
+          ? `[data-edit-service="${CSS.escape(id)}"]`
+          : "#add-service";
+        $(opener)?.focus({ preventScroll: true });
+      },
+      (message) => {
+        const error = $("#service-form-error");
+        error.textContent = uiText(message);
+        error.hidden = false;
+      },
     );
+    $("#service-name").focus();
   }
   on("#add-service", "click", () => editService());
   on("[data-edit-service]", "click", (_, e) =>
@@ -7861,7 +11728,9 @@ function bind() {
         content: workspaceGlobalParametersHTML(issue),
         actions: issue
           ? ""
-          : '<button type="button" id="environment-save-stay">保存</button>',
+          : uiHTML(
+              '<button type="button" id="environment-save-stay">保存</button>',
+            ),
       }),
       apply,
       issue ? "完成" : "保存并关闭",
@@ -7973,7 +11842,7 @@ function bind() {
   on("#edit-mock-rules", "click", () => {
     modal(
       "条件响应期望",
-      `<p>target 支持 method、query.key、headers.name、body.path。操作 eq / neq / contains / exists；最多100条规则，延迟最多5000ms。</p>${jsonEditor(request().mockRules?.length ? request().mockRules : [{ name: "示例规则", enabled: false, conditions: [{ target: "query.role", op: "eq", value: "admin" }], response: { status: 200, headers: { "content-type": "application/json" }, body: '{"role":"admin"}', delayMs: 0 } }])}`,
+      uiHTML`<p>target 支持 method、query.key、headers.name、body.path。操作 eq / neq / contains / exists；最多100条规则，延迟最多5000ms。</p>${jsonEditor(request().mockRules?.length ? request().mockRules : [{ name: "示例规则", enabled: false, conditions: [{ target: "query.role", op: "eq", value: "admin" }], response: { status: 200, headers: { "content-type": "application/json" }, body: '{"role":"admin"}', delayMs: 0 } }])}`,
       async () => {
         request().mockRules = JSON.parse($("#modal-json").value);
         mark();
@@ -8118,7 +11987,7 @@ function bind() {
     };
     modal(
       item ? "编辑接口用例" : "新建接口用例",
-      `<div class="interface-case-editor"><div class="interface-case-scroll"><div class="interface-case-fields"><label for="case-name">用例名称<input id="case-name" value="${esc(item?.name || "新用例")}"></label><label for="case-folder">分组<select id="case-folder"><option value="">根目录</option>${(
+      uiHTML`<div class="interface-case-editor"><div class="interface-case-scroll"><div class="interface-case-fields"><label for="case-name">用例名称<input id="case-name" value="${esc(item?.name || "新用例")}"></label><label for="case-folder">分组<select id="case-folder"><option value="">根目录</option>${(
         project.caseFolders || []
       )
         .filter((f) => f.sourceRequestId === source)
@@ -8153,7 +12022,7 @@ function bind() {
     const source = folder?.sourceRequestId || current;
     modal(
       folder ? "编辑用例分组" : "新建用例分组",
-      `<label>名称</label><input id="case-folder-name" maxlength="200" value="${esc(folder?.name || "")}"><label>父分组</label><select id="case-folder-parent"><option value="">根目录</option>${(
+      uiHTML`<label>名称</label><input id="case-folder-name" maxlength="200" value="${esc(folder?.name || "")}"><label>父分组</label><select id="case-folder-parent"><option value="">根目录</option>${(
         project.caseFolders || []
       )
         .filter((f) => f.sourceRequestId === source && f.id !== id)
@@ -8248,7 +12117,7 @@ function bind() {
       source = current;
     modal(
       "批量移动用例",
-      `<p>移动 ${ids.length} 个用例，不改变请求快照。</p><label>目标分组</label><select id="case-move-target"><option value="">根目录</option>${(
+      uiHTML`<p>移动 ${ids.length} 个用例，不改变请求快照。</p><label>目标分组</label><select id="case-move-target"><option value="">根目录</option>${(
         project.caseFolders || []
       )
         .filter((f) => f.sourceRequestId === source)
@@ -8535,7 +12404,12 @@ function bind() {
       concurrency,
       dataCSV,
     });
-    const owner = { projectId: project.id, requestId: current, result: null };
+    const owner = {
+      projectId: project.id,
+      requestId: current,
+      result: null,
+      running: true,
+    };
     const requestDraft = request(),
       environmentId = env();
     loadResult = owner;
@@ -8559,15 +12433,42 @@ function bind() {
       if (loadResult === owner && project.id === owner.projectId)
         owner.result = result;
     } finally {
+      owner.running = false;
       busy = false;
       render();
     }
   });
-  on("#new-plan,#create-case", "click", () => {
+  function changePlanSteps(plan) {
+    if (visiblePlanDraft()?.id !== plan.id) return savePlan(plan);
+    planDrafts.set(project.id, plan);
+    editVersion++;
+    render();
+  }
+  on("#new-plan", "click", () => {
+    let draft = planDrafts.get(project.id);
+    if (!draft) {
+      draft = {
+        id: uid(),
+        name: "",
+        description: "",
+        environmentId: env(),
+        steps: [],
+        statusPolicy: "strict200",
+      };
+      planDrafts.set(project.id, draft);
+    }
+    planId = draft.id;
+    planTab = "plans";
+    render();
+    $("#plan-name")?.focus({ preventScroll: true });
+  });
+  on("#create-case", "click", () => {
     collect();
     modal(
       "新建执行计划",
-      '<label>计划名称</label><input id="plan-name" class="${plan.provenance?.fields?.name==="ai"?"ai-value":""}" value="业务流程验证"><p class="muted">保存当前接口快照，后续接口变更不会影响计划。</p>',
+      uiHTML(
+        '<label for="plan-name">计划名称</label><input id="plan-name" value="业务流程验证"><p class="muted">保存当前接口快照，后续接口变更不会影响计划。</p>',
+      ),
       async () => {
         const source = request();
         const steps = source
@@ -8596,7 +12497,7 @@ function bind() {
     event.preventDefault();
     const from = Number(event.dataTransfer.getData("text/plain")),
       to = Number(element.dataset.stepDrag);
-    const plan = project.plans.find((item) => item.id === planId);
+    const plan = currentPlan();
     if (
       !Number.isInteger(from) ||
       from < 0 ||
@@ -8606,7 +12507,7 @@ function bind() {
       return;
     const [step] = plan.steps.splice(from, 1);
     plan.steps.splice(to, 0, step);
-    await savePlan(plan);
+    await changePlanSteps(plan);
   });
   on("[data-plan]", "click", (_, e) => {
     planId = e.dataset.plan;
@@ -8614,23 +12515,41 @@ function bind() {
     render();
   });
   on("#plan-name,#plan-description", "input", (_, element) => {
-    const plan = project.plans.find((item) => item.id === planId);
+    const plan = currentPlan();
     if (plan) {
       plan[element.id === "plan-name" ? "name" : "description"] = element.value;
-      mark();
+      if (plan === visiblePlanDraft()) editVersion++;
+      else mark();
     }
   });
-  on("#save-plan-details", "click", async () => {
-    const plan = structuredClone(project.plans.find((p) => p.id === planId));
+  on("#save-plan-details", "click", async (_, button) => {
+    const draft = visiblePlanDraft();
+    const ownerId = project.id;
+    const plan = structuredClone(currentPlan());
     plan.name = $("#plan-name").value.trim();
     if (!plan.name) throw Error("计划名称不能为空");
     plan.description = $("#plan-description").value;
     plan.source = "manual";
     plan.updatedAt = new Date().toISOString();
-    await savePlan(plan);
+    if (draft) delete plan.id;
+    button.disabled = true;
+    try {
+      await savePlan(plan);
+      if (draft && planDrafts.get(ownerId) === draft)
+        planDrafts.delete(ownerId);
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
   });
   on("#delete-plan", "click", async () => {
     if (busy) throw Error("请等待执行结束");
+    if (visiblePlanDraft()) {
+      planDrafts.delete(project.id);
+      planId = "";
+      render();
+      $("#new-plan")?.focus({ preventScroll: true });
+      return;
+    }
     if (!confirm("删除这个执行计划？已有执行记录仍保留。")) return;
     project.plans = project.plans.filter((p) => p.id !== planId);
     planId = "";
@@ -8696,7 +12615,7 @@ function bind() {
   });
   on("#add-step", "click", async () => {
     assertExecutionReady();
-    const plan = project.plans.find((item) => item.id === planId);
+    const plan = currentPlan();
     const selected = selectedPlanStepIds();
     if (!plan || !selected.length) return;
     const requests = new Map(
@@ -8707,9 +12626,14 @@ function bind() {
     const steps = selected.map((id) => {
       const request = requests.get(id);
       if (!request) throw Error("所选接口已变化，请重新选择");
-      return { request: snapshotInterfaceForPlan(request) };
+      return {
+        id: uid(),
+        name: request.name,
+        request: snapshotInterfaceForPlan(request),
+        enabled: true,
+      };
     });
-    await savePlan({ ...plan, steps: [...plan.steps, ...steps] });
+    await changePlanSteps({ ...plan, steps: [...plan.steps, ...steps] });
   });
   const stepPicker = $("#plan-step-picker");
   const selectedPlanStepIds = stepPicker
@@ -8750,37 +12674,37 @@ function bind() {
   });
   on("#plan-env", "change", (_, e) => {
     assertExecutionReady();
-    const p = project.plans.find((p) => p.id === planId);
+    const p = currentPlan();
     p.environmentId = e.value;
-    return savePlan(p);
+    return changePlanSteps(p);
   });
   on("[data-step-enable]", "change", (_, e) => {
     assertExecutionReady();
-    const p = project.plans.find((p) => p.id === planId);
+    const p = currentPlan();
     p.steps[e.dataset.stepEnable].enabled = e.checked;
-    return savePlan(p);
+    return changePlanSteps(p);
   });
   on("[data-step-up]", "click", (_, e) => {
     assertExecutionReady();
-    const p = project.plans.find((p) => p.id === planId),
+    const p = currentPlan(),
       i = Number(e.dataset.stepUp);
     [p.steps[i - 1], p.steps[i]] = [p.steps[i], p.steps[i - 1]];
-    return savePlan(p);
+    return changePlanSteps(p);
   });
   on("[data-step-delete]", "click", (_, e) => {
     assertExecutionReady();
-    const p = project.plans.find((p) => p.id === planId);
+    const p = currentPlan();
     p.steps.splice(Number(e.dataset.stepDelete), 1);
-    return savePlan(p);
+    return changePlanSteps(p);
   });
   on("[data-step-edit]", "click", (_, e) => {
-    const p = project.plans.find((p) => p.id === planId),
+    const p = currentPlan(),
       i = Number(e.dataset.stepEdit);
     let collectEdits;
     modal("编辑步骤快照", stepEditor(p.steps[i]), () => {
       const candidate = structuredClone(p);
       candidate.steps[i] = collectEdits();
-      return savePlan(candidate);
+      return changePlanSteps(candidate);
     });
     collectEdits = bindStepEditor($("#dialog-content"), p.steps[i]);
   });
@@ -8880,12 +12804,19 @@ function bind() {
     }
   });
   on("#history-project-reload", "click", () => openProject(project.id));
+  on("#project-reload", "click", async () => {
+    collect();
+    const id = project.id;
+    projectLocations.delete(id);
+    await openProject(id);
+  });
   const historyRoot = $(".recent-http-history");
   if (historyRoot) {
     const owner = project,
       openedVersion = projectOpenSequence;
     const active = () =>
       page === "history" &&
+      historyRoot.isConnected &&
       project === owner &&
       projectOpenSequence === openedVersion;
     const state = () => ({
@@ -8911,6 +12842,47 @@ function bind() {
       active,
       loadSaved,
       canSelectSaved,
+      previewSaved: (opener, row, receipt) =>
+        openRecentPreview($("#recent-preview"), {
+          kind: "saved",
+          opener,
+          async render(signal) {
+            const query = new URLSearchParams({
+              requestId: row.requestId,
+              historyId: "current",
+            });
+            const version = await api(
+              "/projects/" +
+                encodeURIComponent(owner.id) +
+                "/definition-history/version?" +
+                query,
+              "GET",
+              undefined,
+              { signal },
+            );
+            if (
+              !active() ||
+              version.projectId !== owner.id ||
+              version.configRevision !== receipt.configRevision ||
+              version.requestId !== row.requestId ||
+              version.version !== row.version ||
+              version.createdAt !== row.currentCreatedAt ||
+              version.definition?.id !== row.requestId ||
+              version.definition.deletedAt
+            )
+              throw Error("已保存版本已变化，请重新打开最近保存。");
+            const definition = version.definition;
+            return savedPreviewContent({
+              definition,
+              updated: version.createdAt,
+              status: owner.settings?.statuses?.find(
+                (entry) => entry.id === definition.statusId,
+              )?.name,
+              origin: location.origin,
+              projectId: owner.id,
+            });
+          },
+        }),
       confirmMoveSaved: ({
         ids,
         receipt,
@@ -8932,7 +12904,9 @@ function bind() {
         };
         modal(
           `将所选 ${ids.length} 个接口移到回收站？`,
-          "<p>只更新当前项目草稿，不会立即写入。请显式保存项目；已保存的接口可以从回收站恢复。</p>",
+          uiHTML(
+            "<p>只更新当前项目草稿，不会立即写入。请显式保存项目；已保存的接口可以从回收站恢复。</p>",
+          ),
           async () => {
             requireOwner();
             const latest = await loadSaved(owner.id);
@@ -8995,19 +12969,24 @@ function bind() {
     modal(
       "导出已保存协议记录",
       prepared.preview +
-        '<p class="notice">下载文件包含上方完整原始记录，可能包含消息正文和敏感信息，未脱敏。仅导出这条已保存记录，不包含活动会话，不是项目备份，不执行或重发请求。请确认后下载，分享前检查。</p>',
+        uiHTML(
+          '<p class="notice">下载文件包含上方完整原始记录，可能包含消息正文和敏感信息，未脱敏。仅导出这条已保存记录，不包含活动会话，不是项目备份，不执行或重发请求。请确认后下载，分享前检查。</p>',
+        ),
       () => download("protocol-record.json", prepared.confirm(project)),
       "确认下载未脱敏记录",
     );
   });
-  on("[data-history]", "click", (_, e) => {
-    const h = project.history.find((h) => h.id === e.dataset.history);
-    modal(
-      h.name,
-      `<pre>${esc(JSON.stringify(h, null, 2))}</pre>`,
-      () => download("request-history.json", h),
-      "导出",
+  on("[data-history]", "click", (_, opener) => {
+    const record = project.history.find(
+      (entry) => entry.id === opener.dataset.history,
     );
+    if (!record) return;
+    return openRecentPreview($("#recent-preview"), {
+      kind: "sent",
+      opener,
+      render: () => sentPreviewContent(record),
+      exportRecord: () => download("request-history.json", record),
+    });
   });
   on("#add-model-folder", "click", () => editModelFolder());
   on("[data-edit-model-folder]", "click", (event, element) => {
@@ -9041,8 +13020,9 @@ function bind() {
   on("#export-docs", "click", () =>
     modal(
       "导出离线文档",
-      '<label>格式</label><select id="document-format"><option value="html">独立 HTML（浏览器直接打开）</option><option value="markdown">Markdown</option></select><div class="notice">文档包含请求和响应示例，可能含敏感字段。请检查后再分享。</div>' +
-        attributeChooser(project),
+      uiHTML(
+        '<label>格式</label><select id="document-format"><option value="html">独立 HTML（浏览器直接打开）</option><option value="markdown">Markdown</option></select><div class="notice">文档包含请求和响应示例，可能含敏感字段。请检查后再分享。</div>',
+      ) + attributeChooser(project),
       () => {
         const format = $("#document-format").value;
         download(
@@ -9064,10 +13044,15 @@ function duplicateRequest(target) {
   copy.id = uid();
   copy.name += " 副本";
   project.requests.push(copy);
-  current = copy.id;
-  activeDocumentId = null;
-  response = null;
-  if (!opened.includes(current)) opened.push(current);
+  if (readWorkbenchSettings(workbenchStorage).openClone) {
+    current = copy.id;
+    mode = preferredRequestMode(current);
+    activeDocumentId = null;
+    activeExtraTab = null;
+    page = "apis";
+    response = null;
+    opened.push(current);
+  }
   mark();
   render();
 }
@@ -9076,13 +13061,17 @@ function ordinaryRequestRowOwner(target) {
   const owner = project,
     selection = current,
     documentId = activeDocumentId,
+    extraTab = visibleExtraTab(),
+    workspacePage = page,
     name = target?.name,
     version = editVersion;
   return () =>
     Boolean(
       target &&
         project === owner &&
-        page === "apis" &&
+        apiWorkspaceVisible() &&
+        page === workspacePage &&
+        visibleExtraTab() === extraTab &&
         current === selection &&
         activeDocumentId === documentId &&
         target.name === name &&
@@ -9098,7 +13087,8 @@ function ordinaryRequestRowOwner(target) {
 function confirmOrdinaryRequestTrash(target, opener) {
   if (graphqlDrafts.pending(target)) throw Error(unappliedGraphQL);
   const owner = project,
-    selected = !workspaceDocument() && request() === target,
+    selected =
+      !workspaceDocument() && !visibleExtraTab() && request() === target,
     ownsTarget = ordinaryRequestRowOwner(target);
   if (!ownsTarget()) throw Error("接口已变化或操作正在进行，请稍后再试");
   let moved = false,
@@ -9127,7 +13117,7 @@ function confirmOrdinaryRequestTrash(target, opener) {
     },
     "确定",
     () => {
-      if (project !== owner || page !== "apis") return;
+      if (project !== owner || !apiWorkspaceVisible()) return;
       if (!moved && opener?.isConnected) opener.focus({ preventScroll: true });
       else if (moved)
         (
@@ -9139,6 +13129,34 @@ function confirmOrdinaryRequestTrash(target, opener) {
   );
   dialogRevision = modalRevision;
   $('#dialog footer button[value="cancel"]').focus();
+}
+
+function openWorkspaceHTTP(id) {
+  collect();
+  current = id;
+  mode = preferredRequestMode(current);
+  activeExtraTab = null;
+  activeDocumentId = null;
+  if (!opened.includes(current)) opened.push(current);
+  page = "apis";
+  response = responses.get(project.id + ":" + current) || null;
+  render();
+}
+
+function openWorkspaceAdvancedProtocol(type, id) {
+  const definitions =
+    type === "grpc"
+      ? project.settings?.grpcDefinitions
+      : project.settings?.socketioDefinitions;
+  const definition = definitions?.find((item) => item.id === id);
+  if (!definition)
+    throw Error((type === "grpc" ? "gRPC" : "Socket.IO") + "定义不存在");
+  const tab = [...projectExtraTabs().values()].find(
+    (item) => item.type === type && item.state?.selectedId === id,
+  );
+  selectExtraTab(
+    tab || makeExtraTab(type, definition, { inspectOnOpen: type === "grpc" }),
+  );
 }
 
 function bindTree() {
@@ -9160,8 +13178,104 @@ function bindTree() {
     },
     notify: toast,
   });
+  bindFolderRowMenu($("#tree"), {
+    prepare(path) {
+      if ($("#dialog").open) throw Error("请先结束当前对话框");
+      const owner = project;
+      return async (action, trigger) => {
+        if (
+          project !== owner ||
+          !apiWorkspaceVisible() ||
+          !trigger.isConnected ||
+          $("#dialog").open
+        )
+          throw Error("目录已变化，请重新打开操作菜单");
+        if (action === "edit") return editFolder(path, trigger);
+        if (action === "move" || action === "trash")
+          return openFolderLifecycle(action, path, trigger);
+        if (action === "copy" || action === "paste") {
+          const intent = projectOpenRequestSequence;
+          const revision = modalRevision;
+          const currentMenu = () =>
+            project === owner &&
+            apiWorkspaceVisible() &&
+            trigger.isConnected &&
+            intent === projectOpenRequestSequence &&
+            revision === modalRevision &&
+            !$("#dialog").open;
+          if (action === "copy") {
+            const { text } = await api(
+              "/projects/" +
+                owner.id +
+                "/directory-clipboard?" +
+                new URLSearchParams({ folder: path }),
+            );
+            if (!currentMenu()) return;
+            try {
+              await writeWorkbenchClipboard(text);
+            } catch {
+              throw Error("无法写入剪贴板，请允许访问后重试");
+            }
+            if (currentMenu()) toast(uiText("复制成功"));
+            return;
+          }
+          let text;
+          try {
+            text = await readClipboardText();
+          } catch {
+            if (currentMenu())
+              openDirectoryPastePrompt(owner, path, () => {
+                if (project === owner) restoreDirectoryControl(trigger);
+              });
+            return;
+          }
+          if (!currentMenu()) return;
+          if (!isDirectoryClipboard(text)) throw Error("剪贴板中暂无目录信息");
+          try {
+            await pasteDirectoryInto(owner, path, text);
+          } finally {
+            if (project === owner && document.activeElement === document.body)
+              restoreDirectoryControl(trigger);
+          }
+          return;
+        }
+        if (action === "share") {
+          const selector = '[data-folder-menu="' + CSS.escape(path) + '"]';
+          return documentSharesWorkspace.edit(selector, null, {
+            kind: "folder",
+            ref: "folder:" + path,
+            name: folderDisplayName(path, owner.settings),
+          });
+        }
+        trigger.parentElement.querySelector("[data-folder-create]")?.click();
+      };
+    },
+    notify: (message) => toast(uiText(message)),
+  });
   for (const folder of document.querySelectorAll("[data-tree-folder]")) {
     const key = project.id + ":" + folder.dataset.treeFolder;
+    const summary = folder.querySelector(":scope > summary");
+    summary.addEventListener("click", (event) => {
+      if (
+        !apiWorkspaceVisible() ||
+        event.target.closest("button,.tree-folder-caret")
+      )
+        return;
+      const preference = readWorkbenchSettings(workbenchStorage).folderClick;
+      if (preference === "expand") return;
+      event.preventDefault();
+      if (preference === "expand-open") {
+        if (folder.open) collapsedFolders.add(key);
+        else collapsedFolders.delete(key);
+      }
+      try {
+        openExistingFolder(folder.dataset.treeFolder);
+        if (event.detail === 0)
+          $(".tab.selected .tab-switch")?.focus({ preventScroll: true });
+      } catch (error) {
+        toast(error.message);
+      }
+    });
     folder.ontoggle = () => {
       if (!folder.isConnected || search) return;
       if (folder.open) collapsedFolders.delete(key);
@@ -9170,38 +13284,13 @@ function bindTree() {
   }
 
   on("[data-socketio-definition]", "click", (_, element) => {
-    collect();
-    if (busy || saving) throw Error("请等待当前请求或保存结束");
-    syncSocketIOWorkbench();
-    if (
-      socketioWorkbenchState.draftDirty &&
-      !confirm("当前Socket.IO定义草稿未保存，确定切换定义？")
-    )
-      return;
-    const definition = project.settings?.socketioDefinitions?.find(
-      (item) => item.id === element.dataset.socketioDefinition,
+    openWorkspaceAdvancedProtocol(
+      "socketio",
+      element.dataset.socketioDefinition,
     );
-    if (!definition) throw Error("Socket.IO定义不存在");
-    selectSocketIO(socketioWorkbenchState, definition);
-    page = "socketio";
-    render();
   });
   on("[data-grpc-definition]", "click", (_, element) => {
-    collect();
-    if (busy || saving) throw Error("请等待当前请求或保存结束");
-    syncGrpcWorkbench();
-    if (
-      grpcWorkbenchState.draftDirty &&
-      !confirm("当前gRPC定义草稿未保存，确定切换定义？")
-    )
-      return;
-    const definition = project.settings?.grpcDefinitions?.find(
-      (item) => item.id === element.dataset.grpcDefinition,
-    );
-    if (!definition) throw Error("gRPC定义不存在");
-    selectGrpcUnary(grpcWorkbenchState, definition);
-    page = "grpc";
-    render();
+    openWorkspaceAdvancedProtocol("grpc", element.dataset.grpcDefinition);
   });
   on("[data-document-index]", "click", (event, element) => {
     const item = project.documents[Number(element.dataset.documentIndex)];
@@ -9210,38 +13299,83 @@ function bindTree() {
     if (keyboard) $(".tab.selected .tab-switch")?.focus();
   });
   on("[data-protocol-id]", "click", (_, element) => {
-    collect();
     const item = project.protocols.find(
       (item) => item.id === element.dataset.protocolId,
     );
     if (!item) return;
-    selectedProtocolId = item.id;
-    page = "protocols";
-    render();
-    $("#protocol-type").value = item.type;
-    $("#protocol-url").value = item.url;
-    $("#protocol-port").value = item.port || "";
-    $("#protocol-name").value = item.name;
+    if (page === "protocols") {
+      selectedProtocolId = item.id;
+      render();
+      $("#protocol-port").value = item.port || "";
+    } else openSavedWireTab(item);
   });
-  on("[data-edit-folder]", "click", (_, element) => {
+  on("[data-edit-folder]", "click", (_, element) =>
+    editFolder(element.dataset.editFolder, element),
+  );
+  function editFolder(old, opener) {
     collect();
-    const old = element.dataset.editFolder;
+    const owner = project;
+    const source = owner.settings.nativeInheritance?.folders.find(
+      (item) => item.path === old,
+    );
+    if (source) {
+      modal(
+        "编辑目录",
+        `<label for="folder-name">目录名称</label><input id="folder-name" value="${esc(folderDisplayName(old, owner.settings))}">`,
+        async () => {
+          if (project !== owner) throw Error("项目已切换，请重新选择目录");
+          const name = $("#folder-name").value.trim();
+          if (!name || name.includes("/")) throw Error("请输入有效目录名称");
+          await editRetainedFolder(
+            owner,
+            source,
+            old.split("/").slice(0, -1).join("/"),
+            name,
+          );
+          toast(uiText("已保存到本地"));
+        },
+        "保存",
+        () => opener?.isConnected && opener.focus({ preventScroll: true }),
+      );
+      return;
+    }
+    const initialService = owner.settings?.folderServices?.[old] || "";
+    const oldParent = old.split("/").slice(0, -1).join("/");
+    const oldLabel = folderDisplayPath(old, owner.settings);
     modal(
       "编辑目录",
-      `<label>目录名称</label><input id="folder-name" value="${esc(old)}"><label>目录默认服务</label><select id="folder-service"><option value="">不绑定服务</option>${project.settings?.folderServices?.[old] && !(project.servers || []).some((service) => service.id === project.settings.folderServices[old]) ? `<option selected value="${esc(project.settings.folderServices[old])}">已删除服务（保留引用）</option>` : ""}${(project.servers || []).map((service) => `<option value="${esc(service.id)}" ${project.settings?.folderServices?.[old] === service.id ? "selected" : ""}>${esc(service.name)}</option>`).join("")}</select><p class="muted">只影响本目录未显式绑定服务的相对路径接口；完整 URL 保持直连。已有计划和用例快照不变。</p><label><input id="folder-remove" type="checkbox">删除此目录及所有子目录，将其中内容移至未分组（共享配置将移除）</label>`,
+      uiHTML`<label for="folder-name">目录名称</label><input id="folder-name" value="${esc(oldLabel)}"><label for="folder-service">目录默认服务</label><select id="folder-service"><option value="">不绑定服务</option>${initialService && !(project.servers || []).some((service) => service.id === initialService) ? uiHTML`<option selected value="${esc(initialService)}">已删除服务（保留引用）</option>` : ""}${(project.servers || []).map((service) => `<option value="${esc(service.id)}" ${initialService === service.id ? "selected" : ""}>${esc(service.name)}</option>`).join("")}</select><p class="muted">目录服务用于未绑定服务的相对路径接口。</p><label><input id="folder-remove" type="checkbox">将此目录和子目录中的内容移至未分组，并移除目录共享配置</label>`,
       () => {
-        const remove = $("#folder-remove").checked,
-          name = $("#folder-name").value.trim();
+        if (project !== owner) throw Error("项目已切换，请重新选择目录");
+        const remove = $("#folder-remove")?.checked === true;
+        const name = $("#folder-name").value.trim();
         if (!remove && !name) throw Error("名称不能为空");
         if (debugExampleDrafts.pending(project.requests))
           throw Error("请先修正或撤回无效的响应示例正文，再修改目录");
-        const changed = moveFolderTree(project, old, remove ? null : name);
+        let path = null;
+        const segments = name.split("/");
+        const leaf = segments.pop();
+        if (!remove) {
+          const parentLabel = segments.join("/");
+          let parent = oldParent;
+          if (parentLabel !== folderDisplayPath(oldParent, owner.settings)) {
+            const parents = directoryOptions(owner).filter(
+              ([path, label]) => path && label === parentLabel,
+            );
+            if (parents.length > 1)
+              throw Error("有多个同名上级目录，请在移动菜单中选择");
+            parent = parents[0]?.[0] ?? parentLabel;
+          }
+          path = folderPathForWrite(owner, parent, leaf, old);
+        }
+        const changed = moveFolderTree(project, old, path);
         const serviceId = $("#folder-service").value;
         if (!remove) {
+          setFolderDisplayName(changed.settings, path, leaf);
           changed.settings.folderServices ??= {};
-          delete changed.settings.folderServices[name];
+          delete changed.settings.folderServices[path];
           if (serviceId)
-            Object.defineProperty(changed.settings.folderServices, name, {
+            Object.defineProperty(changed.settings.folderServices, path, {
               value: serviceId,
               enumerable: true,
               writable: true,
@@ -9252,8 +13386,17 @@ function bindTree() {
         if (selectedScope === old || selectedScope.startsWith(old + "/"))
           parameterScopes.set(
             project.id,
-            remove ? "" : name + selectedScope.slice(old.length),
+            remove ? "" : path + selectedScope.slice(old.length),
           );
+        if (!remove)
+          for (const tab of projectExtraTabs().values()) {
+            if (tab.type !== "folder") continue;
+            if (tab.path === old && !tab.dirty) tab.name = leaf;
+            if (insideDirectory(tab.path, old))
+              tab.path = path + tab.path.slice(old.length);
+            if (insideDirectory(tab.folder, old))
+              tab.folder = path + tab.folder.slice(old.length);
+          }
         for (const key of [...collapsedFolders])
           if (
             key === project.id + ":" + old ||
@@ -9264,17 +13407,13 @@ function bindTree() {
         mark();
         render();
       },
+      "确定",
+      () => opener?.isConnected && opener.focus({ preventScroll: true }),
     );
-  });
+  }
 
   on("[data-request]", "click", (_, e) => {
-    collect();
-    current = e.dataset.request;
-    activeDocumentId = null;
-    if (!opened.includes(current)) opened.push(current);
-    page = "apis";
-    response = responses.get(project.id + ":" + current) || null;
-    render();
+    openWorkspaceHTTP(e.dataset.request);
   });
 }
 function bindDebugExamples(pane, owner, target) {
@@ -9334,7 +13473,7 @@ function bindDebugExamples(pane, owner, target) {
     if (!key) return false;
     row = undefined;
     debugExampleSelections.set(target, key);
-    selected.title = "未保存的示例预设";
+    selected.title = uiText("未保存的示例预设");
     body.placeholder = "输入正文以创建示例草稿（纯文本）。";
     format.hidden = true;
     format.textContent = "";
@@ -9344,7 +13483,7 @@ function bindDebugExamples(pane, owner, target) {
       $("#save")?.classList.remove("primary");
       $("#save-project")?.classList.remove("primary");
       const indicator = $("#saved-state");
-      if (indicator) indicator.textContent = "✓ 已保存";
+      if (indicator) indicator.textContent = uiText("✓ 已保存");
     }
     return true;
   };
@@ -9503,23 +13642,165 @@ function bindDebugExamples(pane, owner, target) {
   );
 }
 
-function editExample(index, designScope) {
+function editGraphQLNamedExample(id, captured, opener) {
+  const owner = project,
+    target = request();
+  const version = editVersion;
+  const current = () =>
+    project === owner &&
+    request() === target &&
+    page === "apis" &&
+    mode === "debug";
+  const item = readGraphQLNamedQueries(target)?.items.find(
+    (entry) => entry.id === id,
+  );
+  if (!item || !current() || busy || saving || graphqlDrafts.pending(target))
+    throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+  const saved = readGraphQLNamedResponse(target, id);
+  const text = captured ?? saved?.body ?? "";
+  let kind = saved?.format ?? "JSON";
+  if (captured !== undefined) {
+    try {
+      JSON.parse(captured);
+      kind = "JSON";
+    } catch {
+      kind = "Text";
+    }
+  }
+  const restore = () => {
+    if (!current()) return;
+    const button = opener?.isConnected
+      ? opener
+      : captured === undefined
+        ? $(`[data-graphql-query-menu="${CSS.escape(id)}"]`)
+        : $(".http-response-to-example > summary");
+    button?.focus({ preventScroll: true });
+  };
+  modal(
+    "GraphQL 响应示例",
+    uiHTML`<section class="response-capture-modal graphql-example-modal">
+      <p><strong>${esc(item.name)}</strong></p>
+      <label>格式<select id="graphql-example-format"><option ${kind === "JSON" ? "selected" : ""}>JSON</option><option ${kind === "Text" ? "selected" : ""}>Text</option></select></label>
+      <div class="response-capture-tabs" role="group" aria-label="响应体配置"><button type="button" id="graphql-example-show-schema">数据结构</button><button type="button" id="graphql-example-show-body">示例</button></div>
+      <label id="graphql-example-schema-pane">数据结构<textarea id="graphql-example-schema" spellcheck="false" rows="7">${esc(JSON.stringify(saved?.schema ?? { type: "object" }, null, 2))}</textarea></label>
+      <label id="graphql-example-body-pane">示例正文<textarea id="graphql-example-body" spellcheck="false" rows="9">${esc(text)}</textarea></label>
+      <p id="graphql-example-error" class="field-error" role="alert"></p>
+    </section>`,
+    () => {
+      if (!current() || version !== editVersion || busy || saving)
+        throw Error("GraphQL 查询或窗口已变化，请重新操作。");
+      const format = $("#graphql-example-format").value;
+      const schemaSource = $("#graphql-example-schema").value;
+      const schema =
+        format === "JSON"
+          ? schemaSource.trim()
+            ? JSON.parse(schemaSource)
+            : undefined
+          : saved?.schema;
+      const edited = $("#graphql-example-body").value;
+      const body = edited === text.replace(/\r\n?/g, "\n") ? text : edited;
+      Object.assign(
+        target,
+        prepareGraphQLNamedQueryChange(target, {
+          type: "response",
+          id,
+          response: { format, body, ...(schema ? { schema } : {}) },
+        }),
+      );
+      mark();
+      render();
+    },
+    "确定",
+    restore,
+    (message) => {
+      $("#graphql-example-error").textContent = message;
+    },
+  );
+  const format = $("#graphql-example-format"),
+    structure = $("#graphql-example-show-schema"),
+    example = $("#graphql-example-show-body");
+  const show = (pane) => {
+    structure.disabled = format.value === "Text";
+    structure.setAttribute("aria-pressed", String(pane === "schema"));
+    example.setAttribute("aria-pressed", String(pane === "body"));
+    $("#graphql-example-schema-pane").hidden = pane !== "schema";
+    $("#graphql-example-body-pane").hidden = pane !== "body";
+    $("#graphql-example-error").textContent = "";
+  };
+  structure.onclick = () => show("schema");
+  example.onclick = () => show("body");
+  format.onchange = () => show(format.value === "JSON" ? "schema" : "body");
+  show(kind === "JSON" ? "schema" : "body");
+  format.focus({ preventScroll: true });
+}
+
+function captureHTTPExample(key, source) {
+  const target = request();
+  const choice = debugExampleChoices(target).choices.find(
+    (item) => item.key === key,
+  );
+  if (key !== "new" && !choice) throw Error("响应示例已变化");
+  const media = source.headers?.["content-type"];
+  const contentType =
+    typeof media === "string" && /^[\x20-\x7e]{1,512}$/.test(media)
+      ? { "content-type": media }
+      : {};
+  const status = choice?.row?.status ?? choice?.status ?? source.status;
+  editExample(choice?.row ? Number(choice.key) : undefined, null, {
+    ...choice?.row,
+    name: choice?.name ?? (status < 400 ? "成功" : "失败"),
+    status,
+    body: source.body,
+    headers: { ...(choice?.row?.headers || contentType) },
+  });
+}
+
+function captureExampleForm(fields, bodyField, headersField, example) {
+  let structure = "";
+  try {
+    if (example.body.length <= 256 * 1024)
+      structure = JSON.stringify(inferSchemaFromJSON(example.body), null, 2);
+  } catch {
+    // The raw example remains available for non-JSON and large responses.
+  }
+  return uiHTML`<div class="response-capture-modal">
+    <div class="response-capture-tabs" role="group" aria-label="响应示例配置">
+      <button type="button" data-capture-pane="body" aria-pressed="true">Body</button><button type="button" data-capture-pane="headers" aria-pressed="false">Header</button><button type="button" data-capture-pane="settings" aria-pressed="false">期望设置</button>
+    </div>
+    <section id="capture-pane-body" class="response-capture-panel">
+      <div class="response-capture-tabs" role="group" aria-label="响应体配置"><button type="button" data-capture-body="structure" aria-pressed="true">数据结构</button><button type="button" data-capture-body="example" aria-pressed="false">示例</button></div>
+      <div id="capture-body-structure">${structure ? `<pre>${esc(structure)}</pre>` : uiHTML('<p class="muted">此响应没有可推断的 JSON 结构。</p>')}</div>
+      <div id="capture-body-example" hidden>${bodyField}</div>
+    </section>
+    <section id="capture-pane-headers" class="response-capture-panel" hidden>${headersField}</section>
+    <section id="capture-pane-settings" class="response-capture-panel" hidden>${fields}</section>
+  </div>`;
+}
+
+function editExample(index, designScope, captured) {
   const owner = project;
   const expectedMode = mode;
   const r = request(),
     original = r.examples[index],
-    ex = original || {
-      name: designScope ? "响应示例" : "成功响应",
-      status: designScope ? Number(designScope.definition.status) : 200,
-      body: designScope ? "{}" : '{\n  "success": true\n}',
-      ...(designScope
-        ? { headers: { "content-type": designScope.media } }
-        : {}),
-    };
+    ex = captured ||
+      original || {
+        name: designScope ? "响应示例" : "成功响应",
+        status: designScope ? Number(designScope.definition.status) : 200,
+        body: designScope ? "{}" : '{\n  "success": true\n}',
+        ...(designScope
+          ? { headers: { "content-type": designScope.media } }
+          : {}),
+      };
   debugExampleDrafts.assertReplaceable(original);
+  const fields = uiHTML`<div class="example-settings"><label>名称<input id="ex-name" value="${esc(ex.name)}"></label><label>状态码<input id="ex-status" type="number" value="${esc(ex.status)}" ${designScope ? "readonly" : ""}></label><label>延迟（ms）<input id="ex-delay" type="number" min="0" max="5000" value="${esc(ex.delayMs ?? 0)}"></label></div><p class="muted">100–199 仅作为文档示例；204/205/304 不发送正文。延迟范围 0–5000ms。</p>`;
+  const bodyField = uiHTML`<label for="ex-body">响应内容（允许为空）</label><textarea id="ex-body">\n${esc(ex.body)}</textarea>`;
+  const headersField = uiHTML`<label for="ex-headers">响应头（JSON对象，禁止传输/隔离控制头）</label><textarea id="ex-headers">${esc(JSON.stringify(ex.headers ?? {}, null, 2))}</textarea>`;
+  let originalEditorText;
   modal(
-    "响应示例",
-    `<div class="example-settings"><label>名称<input id="ex-name" value="${esc(ex.name)}"></label><label>状态码<input id="ex-status" type="number" value="${esc(ex.status)}" ${designScope ? "readonly" : ""}></label><label>延迟（ms）<input id="ex-delay" type="number" min="0" max="5000" value="${esc(ex.delayMs ?? 0)}"></label></div><p class="muted">100–199 仅作为文档示例；204/205/304 不发送正文。延迟范围 0–5000ms。</p><label>响应内容（允许为空）</label><textarea id="ex-body">${esc(ex.body)}</textarea><label>响应头（JSON对象，禁止传输/隔离控制头）</label><textarea id="ex-headers">${esc(JSON.stringify(ex.headers ?? {}, null, 2))}</textarea>`,
+    captured ? `${ex.name}（${ex.status}）` : "响应示例",
+    captured
+      ? captureExampleForm(fields, bodyField, headersField, ex)
+      : fields + bodyField + headersField,
     () => {
       if (
         project !== owner ||
@@ -9533,7 +13814,10 @@ function editExample(index, designScope) {
       const val = editResponseExample(ex, {
         name: $("#ex-name").value,
         status: Number($("#ex-status").value),
-        body: $("#ex-body").value,
+        body:
+          captured && $("#ex-body").value === originalEditorText
+            ? ex.body
+            : $("#ex-body").value,
         headers: JSON.parse($("#ex-headers").value.trim() || "{}"),
         delayMs: Number($("#ex-delay").value),
       });
@@ -9557,10 +13841,38 @@ function editExample(index, designScope) {
       }
       if (index === undefined) r.examples.push(val);
       else r.examples[index] = val;
+      if (captured) {
+        debugExampleSelections.set(r, val);
+        responseTab = "examples";
+      }
       mark();
       render();
     },
   );
+  if (captured) {
+    originalEditorText = $("#ex-body").value;
+    const root = $(".response-capture-modal");
+    for (const [attribute, prefix] of [
+      ["capturePane", "#capture-pane-"],
+      ["captureBody", "#capture-body-"],
+    ]) {
+      const selector =
+        attribute === "capturePane"
+          ? "[data-capture-pane]"
+          : "[data-capture-body]";
+      const controls = [...root.querySelectorAll(selector)];
+      for (const control of controls)
+        control.addEventListener("click", () => {
+          for (const button of controls) {
+            const selected = button === control;
+            button.setAttribute("aria-pressed", String(selected));
+            root.querySelector(prefix + button.dataset[attribute]).hidden =
+              !selected;
+          }
+        });
+    }
+    root.querySelector("[data-capture-pane]").focus();
+  }
 }
 
 function bindWorkspaceModel() {
@@ -9730,7 +14042,7 @@ function editModelFolder(id) {
   if (!folder) throw Error("模型目录不存在");
   modal(
     "模型目录",
-    `<label>名称</label><input id="model-folder-name" maxlength="200" value="${esc(folder.name)}"><label>父目录</label><select id="model-folder-parent"><option value="">根目录</option>${(
+    uiHTML`<label>名称</label><input id="model-folder-name" maxlength="200" value="${esc(folder.name)}"><label>父目录</label><select id="model-folder-parent"><option value="">根目录</option>${(
       project.modelFolders || []
     )
       .filter((item) => item.id !== id)
@@ -9764,7 +14076,7 @@ function editDictionary(index) {
   };
   modal(
     "数据模型",
-    `<label>名称</label><input id="dict-name" maxlength="500" value="${esc(d.name)}"><label>模型目录</label><select id="dict-folder"><option value="">根目录</option>${(project.modelFolders || []).map((folder) => `<option value="${esc(folder.id)}" ${d.folderId === folder.id ? "selected" : ""}>${esc(modelFolderPath(project.modelFolders, folder.id))}</option>`).join("")}</select><p class="muted">模型ID保持不变。修改关联组件后，引用该模型的后续数据生成将使用新Schema。</p><details><summary>从 JSON / XML / MySQL DDL 生成 Schema</summary><label>输入格式<select id="model-source-format"><option value="json">JSON 样例</option><option value="mysql">MySQL CREATE TABLE</option><option value="xml">XML → JSON结构</option></select></label><p class="muted">仅静态生成草稿，不执行SQL。输入最多64KiB；JSON最多2000节点、20层、16种数组结构，保留example，后续改结构须同步更新或删除example。DDL沿用字典的有限类型映射，保留注释/字面默认值/枚举；表达式只作说明，不猜测API必填、可空、长度范围或键约束。XML映射为JSON结构：属性放$、叶子文本保持字符串、重复节点为数组；禁止DTD/实体和混合内容，不生成XML正文。确认后才修改模型。</p><textarea id="model-json-sample" placeholder="粘贴JSON、XML样例或单条MySQL CREATE TABLE"></textarea><button type="button" id="infer-model-schema">生成预览</button><p id="model-infer-error" role="alert"></p></details>${jsonEditor(d.schema)}`,
+    uiHTML`<label>名称</label><input id="dict-name" maxlength="500" value="${esc(d.name)}"><label>模型目录</label><select id="dict-folder"><option value="">根目录</option>${(project.modelFolders || []).map((folder) => `<option value="${esc(folder.id)}" ${d.folderId === folder.id ? "selected" : ""}>${esc(modelFolderPath(project.modelFolders, folder.id))}</option>`).join("")}</select><p class="muted">模型ID保持不变。修改关联组件后，引用该模型的后续数据生成将使用新Schema。</p><details><summary>从 JSON / XML / MySQL DDL 生成 Schema</summary><label>输入格式<select id="model-source-format"><option value="json">JSON 样例</option><option value="mysql">MySQL CREATE TABLE</option><option value="xml">XML → JSON结构</option></select></label><p class="muted">仅静态生成草稿，不执行SQL。输入最多64KiB；JSON最多2000节点、20层、16种数组结构，保留example，后续改结构须同步更新或删除example。DDL沿用字典的有限类型映射，保留注释/字面默认值/枚举；表达式只作说明，不猜测API必填、可空、长度范围或键约束。XML映射为JSON结构：属性放$、叶子文本保持字符串、重复节点为数组；禁止DTD/实体和混合内容，不生成XML正文。确认后才修改模型。</p><textarea id="model-json-sample" placeholder="粘贴JSON、XML样例或单条MySQL CREATE TABLE"></textarea><button type="button" id="infer-model-schema">生成预览</button><p id="model-infer-error" role="alert"></p></details>${jsonEditor(d.schema)}`,
     () => {
       saveModel(
         project,
@@ -9799,19 +14111,23 @@ function editDictionary(index) {
 async function send() {
   assertExecutionReady();
   if (httpPreWaitDrafts.pending([request()])) throw Error(waitDraftError);
-  if (graphqlDrafts.pending(request())) throw Error(unappliedGraphQL);
   collect();
+  if (graphqlDrafts.apply(request())) mark();
   const targetId = current,
     projectId = project.id,
     revision = project.revision;
-  const snapshot = structuredClone(request());
+  const targetRequest = request(),
+    owner = project;
+  const snapshot = structuredClone(targetRequest);
+  const examplePolicy = readAfterSendExample(workbenchStorage);
   const responseKey = projectId + ":" + targetId;
   const namedGraphQL = snapshot.graphqlEditorVersion === 1;
   const graphqlEpoch =
     namedGraphQL && graphqlResponseFence.capture(responseKey);
   const environmentId = env();
   const reveal = manualResponseView.capture(
-    readAfterSendResponse(localStorage),
+    readAfterSendResponse(workbenchStorage) ||
+      readAfterSendPresentation(workbenchStorage, "assertions"),
     project,
     targetId,
   );
@@ -9822,6 +14138,7 @@ async function send() {
   try {
     result = await api("/projects/" + projectId + "/execute", "POST", {
       request: snapshot,
+      recognizeMock: readMockRecognition(workbenchStorage),
       environmentId,
       runId,
     });
@@ -9844,12 +14161,34 @@ async function send() {
     const stillNamesGraphQL =
       !namedGraphQL || graphqlResponseFence.current(responseKey, graphqlEpoch);
     if (stillNamesGraphQL) responses.set(responseKey, result);
+    if (
+      examplePolicy !== "off" &&
+      project === owner &&
+      project.requests.includes(targetRequest) &&
+      !targetRequest.deletedAt &&
+      !debugExampleDrafts.pending([targetRequest]) &&
+      JSON.stringify(snapshot.examples) ===
+        JSON.stringify(targetRequest.examples)
+    ) {
+      try {
+        if (captureAfterSendExample(targetRequest, examplePolicy, result))
+          mark();
+      } catch (error) {
+        toast(error.message);
+      }
+    }
     if (stillNamesGraphQL && project.id === projectId && current === targetId) {
       response = result;
+      if (readAfterSendPresentation(workbenchStorage, "pretty"))
+        HTTPResponseFormats.set(responseKey, "pretty");
+      const showAssertions = readAfterSendPresentation(
+        workbenchStorage,
+        "assertions",
+      );
       if (
         manualResponseView.shouldReveal(
           reveal,
-          readAfterSendResponse(localStorage),
+          readAfterSendResponse(workbenchStorage) || showAssertions,
           result,
         )
       )
@@ -9862,9 +14201,13 @@ async function send() {
 document.addEventListener("keydown", (e) => {
   if (
     $("#dialog").open ||
+    $("#recent-preview")?.open ||
+    $("#document-share-editor")?.open ||
+    $("#document-share-picker")?.open ||
     $("#curl-preview-dialog")?.open ||
     $("#empty-trash-dialog")?.open ||
     $("#appearance-dialog")?.open ||
+    $("#desktop-close-dialog")?.open ||
     $("#project-switch-confirmation")?.open ||
     $("#graphql-named-delete-confirm")?.matches?.(":popover-open")
   ) {
@@ -9881,7 +14224,19 @@ document.addEventListener("keydown", (e) => {
 
   if ((e.ctrlKey || e.metaKey) && e.key === "s") {
     e.preventDefault();
-    save().catch((e) => toast(e.message));
+    const extra = visibleExtraTab();
+    if (extra) $("#wire-save, #grpc-save, #socketio-save")?.click();
+    else if (page === "plans" && $("#save-plan-details"))
+      $("#save-plan-details").click();
+    else save().catch((e) => toast(e.message));
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && visibleExtraTab()) {
+    const action = $("#wire-send, #socketio-send:enabled, #grpc-run");
+    if (action && !action.disabled) {
+      e.preventDefault();
+      action.click();
+    }
+    return;
   }
   if (
     (e.ctrlKey || e.metaKey) &&
@@ -9895,28 +14250,135 @@ document.addEventListener("keydown", (e) => {
     send().catch((error) => toast(error.message));
   }
 });
-window.addEventListener("beforeunload", (e) => {
-  if (
+async function saveProtocolDraft(type, state, tab, assertCurrent) {
+  assertCurrent();
+  const projectId = project.id;
+  const grpc = type === "grpc";
+  const controller = (
+    grpc ? createGrpcUnaryController : createSocketIOController
+  )({
+    state,
+    uid,
+    draftId: tab?.id,
+    assertCurrent,
+    setBusy(value) {
+      if (value) {
+        if (busy || saving) throw Error("请等待当前请求或保存完成");
+        nativeRequestLifecycle.assertCanSave(projectId);
+        projectImports.assertCanSave(projectId);
+      }
+      busy = value;
+    },
+    saveDefinition: (definition) =>
+      persistProtocolDefinition(
+        project,
+        tab,
+        grpc ? "grpcDefinitions" : "socketioDefinitions",
+        definition,
+      ),
+  });
+  await controller.save();
+  assertCurrent();
+  if (state.draftDirty || tab?.dirty)
+    throw Error(state.notice || "定义尚未保存，请检查协议编辑器");
+}
+
+// Save inactive tabs without opening their reflection or session UI.
+async function saveDesktopProtocolDrafts() {
+  const projectId = project.id;
+  const sequence = projectOpenSequence;
+  const drafts = new Map();
+  for (const [type, owner, state] of [
+    ["grpc", grpcWorkbenchProject, grpcWorkbenchState],
+    ["socketio", socketioWorkbenchProject, socketioWorkbenchState],
+    ["socketio", projectId, socketioProjectStates.get(projectId)],
+  ]) {
+    if (owner === projectId && state?.draftDirty) drafts.set(state, { type });
+  }
+  for (const tab of projectExtraTabs().values())
+    if (tab.state && (tab.dirty || tab.state.draftDirty))
+      drafts.set(tab.state, { type: tab.type, tab });
+  if (!drafts.size) return;
+  const assertCurrent = () => {
+    if (project?.id !== projectId || projectOpenSequence !== sequence)
+      throw Error("项目已变化，停止保存定义");
+  };
+  if (busy || saving) throw Error("请等待当前请求或保存完成");
+  collect();
+  if (dirty) {
+    const receipt = await save();
+    if (!receipt || dirty) throw Error("项目编辑已变化，请核对保存结果");
+  }
+  try {
+    for (const [state, { type, tab }] of drafts) {
+      assertCurrent();
+      if (tab && projectExtraTabs().get(tab.id) !== tab)
+        throw Error("协议标签已变化");
+      await saveProtocolDraft(type, state, tab, assertCurrent);
+    }
+  } finally {
+    render();
+  }
+}
+
+function hasDesktopDraft() {
+  return Boolean(
     dirty ||
-    designResponseSettingsDrafts.hasProject(project) ||
-    graphqlDrafts.hasProject(project) ||
-    (grpcWorkbenchProject === project?.id && grpcWorkbenchState?.draftDirty) ||
-    (socketioWorkbenchProject === project?.id &&
-      socketioWorkbenchState?.draftDirty)
-  ) {
+      [...planDrafts.values()].some(
+        (draft) => draft.name || draft.description || draft.steps.length,
+      ) ||
+      designResponseSettingsDrafts.hasProject(project) ||
+      graphqlDrafts.hasProject(project) ||
+      (grpcWorkbenchProject === project?.id &&
+        grpcWorkbenchState?.draftDirty) ||
+      socketioProjectStates.get(project?.id)?.draftDirty ||
+      (socketioWorkbenchProject === project?.id &&
+        socketioWorkbenchState?.draftDirty) ||
+      [...extraTabs.values()].some((tabs) =>
+        [...tabs.values()].some((tab) => tab.dirty || tab.state?.draftDirty),
+      ),
+  );
+}
+window.addEventListener("beforeunload", (e) => {
+  if (hasDesktopDraft()) {
     e.preventDefault();
     e.returnValue = "";
   }
 });
 async function init() {
-  applyFontScale(document.documentElement, readFontScale(localStorage));
-  compactUI = localStorage.getItem("compact-ui") === "true";
-  responseLayout =
-    localStorage.getItem("response-layout") === "split" ? "split" : "stacked";
-  document.body.classList.toggle(
-    "dark",
-    appearanceTheme(localStorage.getItem("theme")) === "dark",
+  workbenchStorage = await restoreWorkbenchStorage(
+    localStorage,
+    window.desktop,
+    toast,
   );
+  applyWorkbenchLanguage(
+    workbenchStorage.getItem(workbenchLanguageKey),
+    document,
+  );
+  bindDesktopClose(window.desktop, workbenchStorage, {
+    hasDraft: hasDesktopDraft,
+    saveDraft: async () => {
+      if (project) {
+        await saveDesktopProtocolDrafts();
+        await actOnWorkspaceTabs("save");
+      }
+      const plan = planDrafts.get(project?.id);
+      if (plan && (plan.name || plan.description || plan.steps.length)) {
+        await savePlan(plan);
+        if (planDrafts.get(project?.id) === plan) planDrafts.delete(project.id);
+      }
+    },
+    report: toast,
+  });
+  applyFontScale(document.documentElement, readFontScale(workbenchStorage));
+  compactUI = workbenchStorage.getItem("compact-ui") === "true";
+  responseLayout =
+    workbenchStorage.getItem("response-layout") === "split"
+      ? "split"
+      : "stacked";
+  const theme = appearanceTheme(workbenchStorage.getItem("theme"));
+  document.body.classList.toggle("dark", theme === "dark");
+  syncDesktopOverlay(theme);
   token =
     new URLSearchParams(location.hash.slice(1)).get("token") ||
     sessionStorage.getItem("local-api-token") ||
@@ -9924,6 +14386,7 @@ async function init() {
   if (location.hash)
     history.replaceState(null, "", location.pathname + location.search);
   const localSession = await api("/session");
+  protocolServiceInstance = localSession.instanceId;
   token = localSession.token;
   currentBuild = productBuild(localSession.version);
   if (typeof window.desktop?.appVersion === "function")
@@ -9989,12 +14452,13 @@ async function init() {
         !p.archived && !p.error && p.id === sessionStorage.getItem("project"),
     )?.id || projects.find((p) => !p.archived && !p.error).id,
   );
+  if (localSession.documentLinkWarning) toast(localSession.documentLinkWarning);
 }
 init().catch((e) => {
   $("#app").innerHTML =
-    '<div class="page"><h1>无法启动工作台</h1><pre>' +
+    uiHTML('<div class="page"><h1>无法启动工作台</h1><pre>') +
     esc(e.message) +
-    "</pre><p>请确认本地服务正在运行，然后刷新页面。</p></div>";
+    uiHTML("</pre><p>请确认本地服务正在运行，然后刷新页面。</p></div>");
 });
 
 function selectedSharedAttributes() {
@@ -10016,7 +14480,7 @@ function editAttributeDefinition(index) {
   };
   modal(
     existing ? "编辑接口属性" : "新增接口属性",
-    `<label>稳定标识</label><input id="attribute-key" value="${esc(existing?.key || "")}" ${existing ? "disabled" : ""}><label>显示名称</label><input id="attribute-label" value="${esc(existing?.label || "")}"><label>类型</label><select id="attribute-type">${attributeTypes.map((type) => `<option value="${type}" ${(existing?.type || "string") === type ? "selected" : ""}>${labels[type]}</option>`).join("")}</select><label><input id="attribute-enabled" type="checkbox" ${existing?.enabled !== false ? "checked" : ""}>在接口与文档中启用（停用保留已有值）</label><label>填写提示</label><textarea id="attribute-description" rows="2" maxlength="2000">${esc(existing?.description || "")}</textarea><label>单选/多选选项（每行一个值，或 JSON 数组；其他类型忽略）</label><textarea id="attribute-options">${esc(JSON.stringify(existing?.options || [], null, 2))}</textarea><p class="muted">更改类型或删除选项时，会检查现有值，避免静默丢失数据。</p>`,
+    uiHTML`<label>稳定标识</label><input id="attribute-key" value="${esc(existing?.key || "")}" ${existing ? "disabled" : ""}><label>显示名称</label><input id="attribute-label" value="${esc(existing?.label || "")}"><label>类型</label><select id="attribute-type">${attributeTypes.map((type) => `<option value="${type}" ${(existing?.type || "string") === type ? "selected" : ""}>${labels[type]}</option>`).join("")}</select><label><input id="attribute-enabled" type="checkbox" ${existing?.enabled !== false ? "checked" : ""}>在接口与文档中启用（停用保留已有值）</label><label>填写提示</label><textarea id="attribute-description" rows="2" maxlength="2000">${esc(existing?.description || "")}</textarea><label>单选/多选选项（每行一个值，或 JSON 数组；其他类型忽略）</label><textarea id="attribute-options">${esc(JSON.stringify(existing?.options || [], null, 2))}</textarea><p class="muted">更改类型或删除选项时，会检查现有值，避免静默丢失数据。</p>`,
     async () => {
       const type = $("#attribute-type").value;
       const field = {
@@ -10063,7 +14527,7 @@ function editErrorCode(index) {
   const existing = project.settings?.statusCodes?.[index];
   modal(
     existing ? "编辑错误码" : "新增错误码",
-    `<label>错误码</label><input id="error-code-value" value="${esc(existing?.code ?? "")}" placeholder="0、10001、AUTH_EXPIRED"><label>说明</label><textarea id="error-code-label">${esc(existing?.label || "")}</textarea><label><input id="error-code-http" type="checkbox" ${existing?.httpHint ? "checked" : ""}>同时用于 HTTP 状态提示（仅100至599）</label>`,
+    uiHTML`<label>错误码</label><input id="error-code-value" value="${esc(existing?.code ?? "")}" placeholder="0、10001、AUTH_EXPIRED"><label>说明</label><textarea id="error-code-label">${esc(existing?.label || "")}</textarea><label><input id="error-code-http" type="checkbox" ${existing?.httpHint ? "checked" : ""}>同时用于 HTTP 状态提示（仅100至599）</label>`,
     async () => {
       const raw = $("#error-code-value").value.trim();
       const number = Number(raw);
@@ -10099,7 +14563,7 @@ function editMockField(id) {
   const ruleId = id || uid();
   modal(
     existing ? "编辑字段 Mock 规则" : "新建字段 Mock 规则",
-    `${existing?.apipostSource ? "<p>原版导入规则：仅精确或星号/问号/ASCII集合/候选项匹配字段名及相同字段类型；数值字段带 minimum/maximum 时不采用此规则。支持 integer/natural、timestamp/randomInt、受限 float 、显式ASCII字符池 string 、字符池 character/char 、字符串列表 pick 、word/title/sentence/paragraph 、guid/uuid、isoTimestamp（UTC）或 date/time/datetime/now（本机时区），保留原版来源。其他规则请另行新建。</p>" : ""}<label>规则名称</label><input id="mock-field-name" value="${esc(existing?.name || "")}"><label>${existing?.apipostSource ? (existing.apipostSource.matchType === "wildcard" ? "字段名（星号/问号/ASCII集合/候选项）" : "字段名（精确匹配）") : "字段通配符"}</label><input id="mock-field-pattern" value="${esc(existing?.pattern || "{name,*_name}")}"><label>字段类型</label><select id="mock-field-type">${(existing?.apipostSource ? ["integer", "number", "string"] : ["any", "string", "integer", "number", "boolean", "object", "array"]).map((type) => `<option ${(existing?.type || "string") === type ? "selected" : ""}>${type}</option>`).join("")}</select><label>${existing?.apipostSource ? "原版 Mock 表达式" : "Mock 表达式 / JSON 常量"}</label><input id="mock-field-value" value="${esc(existing?.mock ?? "@cname()")}"><label><input id="mock-field-ignore-case" type="checkbox" ${existing?.ignoreCase ? "checked" : ""}>忽略字段名大小写</label>`,
+    uiHTML`${existing?.apipostSource ? "<p>原版导入规则：仅精确或星号/问号/ASCII集合/候选项匹配字段名及相同字段类型；数值字段带 minimum/maximum 时不采用此规则。支持 integer/natural、timestamp/randomInt、受限 float 、显式ASCII字符池 string 、字符池 character/char 、字符串列表 pick 、word/title/sentence/paragraph 、guid/uuid、isoTimestamp（UTC）或 date/time/datetime/now（本机时区），保留原版来源。其他规则请另行新建。</p>" : ""}<label>规则名称</label><input id="mock-field-name" value="${esc(existing?.name || "")}"><label>${existing?.apipostSource ? (existing.apipostSource.matchType === "wildcard" ? "字段名（星号/问号/ASCII集合/候选项）" : "字段名（精确匹配）") : "字段通配符"}</label><input id="mock-field-pattern" value="${esc(existing?.pattern || "{name,*_name}")}"><label>字段类型</label><select id="mock-field-type">${(existing?.apipostSource ? ["integer", "number", "string"] : ["any", "string", "integer", "number", "boolean", "object", "array"]).map((type) => `<option ${(existing?.type || "string") === type ? "selected" : ""}>${type}</option>`).join("")}</select><label>${existing?.apipostSource ? "原版 Mock 表达式" : "Mock 表达式 / JSON 常量"}</label><input id="mock-field-value" value="${esc(existing?.mock ?? "@cname()")}"><label><input id="mock-field-ignore-case" type="checkbox" ${existing?.ignoreCase ? "checked" : ""}>忽略字段名大小写</label>`,
     async () => {
       project.settings ??= {};
       project.settings.mockFieldRules ??= [];
@@ -10153,6 +14617,14 @@ function bindWorkspaceDocument() {
   });
   on("#workspace-document-settings", "click", () => {
     if (active()) editDocument(owner.documents.indexOf(doc), doc);
+  });
+  on("#workspace-document-share", "click", () => {
+    if (active())
+      documentSharesWorkspace.edit("#workspace-document-share", null, {
+        kind: "document",
+        ref: "document:" + doc.id,
+        name: doc.title,
+      });
   });
   on("#workspace-document-title", "input", (_, input) => {
     if (!active() || !input.isConnected || doc.title === input.value) return;
@@ -10230,7 +14702,7 @@ function editDocument(index, workspaceOwner) {
   const statuses = project.settings?.statuses || [];
   modal(
     "项目文档",
-    `<label>标题</label><input id="document-title" value="${esc(existing.title)}"><label>目录</label><input id="document-folder" value="${esc(existing.folder || "")}"><label>状态</label><select id="document-status"><option value="">未设置状态</option>${existing.statusId && !statuses.some((status) => status.id === existing.statusId) ? `<option selected value="${esc(existing.statusId)}">已删除状态（保留标记）</option>` : ""}${statuses.map((status) => `<option value="${esc(status.id)}" ${status.id === existing.statusId ? "selected" : ""}>${esc(status.name)}</option>`).join("")}</select><div class="form-grid">${attributeFields(project.settings?.attributes || [], existing.attributes, "doc-attribute")}</div><label>Markdown 正文</label><textarea id="document-content">${esc(existing.content)}</textarea><label>插入本地图片（PNG/JPEG，最多128KiB，随文档离线保存）</label><input id="document-image" type="file" accept="image/png,image/jpeg"><label>实时预览</label><div id="document-preview" class="markdown-content"></div>`,
+    uiHTML`<label>标题</label><input id="document-title" value="${esc(existing.title)}"><label>目录</label><input id="document-folder" value="${esc(existing.folder || "")}"><label>状态</label><select id="document-status"><option value="">未设置状态</option>${existing.statusId && !statuses.some((status) => status.id === existing.statusId) ? uiHTML`<option selected value="${esc(existing.statusId)}">已删除状态（保留标记）</option>` : ""}${statuses.map((status) => `<option value="${esc(status.id)}" ${status.id === existing.statusId ? "selected" : ""}>${esc(status.name)}</option>`).join("")}</select><div class="form-grid">${attributeFields(project.settings?.attributes || [], existing.attributes, "doc-attribute")}</div><label>Markdown 正文</label><textarea id="document-content">${esc(existing.content)}</textarea><label>插入本地图片（PNG/JPEG，最多128KiB，随文档离线保存）</label><input id="document-image" type="file" accept="image/png,image/jpeg"><label>实时预览</label><div id="document-preview" class="markdown-content"></div>`,
     () => {
       if (
         workspaceOwner &&
@@ -10267,7 +14739,11 @@ function editDocument(index, workspaceOwner) {
             : $("#document-content").value,
       };
       if (index === undefined) project.documents.push(record);
-      else project.documents[index] = record;
+      else {
+        if (unlistedWorkspaceDrafts.has(existing))
+          unlistedWorkspaceDrafts.add(record);
+        project.documents[index] = record;
+      }
       mark();
       render();
     },
@@ -10403,7 +14879,7 @@ function editFunction(index) {
     JSON.stringify([read(), $("#function-input").value]);
   modal(
     existing ? "编辑自定义函数" : "新建自定义函数",
-    `${existing?.apipostSource ? '<p class="notice">原版共享函数模式：可在脚本中直接调用fn_名称；同步异常返回text输入，不代表函数全部语义兼容。来源元数据会保留。</p>' : ""}<label>函数名称</label><input id="function-name" value="${esc(existing?.name || "")}" ${existing ? "disabled" : ""}><label>函数主体（${existing && existing.kind !== "transform" ? "args 数组" : "text 输入值"}）</label><textarea id="function-body"></textarea><label>测试输入（JSON）</label><textarea id="function-input">"示例"</textarea><button id="test-function" type="button">测试函数</button><pre id="function-result">尚未测试</pre>`,
+    uiHTML`${existing?.apipostSource ? uiHTML('<p class="notice">原版共享函数模式：可在脚本中直接调用fn_名称；同步异常返回text输入，不代表函数全部语义兼容。来源元数据会保留。</p>') : ""}<label>函数名称</label><input id="function-name" value="${esc(existing?.name || "")}" ${existing ? "disabled" : ""}><label>函数主体（${existing && existing.kind !== "transform" ? "args 数组" : "text 输入值"}）</label><textarea id="function-body"></textarea><label>测试输入（JSON）</label><textarea id="function-input">"示例"</textarea><button id="test-function" type="button">测试函数</button><pre id="function-result">尚未测试</pre>`,
     async () => {
       const fn = read();
       if (!tested || tested !== fingerprint())
@@ -10501,7 +14977,7 @@ function editDynamicValue(group, index, compactPair) {
   });
   modal(
     "动态参数值",
-    `<p>预览使用当前环境值；发送时会重新读取前置脚本运行后的值。固定值输入JSON，变量输入变量名。处理函数按逗号分隔顺序执行。</p><label>来源</label><select id="dynamic-source"><option value="fixed">固定值</option><option value="variable">变量</option><option value="mock">Mock样例</option><option value="apipost-function">原版函数模板（Query受限子集）</option><option value="apipost-header-function">原版函数模板（Header受限子集）</option><option value="apipost-form-function">原版函数模板（表单文本受限子集）</option><option value="apipost-body-function">原版函数模板（完整正文受限子集）</option></select><p>原版函数模板仅支持匹配位置的Query/Header/表单文本表达式或整个raw/JSON正文，支持原样函数参数、安全点路径变量或引号原文起始；首函数抛错保留首段模板，后续抛错保留上一步值。支持无参数fn_及lower/upper/length/number及concat/lconcat原文拼接、substr有界整数截取、padstart/padend有界填充及URI编解码加工链；MD5/SHA、Base64文本及ISO日期加工暂不能与共享函数混用；允许响应后置脚本及仅改变量的前置脚本；禁止前置请求修改、SDK模式及额外原生加工链，Header/表单/正文允许前后缀及多个白名单变量/原文表达式（多表达式不支持共享函数），Query仍须单个完整表达式；结果不再次插值。</p><label>输入值 / 变量名 / Mock表达式</label><textarea id="dynamic-value"></textarea><details><summary>Mock类型与种子</summary><p>支持 @cname()、@email()、@integer(min,max) 等有界表达式，不是完整Faker/Mock.js。种子留空每次重新生成；填写整数可复现。预览不代表下次随机结果。</p><select id="dynamic-mock-type">${["string", "integer", "number", "boolean", "object", "array"].map((type) => `<option>${type}</option>`).join("")}</select><input id="dynamic-seed" type="number" placeholder="随机种子（可选）"></details>${group === "body" ? '<label>输出方式</label><select id="dynamic-format"><option value="json">JSON值（自动转义/引号）</option><option value="text">原始文本</option></select>' : ""}<label>处理函数</label><input id="dynamic-functions" list="dynamic-function-list"><datalist id="dynamic-function-list">${(project.settings?.functions || []).map((fn) => `<option value="${esc(fn.name)}"></option>`).join("")}</datalist><button id="dynamic-preview" type="button">预览</button><button id="dynamic-remove" type="button">移除动态值</button><pre id="dynamic-result">尚未预览</pre>`,
+    uiHTML`<p>预览使用当前环境值；发送时会重新读取前置脚本运行后的值。固定值输入JSON，变量输入变量名。处理函数按逗号分隔顺序执行。</p><label>来源</label><select id="dynamic-source"><option value="fixed">固定值</option><option value="variable">变量</option><option value="mock">Mock样例</option><option value="apipost-function">原版函数模板（Query受限子集）</option><option value="apipost-header-function">原版函数模板（Header受限子集）</option><option value="apipost-form-function">原版函数模板（表单文本受限子集）</option><option value="apipost-body-function">原版函数模板（完整正文受限子集）</option></select><p>原版函数模板仅支持匹配位置的Query/Header/表单文本表达式或整个raw/JSON正文，支持原样函数参数、安全点路径变量或引号原文起始；首函数抛错保留首段模板，后续抛错保留上一步值。支持无参数fn_及lower/upper/length/number及concat/lconcat原文拼接、substr有界整数截取、padstart/padend有界填充及URI编解码加工链；MD5/SHA、Base64文本及ISO日期加工暂不能与共享函数混用；允许响应后置脚本及仅改变量的前置脚本；禁止前置请求修改、SDK模式及额外原生加工链，Header/表单/正文允许前后缀及多个白名单变量/原文表达式（多表达式不支持共享函数），Query仍须单个完整表达式；结果不再次插值。</p><label>输入值 / 变量名 / Mock表达式</label><textarea id="dynamic-value"></textarea><details><summary>Mock类型与种子</summary><p>支持 @cname()、@email()、@integer(min,max) 等有界表达式，不是完整Faker/Mock.js。种子留空每次重新生成；填写整数可复现。预览不代表下次随机结果。</p><select id="dynamic-mock-type">${["string", "integer", "number", "boolean", "object", "array"].map((type) => `<option>${type}</option>`).join("")}</select><input id="dynamic-seed" type="number" placeholder="随机种子（可选）"></details>${group === "body" ? uiHTML('<label>输出方式</label><select id="dynamic-format"><option value="json">JSON值（自动转义/引号）</option><option value="text">原始文本</option></select>') : ""}<label>处理函数</label><input id="dynamic-functions" list="dynamic-function-list"><datalist id="dynamic-function-list">${(project.settings?.functions || []).map((fn) => `<option value="${esc(fn.name)}"></option>`).join("")}</datalist><button id="dynamic-preview" type="button">预览</button><button id="dynamic-remove" type="button">移除动态值</button><pre id="dynamic-result">尚未预览</pre>`,
     () => {
       compactPair?.assertCurrent();
       const spec = read();
@@ -10580,14 +15056,14 @@ async function openCookieManager(workspace = null) {
     environmentId = env(),
     endpoint = "/projects/" + owner.id + "/cookies";
   const dialog = $("#dialog");
-  const loading = '<p role="status">正在读取Cookie…</p>';
+  const loading = uiHTML('<p role="status">正在读取Cookie…</p>');
   modal(
     "Cookie管理器",
     workspace
       ? environmentDialogShell(owner, {
           workspace: true,
           section: "cookies",
-          content: `<section class="environment-dialog-main environment-cookie-content" aria-label="当前执行环境的Cookie">${loading}</section>`,
+          content: uiHTML`<section class="environment-dialog-main environment-cookie-content" aria-label="当前执行环境的Cookie">${loading}</section>`,
         })
       : loading,
     () => {},
@@ -10893,6 +15369,15 @@ function updateDatabaseFields() {
   const type = selector.value;
   $("#db-tls").disabled = isPreviewDatabase(type);
   if (isPreviewDatabase(type)) $("#db-tls").checked = true;
+  $("#db-test").parentElement.hidden = ![
+    "mysql",
+    "goldendb",
+    "postgres",
+    "redis",
+    "mongodb",
+    "clickhouse",
+  ].includes(type);
+  $("#db-goldendb-notice").hidden = type !== "goldendb";
   $("#db-sqlserver-notice").hidden = type !== "sqlserver";
   const defaults = {
     sqlserver: "SELECT id FROM dbo.items",
@@ -10902,11 +15387,13 @@ function updateDatabaseFields() {
     sqlite: "SELECT name FROM sqlite_master WHERE type = 'table'",
     postgres: "SELECT 1 AS answer",
     mysql: "SELECT 1 AS answer",
+    goldendb: "SELECT 1 AS answer",
     clickhouse: "SELECT 1 AS answer",
     redis: '["PING"]',
     mongodb: '{"collection":"items","filter":{},"limit":100}',
   };
   const previous = selector.dataset.previousType;
+  updateDatabaseSSH($, type, Boolean(previous && previous !== type));
   const tls = String($("#db-tls").checked);
   if (previous && (previous !== type || selector.dataset.previousTLS !== tls)) {
     $("#db-client-key").value = "";
@@ -10942,17 +15429,19 @@ function updateDatabaseFields() {
     show(id, type !== "sqlite");
   show("#db-path", type === "sqlite");
   $("#db-write-label").hidden = !["sqlite", "postgres", "redis"].includes(type);
-  $("#db-write-description").textContent =
+  $("#db-write-description").textContent = uiText(
     type === "postgres"
       ? "仅本次允许 PostgreSQL 写入（单条 DML，无 RETURNING）"
       : type === "redis"
         ? "仅本次允许 Redis SET（单键，不能回滚）"
-        : "仅本次允许SQLite写入（INSERT / UPDATE / DELETE）";
+        : "仅本次允许SQLite写入（INSERT / UPDATE / DELETE）",
+  );
   $("#db-write").checked = false;
-  $("#db-query").textContent =
+  $("#db-query").textContent = uiText(
     type === "sqlite" && $("#db-write").checked
       ? "确认并执行写入"
-      : "执行只读查询";
+      : "执行只读查询",
+  );
   show("#db-params", !["redis", "mongodb"].includes(type));
   show("#db-auth-source", type === "mongodb");
   show("#db-ca", type !== "sqlite" && $("#db-tls").checked);
@@ -10961,16 +15450,18 @@ function updateDatabaseFields() {
   show("#db-client-cert", type === "dameng");
   show("#db-client-key", type === "dameng");
   show("#db-relations", type === "oracle" || type === "dameng");
-  $("#db-ca").placeholder =
+  $("#db-ca").placeholder = uiText(
     type === "dameng"
       ? "服务器信任根 CA（PEM，必填）"
-      : "留空使用系统信任的证书";
-  $("#db-params").previousElementSibling.textContent =
+      : "留空使用系统信任的证书",
+  );
+  $("#db-params").previousElementSibling.textContent = uiText(
     type === "sqlserver"
       ? "绑定参数 JSON（@p0、@p1；int64/decimal 请用显式类型对象）"
       : type === "clickhouse"
         ? "绑定参数JSON数组（{p0:String}、{p1:UInt64}）或命名对象"
-        : "绑定参数 JSON";
+        : "绑定参数 JSON",
+  );
   $("#db-port").placeholder =
     type === "oracle"
       ? "2484"
@@ -10986,7 +15477,7 @@ function updateDatabaseFields() {
               ? "6379"
               : type === "mongodb"
                 ? "27017"
-                : type === "mysql"
+                : ["mysql", "goldendb"].includes(type)
                   ? "3306"
                   : "5432";
 }

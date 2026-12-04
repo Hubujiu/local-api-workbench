@@ -1,3 +1,4 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import { openProjectCreateUI } from "./open-project-create-ui.mjs";
 import assert from "node:assert/strict";
 function deferred() {
@@ -72,6 +73,7 @@ export async function exerciseProjectImportOwnership(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Original request");
   await page.locator("#url").fill("http://127.0.0.1:1/never-called");
   const id = await page.locator("#project-select").inputValue();
@@ -217,7 +219,9 @@ export async function exerciseProjectImportOwnership(page) {
       "After reconciliation",
     );
     assert.equal(posts, 2);
-    await page.screenshot({ path: "/tmp/local-api-import-ownership.png" });
+    await page.screenshot({
+      path: uiEvidencePath("local-api-import-ownership.png"),
+    });
     console.log("GUI_IMPORT_RESPONSE_OWNERSHIP_PASS");
   } finally {
     release.resolve();

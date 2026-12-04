@@ -1,9 +1,11 @@
+import { uiHTML } from "./workbench-language.js";
 import { readGraphQLNamedQueries } from "./graphql-named-queries.js";
+import { icon } from "./icons.js";
 
 export function graphqlNamedRailHTML(request, esc) {
   const data = readGraphQLNamedQueries(request);
   if (!data) return "";
-  return `<nav class="graphql-named-rail" aria-label="GraphQL 查询列表">
+  return uiHTML`<nav class="graphql-named-rail" aria-label="GraphQL 查询列表">
     <ul>${data.items
       .map(
         ({
@@ -11,14 +13,15 @@ export function graphqlNamedRailHTML(request, esc) {
           name,
         }) => `<li${id === data.activeId ? ' class="selected"' : ""}>
       <button type="button" data-graphql-query-row="${esc(id)}"${id === data.activeId ? ' aria-current="true"' : ""} title="${esc(name)}">${esc(name)}</button>
-      <button type="button" class="graphql-named-menu-trigger" data-graphql-query-menu="${esc(id)}" aria-label="查询操作：${esc(name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="graphql-named-query-menu">⋯</button>
+      <button type="button" class="graphql-named-menu-trigger" data-graphql-query-menu="${esc(id)}" aria-label="查询操作：${esc(name)}" aria-haspopup="menu" aria-expanded="false" aria-controls="graphql-named-query-menu">${icon("more")}</button>
     </li>`,
       )
       .join("")}</ul>
     <button type="button" id="graphql-named-add">＋ 新建查询</button>
     <div id="graphql-named-query-menu" role="menu" aria-label="查询操作" popover>
       <button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="rename">重命名</button>
-      ${data.items.length > 1 ? '<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="delete">删除</button>' : ""}
+      ${data.items.length > 1 ? uiHTML('<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="delete">删除</button>') : ""}
+      ${request.graphqlNamedQueries?.items.some(({ response }) => response) ? uiHTML('<button type="button" role="menuitem" tabindex="-1" data-graphql-query-action="response">编辑响应示例</button>') : ""}
     </div>
     <div id="graphql-named-delete-confirm" role="alertdialog" aria-labelledby="graphql-named-delete-title" aria-describedby="graphql-named-delete-target" popover>
       <strong id="graphql-named-delete-title"><span aria-hidden="true">!</span>删除</strong>
@@ -192,7 +195,7 @@ function bindGraphQLRename(active, prepareRename) {
 
 export function bindGraphQLNamedRail(
   rail,
-  { active, select, add, prepareRename, prepareDelete },
+  { active, select, add, prepareRename, prepareDelete, editExample },
 ) {
   const menu = rail.querySelector("#graphql-named-query-menu");
   const items = [...menu.querySelectorAll("[role=menuitem]")];
@@ -280,17 +283,15 @@ export function bindGraphQLNamedRail(
     if (!item || !active() || !trigger?.isConnected || !open()) return;
     const button = trigger;
     dismiss(true);
-    if (item.dataset.graphqlQueryAction === "delete") confirmDelete(button);
+    if (item.dataset.graphqlQueryAction === "response")
+      editExample(button.dataset.graphqlQueryMenu, button);
+    else if (item.dataset.graphqlQueryAction === "delete")
+      confirmDelete(button);
     else renameInline(button);
   });
 }
 
-export function defaultNamedQuery(items) {
-  const names = new Set(items.map(({ name }) => name));
-  let number = items.length + 1;
-  while (names.has("自定义查询 " + number)) number++;
-  return "自定义查询 " + number;
-}
+export { defaultNamedQuery } from "./graphql-named-queries.js";
 
 export function createGraphQLResponseFence() {
   const epochs = new Map();

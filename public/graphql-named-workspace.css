@@ -70,7 +70,7 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--bg);
-  box-shadow: 0 5px 16px #20190f22;
+  box-shadow: var(--shadow-md);
 }
 #graphql-named-query-menu > button {
   display: block;
@@ -121,7 +121,7 @@
   border-radius: 4px;
   color: var(--text);
   background: var(--bg);
-  box-shadow: 0 5px 16px #20190f22;
+  box-shadow: var(--shadow-md);
 }
 #graphql-named-delete-title {
   display: flex;

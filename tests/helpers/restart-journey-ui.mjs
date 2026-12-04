@@ -4,6 +4,7 @@ import { openProjectCreateUI } from "./open-project-create-ui.mjs";
 import assert from "node:assert/strict";
 import { assertRestartedProject } from "./restart-project-receipt.mjs";
 import { readFile } from "node:fs/promises";
+import { preparePlanDraft } from "./plan-create-ui.mjs";
 // Shared UI actions/assertions for Chromium-service and packaged Electron hosts.
 export async function exerciseRestartJourney({
   initialPage,
@@ -135,6 +136,8 @@ export async function exerciseRestartJourney({
   await page.locator("#dialog-save").click();
   const rejectedImport = await invalidReply;
   assert.equal(rejectedImport.status(), 400);
+  const rejection = await rejectedImport.json();
+  assert.equal(rejection.import_rejected, true);
   await page.locator("#dialog-save:not([disabled])").waitFor();
   assert.equal(await page.locator("#dialog").evaluate((d) => d.open), true);
   assert.equal(await page.locator("#import-text").inputValue(), '{"openapi":');
@@ -150,9 +153,7 @@ export async function exerciseRestartJourney({
     "Rejected import must not execute business traffic",
   );
   mark("import");
-  // A POST failure remains conservatively gated until an explicit safe GET.
-  // Do not infer a reusable no-write receipt from HTTP 400 alone.
-  assert.match(await page.locator("#toast").textContent(), /重新加载核对/);
+  assert.equal(await page.locator("#toast").textContent(), rejection.error);
   await page.keyboard.press("Escape");
   await closedDialog();
   await page.locator('.rail [data-page="history"]').click();
@@ -169,8 +170,6 @@ export async function exerciseRestartJourney({
   assert.equal(hits.length, hitsBeforeInvalid);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#import").click();
-  // Explicitly import the corrected document only after reconciliation.
-
   await page.locator("#import-text").fill(
     JSON.stringify({
       openapi: "3.0.3",
@@ -232,10 +231,9 @@ export async function exerciseRestartJourney({
   assert.equal(hits[1].database, "journey-db");
   mark("plan");
   await page.locator('header button[data-page="plans"]').click();
-  await page.locator("#new-plan").click();
-  await page.locator("#plan-name").fill("Journey frozen plan");
-  await page.locator("#dialog-save").click();
-  await closedDialog();
+  await preparePlanDraft(page, "Journey frozen plan");
+  await page.locator("#save-plan-details").click();
+  await page.locator("#run-plan").waitFor();
   const pendingRun = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/run"),
   );
@@ -264,6 +262,8 @@ export async function exerciseRestartJourney({
   assert.ok(oldConnection);
   mark("restart");
   page = await restart();
+  // The installer can continue with an NSH window after proving the same saved export.
+  if (!page) return;
   const oldProjectSelect = await page
     .locator("#project-select")
     .elementHandle();

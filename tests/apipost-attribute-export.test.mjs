@@ -245,7 +245,8 @@ test(
         { document: invalid },
         400,
       );
-      assert.deepEqual(Object.keys(failure), ["error"]);
+      assert.deepEqual(Object.keys(failure), ["error", "import_rejected"]);
+      assert.equal(failure.import_rejected, true);
       assert.deepEqual(invalid, sourceBefore);
       assert.deepEqual(await new Store(root).get(project.id), before);
       assert.deepEqual(

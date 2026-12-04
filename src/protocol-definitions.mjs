@@ -1,3 +1,4 @@
+import { protocolOrganization } from "../public/protocol-organization.js";
 import { normalizeHandshake } from "./protocol-handshake.mjs";
 import { validateProtocolTemplate } from "./protocol-text-templates.mjs";
 import { protocolRequestOptions } from "./protocol-request-options.mjs";
@@ -62,6 +63,7 @@ export function normalizeProtocol(input) {
     requestOptions.duration = input.duration;
   }
   return {
+    ...protocolOrganization(input),
     ...requestOptions,
     ...(handshake === undefined ? {} : { handshake }),
     ...(input.templateMode !== undefined

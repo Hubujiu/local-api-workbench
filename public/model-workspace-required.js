@@ -1,4 +1,4 @@
-import { editSchemaNode, schemaRows } from "./schema-editor.js";
+import { editSchemaNode, schemaRows } from "./schema-edit-model.js";
 
 export function isModelRequiredProperty(row) {
   const node = row?.schema;

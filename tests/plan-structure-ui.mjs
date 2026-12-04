@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -10,9 +11,7 @@ import { exercisePlanStructureEditor } from "./helpers/plan-structure-ui.mjs";
 const root = await mkdtemp(path.join(os.tmpdir(), "plan-structure-ui-"));
 const app = await createApp({ root, port: 0 });
 const browser = await chromium.launch({
-  executablePath: process.env.PLAYWRIGHT_BUNDLED
-    ? undefined
-    : process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  executablePath: chromiumExecutable,
   headless: true,
   args: ["--no-sandbox"],
 });

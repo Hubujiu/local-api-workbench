@@ -1,9 +1,11 @@
+import { uiHTML } from "./workbench-language.js";
 import { addSchemaProperty, schemaRows } from "./schema-editor.js";
 import { isModelRequiredProperty } from "./model-workspace-required.js";
 import {
   isModelTypeProperty,
   modelFieldTypeMenuHTML,
 } from "./model-workspace-type.js";
+import { icon } from "./icons.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -101,7 +103,7 @@ export class ModelWorkspaceTree {
 }
 
 const plus = (attributes, label) =>
-  `<button class="model-field-plus ghost" type="button" aria-label="${label}" title="${label}" ${attributes}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="7"/><path d="M4.5 8h7M8 4.5v7"/></svg></button>`;
+  `<button class="model-field-plus ghost" type="button" aria-label="${label}" title="${label}" ${attributes}>${icon("model-add")}</button>`;
 
 function fieldRow(row, index) {
   const depth = Math.min(row.depth, 8);
@@ -110,7 +112,7 @@ function fieldRow(row, index) {
     ? `<button id="model-type-trigger-${index}" class="ghost model-draft-type" type="button" data-model-type-trigger="${index}" data-model-type-current="${type}" aria-haspopup="menu" aria-expanded="false" aria-controls="model-field-type-menu" aria-label="${esc(row.name)} 的字段类型：${type}">${type}</button>`
     : `<span class="model-draft-type">${type}</span>`;
   const requiredControl = isModelRequiredProperty(row)
-    ? `<button id="model-required-${index}" class="ghost model-required-toggle" type="button" data-model-required="${index}" aria-label="${esc(row.name)} 必需" title="必需" aria-pressed="${row.required}"><span aria-hidden="true">∗</span></button>`
+    ? uiHTML`<button id="model-required-${index}" class="ghost model-required-toggle" type="button" data-model-required="${index}" aria-label="${esc(row.name)} 必需" title="必需" aria-pressed="${row.required}"><span aria-hidden="true">∗</span></button>`
     : row.required
       ? "必填"
       : "";
@@ -119,11 +121,11 @@ function fieldRow(row, index) {
 
 function pendingRow(row) {
   const errorId = "model-field-error-" + row.id;
-  return `<li class="model-tree-row model-pending-field" data-model-pending-field="${row.id}"><input id="model-field-name-${row.id}" data-model-field-name="${row.id}" aria-label="字段名称" placeholder="请输入字段名称" value="${esc(row.name)}" maxlength="200"${row.error ? ` aria-invalid="true" aria-describedby="${errorId}"` : ""}><span class="model-field-type">${plus(`data-model-field-sibling="${row.id}"`, "添加相邻字段")}</span><span class="model-pending-actions"><button class="ghost" type="button" data-model-field-confirm="${row.id}">确认字段</button><button class="ghost" type="button" data-model-field-cancel="${row.id}">取消字段</button></span>${row.error ? `<span class="model-field-error failed" id="${errorId}" role="alert">${esc(row.error)}</span>` : ""}</li>`;
+  return uiHTML`<li class="model-tree-row model-pending-field" data-model-pending-field="${row.id}"><input id="model-field-name-${row.id}" data-model-field-name="${row.id}" aria-label="字段名称" placeholder="请输入字段名称" value="${esc(row.name)}" maxlength="200"${row.error ? ` aria-invalid="true" aria-describedby="${errorId}"` : ""}><span class="model-field-type">${plus(`data-model-field-sibling="${row.id}"`, "添加相邻字段")}</span><span class="model-pending-actions"><button class="ghost" type="button" data-model-field-confirm="${row.id}">确认字段</button><button class="ghost" type="button" data-model-field-cancel="${row.id}">取消字段</button></span>${row.error ? `<span class="model-field-error failed" id="${errorId}" role="alert">${esc(row.error)}</span>` : ""}</li>`;
 }
 
 export function modelWorkspaceTree(draft) {
   const tree = draft.tree;
   const { rows, canAdd, error } = readTree(draft.schema);
-  return `<div class="model-tree-row model-draft-root"><button id="model-root-expand" class="ghost" type="button" aria-controls="model-tree-children" aria-expanded="${tree.expanded}"><span class="model-root-chevron" aria-hidden="true">›</span>根节点</button><span class="model-field-type">${canAdd ? plus('id="model-root-add"', "添加子级节点") : ""}<span class="model-draft-type">${esc(typeOf(draft.schema))}</span></span><span class="model-field-required"></span><span class="model-field-description muted">${esc(describe(draft.schema))}</span></div><ul id="model-tree-children" role="list" aria-label="模型字段"${tree.expanded ? "" : " hidden"}>${rows.map(fieldRow).join("")}${tree.pending.map(pendingRow).join("")}${error ? `<li class="model-tree-unavailable muted">请使用 Raw 编辑：${esc(error)}</li>` : ""}</ul>${modelFieldTypeMenuHTML()}`;
+  return uiHTML`<div class="model-tree-row model-draft-root"><button id="model-root-expand" class="ghost" type="button" aria-controls="model-tree-children" aria-expanded="${tree.expanded}"><span class="model-root-chevron" aria-hidden="true">›</span>根节点</button><span class="model-field-type">${canAdd ? plus('id="model-root-add"', "添加子级节点") : ""}<span class="model-draft-type">${esc(typeOf(draft.schema))}</span></span><span class="model-field-required"></span><span class="model-field-description muted">${esc(describe(draft.schema))}</span></div><ul id="model-tree-children" role="list" aria-label="模型字段"${tree.expanded ? "" : " hidden"}>${rows.map(fieldRow).join("")}${tree.pending.map(pendingRow).join("")}${error ? uiHTML`<li class="model-tree-unavailable muted">请使用 Raw 编辑：${esc(error)}</li>` : ""}</ul>${modelFieldTypeMenuHTML()}`;
 }

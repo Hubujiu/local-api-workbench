@@ -1,10 +1,13 @@
+import { uiHTML } from "./workbench-language.js";
+import { icon } from "./icons.js";
+
 export function clippedRequestTab(tab, viewport) {
   return tab.left < viewport.left - 1 || tab.right > viewport.right + 1;
 }
 
 export function requestParameterOverflowHTML() {
-  return `<div class="http-request-overflow" hidden>
-    <button type="button" id="http-request-overflow-toggle" class="ghost" aria-label="更多请求参数标签" aria-haspopup="menu" aria-expanded="false" aria-controls="http-request-overflow-menu" title="更多请求参数标签"><span aria-hidden="true">⋯</span></button>
+  return uiHTML`<div class="http-request-overflow" hidden>
+    <button type="button" id="http-request-overflow-toggle" class="ghost" aria-label="更多请求参数标签" aria-haspopup="menu" aria-expanded="false" aria-controls="http-request-overflow-menu" title="更多请求参数标签"><span aria-hidden="true">${icon("more")}</span></button>
     <div id="http-request-overflow-menu" popover="auto" role="menu" aria-label="更多请求参数标签"></div>
   </div>`;
 }

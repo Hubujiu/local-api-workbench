@@ -102,7 +102,7 @@ try {
     "/z-last": getter("Z getter"),
     "/a-first": getter("A getter"),
   });
-  const entry = page.locator(".settings-nav #import");
+  const entry = page.locator(".sidebar #import");
   const input = page.getByRole("dialog", { name: "导入项目（手动）" });
   const preview = page.getByRole("dialog", { name: "预览 Swagger / OpenAPI" });
   const confirm = preview.getByRole("button", { name: "确认导入" });
@@ -132,7 +132,7 @@ try {
   };
 
   await page.goto(app.launchUrl);
-  await page.locator('.rail [data-page="settings"]').click();
+  await page.locator('.rail [data-page="apis"]').click();
   await open(one);
   assert(
     await preview

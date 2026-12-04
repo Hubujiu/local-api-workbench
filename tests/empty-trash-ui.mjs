@@ -32,7 +32,7 @@ try {
     errors = [],
     reads = [],
     metrics = {};
-  async function start(id) {
+  async function start(id, allowPurge = false) {
     const page = await browser.newPage({
       viewport: { width: 1363, height: 1023 },
       deviceScaleFactor: 1,
@@ -47,6 +47,13 @@ try {
     await page.route("**/*", async (route) => {
       const req = route.request(),
         url = new URL(req.url());
+      if (
+        allowPurge &&
+        req.method() === "POST" &&
+        url.origin === origin &&
+        url.pathname === "/api/projects/" + id + "/api-resource-purge"
+      )
+        return route.continue();
       if (url.origin !== origin || req.method() !== "GET") {
         blocked.push([req.method(), url.pathname]);
         return route.abort();
@@ -150,8 +157,8 @@ try {
   );
   const other = await start(second.id);
   await other.locator('.rail [data-page="trash"]').click();
-  assert.equal(await other.locator("#empty-trash-dialog").isVisible(), false);
-  const existing = other.locator(".workspace > .page");
+  const existing = other.locator("#empty-trash-dialog");
+  assert.equal(await existing.isVisible(), true);
   await existing.getByRole("heading", { name: "回收站" }).waitFor();
   assert.equal(
     await existing.locator('[data-restore="soft-deleted"]').innerText(),
@@ -162,19 +169,136 @@ try {
     .getByText("Soft-deleted synthetic request", { exact: true })
     .waitFor();
   await existing
-    .getByText("归档项目 · Archived synthetic project", { exact: true })
+    .getByText("Archived synthetic project", { exact: true })
     .waitFor();
+  const search = existing.getByRole("searchbox", { name: "搜索回收站" });
+  const selectAll = existing.getByRole("checkbox", { name: "全选本页" });
+  const selected = existing.locator("#trash-selection-count");
+  await search.fill("soft-deleted");
+  assert.equal(
+    await existing.getByText("Archived synthetic project").count(),
+    0,
+  );
+  await selectAll.check();
+  assert.equal(await selected.innerText(), "已选 1 项");
+  await search.fill("archived");
+  assert.equal(await selectAll.isChecked(), false);
+  await selectAll.check();
+  const bulk = existing.getByRole("button", { name: "恢复所选" });
+  await bulk.click();
+  const cancel = existing.getByRole("button", { name: "取消", exact: true });
+  assert.equal(
+    await cancel.evaluate((node) => node === document.activeElement),
+    true,
+  );
+  await existing.getByText("将逐项恢复选中的 2 项资源。").waitFor();
+  await other.keyboard.press("Escape");
+  assert.equal(
+    await bulk.evaluate((node) => node === document.activeElement),
+    true,
+  );
+  assert.equal(await search.inputValue(), "archived");
+  assert.equal(await selected.innerText(), "已选 2 项");
+  await search.clear();
+  assert.equal(await selectAll.isChecked(), true);
+  assert(await existing.getByRole("button", { name: "彻底删除" }).isEnabled());
+  assert(
+    await existing.getByRole("button", { name: "清空回收站" }).isEnabled(),
+  );
   if (prefix)
     await other.screenshot({
       path: prefix + "-legacy-populated.png",
       clip: { x: 0, y: 0, width: 1363, height: 980 },
       animations: "disabled",
     });
+  await other.keyboard.press("Escape");
+  await existing.waitFor({ state: "hidden" });
 
   assert.deepEqual(
     await Promise.all([second, archived].map(({ id }) => app.store.get(id))),
     prior,
   );
+  const disposable = await app.store.create("Purge selection test");
+  disposable.requests = [
+    normalizeRequest({ id: "active", name: "Preserved active request" }),
+    ...Array.from({ length: 12 }, (_, i) => ({
+      ...normalizeRequest({
+        id: "trash-" + i,
+        name: "Disposable " + String(i).padStart(2, "0"),
+      }),
+      deletedAt: "2026-12-01T00:00:00.000Z",
+    })),
+  ];
+  await app.store.save(disposable);
+  const purgePage = await start(disposable.id, true);
+  await purgePage.setViewportSize({ width: 430, height: 740 });
+  const editor = purgePage.locator("#request-name");
+  await editor.fill("Preserved unsaved draft");
+  await purgePage.locator('.rail [data-page="trash"]').click();
+  const bin = purgePage.locator("#empty-trash-dialog");
+  const permanent = bin.getByRole("button", { name: "彻底删除", exact: true });
+  const clear = bin.getByRole("button", { name: "清空回收站" });
+  assert.equal(await permanent.isDisabled(), true);
+  assert.equal(await clear.isEnabled(), true);
+  await bin.getByRole("checkbox", { name: "选择 Disposable 00" }).check();
+  await bin.getByRole("button", { name: "下一页" }).click();
+  await bin.getByRole("checkbox", { name: "选择 Disposable 11" }).check();
+  await bin.getByRole("searchbox").fill("Disposable 07");
+  const beforePurge = await app.store.get(disposable.id);
+  await permanent.click();
+  const ok = bin.getByRole("button", { name: "确定", exact: true });
+  await bin.getByRole("heading", { name: "是否确定删除？" }).waitFor();
+  assert.equal(await ok.evaluate((n) => n === document.activeElement), true);
+  await bin
+    .getByText("将彻底删除当前项目选中的 2 项资源。此操作不可撤销。")
+    .waitFor();
+  if (prefix)
+    await purgePage.screenshot({ path: prefix + "-selected-confirm.png" });
+  await purgePage.keyboard.press("Escape");
+  assert.equal(
+    await permanent.evaluate((n) => n === document.activeElement),
+    true,
+  );
+  assert.deepEqual(await app.store.get(disposable.id), beforePurge);
+  await permanent.click();
+  await ok.click();
+  await bin.getByText("已选 0 项").waitFor();
+  await bin.getByText("已彻底删除 2 项").waitFor();
+  const selectedResult = await app.store.get(disposable.id);
+  assert.deepEqual(
+    selectedResult.requests.filter((r) => r.deletedAt).map((r) => r.id),
+    Array.from({ length: 10 }, (_, i) => "trash-" + (i + 1)),
+  );
+  await clear.click();
+  await bin.getByRole("heading", { name: "确定清空吗？" }).waitFor();
+  await bin
+    .getByText("将彻底删除当前项目回收站内全部 10 项资源。此操作不可撤销。")
+    .waitFor();
+  await bin.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await clear.evaluate((n) => n === document.activeElement), true);
+  assert.deepEqual(await app.store.get(disposable.id), selectedResult);
+  await clear.click();
+  if (prefix)
+    await purgePage.screenshot({ path: prefix + "-clear-confirm.png" });
+  await ok.click();
+  await clear.waitFor({ state: "visible" });
+  await purgePage.waitForFunction(
+    () => document.querySelector("#trash-clear")?.disabled,
+  );
+  await bin.getByText("当前项目回收站已清空").waitFor();
+  await bin.getByRole("searchbox").clear();
+  await bin.getByText("Archived synthetic project", { exact: true }).waitFor();
+  assert.equal(await clear.isDisabled(), true);
+  assert.equal(await permanent.isDisabled(), true);
+  await bin.getByRole("button", { name: "关闭", exact: true }).click();
+  assert.equal(await editor.inputValue(), "Preserved unsaved draft");
+  const afterPurge = await app.store.get(disposable.id);
+  assert.deepEqual(
+    afterPurge.requests.map((r) => [r.id, r.name]),
+    [["active", "Preserved active request"]],
+  );
+  assert.deepEqual(await app.store.get(archived.id), prior[1]);
+  assert.deepEqual(await app.store.get(second.id), prior[0]);
   assert.deepEqual(blocked, []);
   assert.deepEqual(errors, []);
   if (prefix)
@@ -183,7 +307,7 @@ try {
       JSON.stringify({ metrics, errors, blocked }, null, 2) + "\n",
     );
   console.log(
-    "EMPTY_TRASH_UI_PASS history-overlay/keyboard/430/draft/no-project-read-or-write/legacy-restore-controls",
+    "EMPTY_TRASH_UI_PASS history-overlay/keyboard/430/draft/no-project-read-or-write/legacy-restore-controls/paged-selection/scoped-purge-and-clear",
   );
 } finally {
   await browser?.close();

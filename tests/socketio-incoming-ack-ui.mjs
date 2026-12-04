@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 import { createRequire } from "node:module";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
@@ -18,9 +19,7 @@ const app = await createApp({ root, port: 0 });
 let browser;
 try {
   browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_BUNDLED
-      ? undefined
-      : process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+    executablePath: chromiumExecutable,
     headless: true,
     args: ["--no-sandbox"],
   });

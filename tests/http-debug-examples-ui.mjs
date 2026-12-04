@@ -249,7 +249,7 @@ try {
     );
     await compositionSession.send("Input.insertText", { text: "失败样例" });
     assert.equal(await body.inputValue(), "失败样例");
-    assert.match(await format.textContent(), /纯文本 · 400/);
+    assert.match(await format.textContent(), /纯文本 · 404/);
     assert.equal(await active(body), true);
   } finally {
     await compositionSession.detach();
@@ -328,7 +328,11 @@ try {
     deleteDialog.then(dismissDelete),
     page.locator('[data-delete-example="0"]').click(),
   ]);
-  await page.locator('[data-edit-folder="Fixture folder"]').click();
+  await page.locator('[data-folder-menu="Fixture folder"]').click();
+  await page
+    .locator("#api-folder-row-menu")
+    .getByRole("menuitem", { name: "编辑", exact: true })
+    .click();
   await page.locator("#folder-name").fill("Unapplied rename");
   await page.locator("#dialog-save").click();
   await page
@@ -340,7 +344,7 @@ try {
   await page.locator("#folder-name").press("Escape");
   await page.locator("#dialog").waitFor({ state: "hidden" });
   assert.equal(
-    await page.locator('[data-edit-folder="Fixture folder"]').isVisible(),
+    await page.locator('[data-tree-folder="Fixture folder"]').isVisible(),
     true,
   );
   assert.deepEqual(writes, []);
@@ -409,7 +413,7 @@ try {
     },
     {
       name: "失败",
-      status: 400,
+      status: 404,
       body: "失败样例",
       headers: { "content-type": "text/plain" },
     },

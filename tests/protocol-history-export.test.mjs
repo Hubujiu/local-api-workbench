@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "../public/workbench-language.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -78,6 +79,8 @@ function adapter(p) {
   let handler, dialog;
   const downloads = [];
   const context = {
+    uiHTML,
+    uiText,
     project: p,
     prepareProtocolHistoryExport,
     on: (selector, kind, fn) => (handler = fn),

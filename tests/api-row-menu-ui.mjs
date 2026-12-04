@@ -195,6 +195,11 @@ try {
   await trigger.click();
   assert.equal(await editor.inputValue(), "未保存的 Verification 草稿");
   await clone.click();
+  assert.equal(await editor.inputValue(), "未保存的 Verification 草稿");
+  await page
+    .locator("#tree .tree-item")
+    .filter({ hasText: requestName + " 副本" })
+    .click();
   assert.equal(await editor.inputValue(), requestName + " 副本");
   assert.equal(await page.locator("#method").inputValue(), "POST");
   assert.equal(await page.locator("#url").inputValue(), base + "/" + requestId);

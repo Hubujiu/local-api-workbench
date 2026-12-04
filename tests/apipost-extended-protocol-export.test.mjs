@@ -109,6 +109,38 @@ test("extended source ambiguity and all unrepresentable mutations reject without
     assert.throws(() => encode(collision), /身份冲突/);
 });
 
+test("Socket.IO source export retains the active message and derived response examples", () => {
+  const source = extendedProtocolFixture();
+  const node = source.apis[0];
+  node.message.push({
+    name: "Second message",
+    param_id: "second",
+    request: { mode: "json", raw: '{"question":1}' },
+    response: { mode: "json", raw: '{ "answer": 2 }' },
+  });
+  node.active_id = "second";
+  const project = blank();
+  importIntoProject(project, source);
+  const editor = (p) =>
+    p.settings.wireTabEditors[p.settings.socketioDefinitions[0].id];
+  assert.equal(editor(project).activeMessage, 1);
+  assert.deepEqual(editor(project).messages[1].response, {
+    format: "JSON",
+    body: '{ "answer": 2 }',
+  });
+  for (const encode of exporters) {
+    const persisted = blank();
+    importIntoProject(persisted, encode(project));
+    assert.deepEqual(editor(persisted), editor(project));
+    const oldArchive = structuredClone(project);
+    delete oldArchive.settings.wireTabEditors;
+    assert.doesNotThrow(() => encode(oldArchive));
+    const edited = structuredClone(project);
+    editor(edited).messages[1].response.body = '{"answer":3}';
+    assert.throws(() => encode(edited), /已编辑的协议消息/);
+  }
+});
+
 test("source and plan accessors reject before invocation", () => {
   for (const target of ["source", "steps", "type"]) {
     const p = blank();

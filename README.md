@@ -14,22 +14,22 @@
 
 ## 启动
 
-安装 Node.js 24 LTS，首次安装依赖需联网；安装后可离线运行：
+桌面版使用 NSH 0.8.0。源码启动需要 Node.js 24 LTS 和 Rust 1.97 或更高版本。Linux 还需要 GTK 4.14 或更高版本的开发包和 libclang。
 
 ```
 npm ci
 npm start
 ```
 
-浏览器打开终端打印的本地链接（带本次启动的访问令牌，进入页面后自动从地址栏清除）。不要分享该链接。Windows 可双击 `scripts/start.cmd`。默认数据位于启动目录 `.local-api/`；用 `LOCAL_API_DATA` 指定目录。每个项目使用独立 ID 目录，apis/envs/settings/plans/cases 分文件保存；history 默认不纳入新建项目的 Git 跟踪。写入使用事务日志恢复、项目锁与冲突检测。旧版单个 JSON 在第一次保存时迁移，原文件保留为备份。不要把包含密钥、历史或响应的运行目录提交到 Git。
+Windows 上可双击 `scripts/start.cmd` 从源码启动。NSH 工具链按版本下载，也可用 `NSH_CLI` 指定路径。数据默认保存在应用数据目录的 `local-api-desktop-nsh` 下，可用 `LOCAL_API_DESKTOP_DATA` 指定测试数据目录。Windows 便携包解压后直接运行 `LocalAPI.exe`，自带运行时。准备好生产依赖和达梦辅助程序后，`node scripts/build-desktop.mjs` 将便携包构建到 `dist/LocalAPI`。代理可使用自定义代理或环境变量，Windows 也支持当前用户的系统代理。
+
+开发本地 HTTP 服务时可运行 `npm run start:server`，并打开终端打印的带本次启动令牌的本地链接。该模式默认将数据写入启动目录的 `.local-api/`，可用 `LOCAL_API_DATA` 指定目录。每个项目使用独立 ID 目录，apis/envs/settings/plans/cases 分文件保存，history 默认不纳入新建项目的 Git 跟踪。写入使用事务日志恢复、项目锁与冲突检测。旧版单个 JSON 在第一次保存时迁移，原文件保留为备份。不要把包含密钥、历史或响应的运行目录提交到 Git。
 
 ### 用 Git 共享本地项目
 
 用项目里的「打开位置」找到项目 ID 目录，在该目录初始化 Git。接收方把仓库克隆到自己的数据根目录下，克隆目录名与仓库 `project.json` 的 `id` 一致，然后在 Workbench 中选择该项目。例如浏览器版可将仓库克隆为 `<LOCAL_API_DATA>/<项目ID>`。不要用克隆覆盖已有的同 ID 项目。
 
 Git 共享的是定义，不是完整备份。提交前检查 URL、环境、认证等定义是否包含凭据；默认忽略本地历史、历史清单和事务日志，但不会替你取消已有追踪记录。需要恢复历史时，请在应用内导出完整项目备份。新版在成功保存时把旧有文件布局升级为格式 3，保留完整本地历史；旧版程序不能打开格式 3。升级前如需回退，先保留完整备份和旧目录的副本，不用 Git 克隆替代备份。
-
-桌面包装：在 `desktop/` 执行 `npm ci`、`npm start`。安装 Electron 时需要网络，运行时不需要；数据保存在 Electron userData/projects。当前 `main` 整合基线和可试用的三平台包集中在[便携候选下载](docs/PORTABLE-QUICKSTART.md)；交付状态见[验收索引](docs/DELIVERY-STATUS.md)。Windows 需完整解压后运行 `LocalAPI.exe`，无需另装 Node.js。便携包未正式签名，不要绕过系统安全警告。
 
 以下两段保留旧阶段记录，不是当前候选结论；最新精确状态以上方验收入口为准。
 
@@ -100,7 +100,7 @@ node tests/ui-smoke.mjs
 
 - 原版 GUI 的当前完整流程尚未验收，像素一致性和签名发行未完成；已新增的协议界面及历史旅程以精确候选证据为准，不能代替完整 GUI 验收。
 - 独立 XML／运行时专项未完成；PR37 实验默认关闭、未进入生产组合。历史失败不因后续 CI 通过而改判，既有 Windows XML 预算超时的根因不宣称已解决。
-- 全量专有行为、全部原生数据变体和所有外部 MCP 客户端未完整验证；SQL Server、Oracle 和达梦已接入只读预览，各自的真实服务兼容性待实测。
+- 全量专有行为、全部原生数据变体和所有外部 MCP 客户端未完整验证。只读预览已在 SQL Server Developer、Oracle Database Free 和达梦 DM8 开发版上完成实库查询。原厂 GoldenDB 仍待取得可直连的测试实例或试用介质。[数据库实测范围](docs/visual/APIPOST-DATABASE-ACCEPTANCE.md)
 - 本地循环 OpenAPI 引用可保留，外部引用不自动拉取。原生定义交换无法保留的依赖、历史来源或配置明确拒绝，完整状态使用 Workbench 备份。
 - SSE/WebSocket/TCP 提供有界采集与交互会话，最长15分钟、总计8MiB、最近200条消息，不代表全部协议扩展。
 - 不包含付款、License 激活、在线团队/账号协同或商业 AI 服务，不绕过原版授权。

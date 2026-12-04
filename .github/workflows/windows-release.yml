@@ -84,6 +84,7 @@ jobs:
           $manifest = Get-Content -Raw -LiteralPath dist/LocalAPI/build-manifest.json | ConvertFrom-Json
           if ($manifest.head -ne $env:GITHUB_SHA -or $manifest.platform -ne 'win32' -or $manifest.arch -ne 'x64') { throw 'Wrong original payload' }
           ./scripts/windows-release-signature.ps1 -Sign -File dist/LocalAPI/LocalAPI.exe
+          ./scripts/windows-release-signature.ps1 -Sign -File 'dist/LocalAPI/resources/native/Local API.exe'
           ./scripts/windows-release-signature.ps1 -Sign -File dist/LocalAPI/resources/app/src/vendor/dameng-native/workbench-dameng-read.exe
           node scripts/build-manifest.mjs
           if ($LASTEXITCODE) { throw 'Cannot freeze signed payload' }
@@ -174,13 +175,16 @@ jobs:
         with:
           name: signed-product-msi
           path: media
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tests/helpers/native-window-requirements.txt
+      - run: npm ci --ignore-scripts --no-audit
       - run: npm ci --ignore-scripts --no-audit --prefix packaging/windows-msi/journey-tools
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The restart journey imports Playwright by package name. Use its locked dependency tree.
-          New-Item -ItemType Junction -Path node_modules -Target (Resolve-Path packaging/windows-msi/journey-tools/node_modules).Path | Out-Null
           $releases = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json -NoEnumerate
           if ($LASTEXITCODE) { throw 'Cannot determine preceding release' }
           $previous = $releases | ForEach-Object { $_ } | Where-Object { -not $_.draft -and -not $_.prerelease -and $_.tag_name -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]$_.tag_name.Substring(1) } -Descending | Select-Object -First 1

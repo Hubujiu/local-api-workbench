@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 const sections = [
@@ -19,9 +20,9 @@ const knownMethods = new Set([
 export function unsentActualRequestHTML(method, selected = "header") {
   if (!sections.some(([key]) => key === selected)) selected = "header";
   const badge = knownMethods.has(method)
-    ? `<span class="method ${method}" title="编辑器所选方法，尚未发送">${method}</span>`
+    ? uiHTML`<span class="method ${method}" title="编辑器所选方法，尚未发送">${method}</span>`
     : "";
-  return `<section class="actual-request-unsent" aria-label="实际请求（未发送）">
+  return uiHTML`<section class="actual-request-unsent" aria-label="实际请求（未发送）">
     <h3>请求URL</h3>
     <div class="actual-request-unsent-method">${badge}<span>未发送</span></div>
     <h3>请求参数</h3>
@@ -35,7 +36,7 @@ export function unsentActualRequestHTML(method, selected = "header") {
           ,
           emptyText,
         ]) => `<div class="actual-request-unsent-panel" id="actual-unsent-panel-${key}" role="tabpanel" aria-labelledby="actual-unsent-tab-${key}" tabindex="0"${key === selected ? "" : " hidden"}>
-      ${key === "body" ? '<p class="actual-request-unsent-body-type">类型:</p>' : ""}
+      ${key === "body" ? uiHTML('<p class="actual-request-unsent-body-type">类型:</p>') : ""}
       <div class="unsent-response-message"><span aria-hidden="true">${icon("body-empty")}</span><p>${emptyText}</p></div>
     </div>`,
       )

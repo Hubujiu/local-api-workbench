@@ -1,3 +1,4 @@
+import { ignoreLocalDataFiles } from "./data-root-files.mjs";
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -31,25 +32,7 @@ export async function loadMCPConfig(root) {
   }
 }
 export async function saveMCPConfig(root, config) {
-  const ignorePath = path.join(root, ".gitignore");
-  let ignore = "";
-  try {
-    ignore = await readFile(ignorePath, "utf8");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  const patterns = [".mcp-config.json", ".mcp-config.json.*.tmp"];
-  const missing = patterns.filter(
-    (pattern) => !ignore.split(/\r?\n/).includes(pattern),
-  );
-  if (missing.length)
-    await writeFile(
-      ignorePath,
-      ignore +
-        (ignore && !ignore.endsWith("\n") ? "\n" : "") +
-        missing.join("\n") +
-        "\n",
-    );
+  await ignoreLocalDataFiles(root);
   const value = config.remember
     ? config
     : {

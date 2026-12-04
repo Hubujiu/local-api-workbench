@@ -1,3 +1,4 @@
+import { purgeAPIResources } from "./api-resource-purge.mjs";
 import {
   readLiteralQueryEditorShape,
   reconcileLiteralQueryEditor,
@@ -15,6 +16,7 @@ import { validateCookieObjectRequest } from "./openapi-cookie-objects.mjs";
 import { validateHeaderObjectRequest } from "./openapi-header-objects.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { appendNativeInheritance } from "./native-inheritance-append.mjs";
+import { pasteDirectoryClipboard } from "./directory-clipboard.mjs";
 import { isMessagePackResponseType } from "./response-media.mjs";
 import {
   applyPostmanRawMedia,
@@ -97,6 +99,7 @@ import { normalizeGrpcDefinitions } from "./grpc.mjs";
 import {
   activeAPIFolders,
   apiResourceTargets,
+  deleteAPIResources,
   validateAPIResourceTrash,
   validateResourceJSON,
 } from "./api-resource-lifecycle.mjs";
@@ -145,6 +148,7 @@ import {
   throwIfInactive,
   interruptionKind,
   requestTimeout,
+  waitForControl,
 } from "./request-control.mjs";
 import {
   httpFinalizationFailure,
@@ -687,6 +691,85 @@ export class Store {
     ).project;
     return this.save(next, { apiResourceRestore });
   }
+  async purgeAPIResources(projectId, input) {
+    validateResourceJSON(input, 2 * 1024 * 1024);
+    if (
+      !input ||
+      Object.keys(input).length !== 3 ||
+      !Number.isSafeInteger(input.configRevision) ||
+      input.configRevision < 0 ||
+      typeof input.fingerprint !== "string" ||
+      !/^[0-9a-f]{64}$/.test(input.fingerprint) ||
+      !Array.isArray(input.targets)
+    )
+      throw Error("彻底删除须提供项目版本和回收站目标");
+    const current = await this.get(projectId);
+    if (
+      input.fingerprint !== current._diskFingerprint ||
+      input.configRevision !== (current.configRevision ?? current.revision ?? 0)
+    )
+      throw Error("项目已有其他修改，请重新加载");
+    return this.save(current, {
+      apiResourcePurge: structuredClone(input.targets),
+    });
+  }
+  async trashAPIResources(projectId, input) {
+    validateResourceJSON(input, 512 * 1024);
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.keys(input).some(
+        (key) => !["configRevision", "targetIds", "separateRows"].includes(key),
+      ) ||
+      !Number.isSafeInteger(input.configRevision) ||
+      input.configRevision < 0 ||
+      (input.separateRows !== undefined &&
+        typeof input.separateRows !== "boolean") ||
+      !Array.isArray(input.targetIds)
+    )
+      throw Error("资源回收须提供有效的项目版本和资源ID");
+    const current = await this.get(projectId);
+    if (input.configRevision !== current.configRevision)
+      throw Error("项目已有其他修改，请重新加载");
+    if (current.archived) throw Error("归档项目不可回收资源");
+    if (current.settings?.nativeInheritance)
+      throw Error("原生继承项目需要通过其目录或接口操作回收");
+    if (!input.separateRows)
+      return this.save(
+        deleteAPIResources(current, input.targetIds, { includeProtocols: true })
+          .project,
+      );
+    const ids = new Set(input.targetIds);
+    if (
+      !ids.size ||
+      ids.size > 100 ||
+      ids.size !== input.targetIds.length ||
+      input.targetIds.some(
+        (id) => typeof id !== "string" || !id || id.startsWith("folder:"),
+      )
+    )
+      throw Error("请选择至多100个独立接口");
+    const tcpIds = new Set(
+      (current.protocols || [])
+        .filter((item) => item.type === "tcp")
+        .map(({ id }) => id),
+    );
+    let next = current;
+    for (const id of ids) {
+      const parent = current.settings?.tcpWorkspaces?.[id]?.parentId;
+      if (
+        tcpIds.has(id) &&
+        tcpIds.has(parent) &&
+        ids.has(parent) &&
+        !current.settings?.tcpWorkspaces?.[parent]?.parentId
+      )
+        continue;
+      next = deleteAPIResources(next, [id], { includeProtocols: true }).project;
+    }
+    if (next === current) throw Error("TCP客户端关系无效");
+    return this.save(next);
+  }
   async changeRequestDefinitionHistory(projectId, input, { signal } = {}) {
     const value = projectHistoryProjection(input, { maxBytes: 32768 });
     if (
@@ -995,9 +1078,11 @@ export class Store {
     {
       activity = false,
       signal,
+      directoryPaste,
       nativeInheritanceEdit,
       nativeInheritanceEditContext,
       apiResourceRestore,
+      apiResourcePurge,
       definitionHistoryOperation,
     } = {},
   ) {
@@ -1030,20 +1115,22 @@ export class Store {
         let committed = false,
           primaryError;
         try {
-          await this.#saveLocked(
+          const saved = await this.#saveLocked(
             p,
             {
               activity,
               signal,
+              directoryPaste,
               nativeInheritanceEdit,
               nativeInheritanceEditContext,
               apiResourceRestore,
+              apiResourcePurge,
               definitionHistoryOperation,
             },
             base,
           );
           committed = true;
-          return p;
+          return saved;
         } catch (error) {
           primaryError = error;
           throw error;
@@ -1067,10 +1154,12 @@ export class Store {
       activity = false,
       signal,
       beforePublish,
+      directoryPaste,
       nativeAppend,
       nativeInheritanceEdit,
       nativeInheritanceEditContext,
       apiResourceRestore,
+      apiResourcePurge,
       definitionHistoryOperation,
       loadReportOperation,
     },
@@ -1110,6 +1199,28 @@ export class Store {
         : expectedConfiguration !== previousConfiguration)
     )
       throw Error("项目已被其他窗口或 MCP 修改，请重新加载后再保存");
+    let pasted;
+    if (directoryPaste !== undefined) {
+      if (
+        !previous ||
+        activity ||
+        nativeInheritanceEdit ||
+        apiResourcePurge ||
+        apiResourceRestore ||
+        definitionHistoryOperation ||
+        nativeAppend
+      )
+        throw Error("目录粘贴必须单独执行");
+      // Only the lock-held project is authoritative. Detached edits cannot ride
+      // along with a clipboard operation or rewrite a retained inheritance graph.
+      p = structuredClone(previous);
+      pasted = pasteDirectoryClipboard(
+        p,
+        directoryPaste.folder,
+        directoryPaste.text,
+      );
+      this.#validateProject(p);
+    }
     if (activity && previous && !sameStoredPlan(p.plans, previous.plans))
       throw Error("活动记录保存不能修改计划定义或步骤类型");
     if (
@@ -1138,6 +1249,21 @@ export class Store {
       })
     )
       throw Error("活动记录保存不能修改接口定义");
+    let purged;
+    if (apiResourcePurge !== undefined) {
+      if (
+        !previous ||
+        activity ||
+        apiResourceRestore ||
+        nativeInheritanceEdit ||
+        definitionHistoryOperation ||
+        projectFingerprint(p) !== projectFingerprint(previous)
+      )
+        throw Error("彻底删除不能同时修改其他项目配置");
+      purged = purgeAPIResources(previous, apiResourcePurge);
+      this.#validateProject(purged);
+      Object.assign(p, purged);
+    }
     if (definitionHistoryOperation !== undefined) {
       if (!previous || projectFingerprint(p) !== projectFingerprint(previous))
         throw Error("定义历史操作不能同时修改其他项目配置");
@@ -1228,7 +1354,7 @@ export class Store {
         throw Error("原生追加不能夹带其他修改");
     }
     assertNativeInheritanceIdentity(
-      nativeAppend ? p : identityPrevious,
+      nativeAppend || pasted ? p : purged || identityPrevious,
       p,
       nativeInheritanceEdit,
       nativeInheritanceEditContext,
@@ -1248,7 +1374,11 @@ export class Store {
             cases: previous.cases?.map(snapshotCase),
           }
         : previous;
-    assertAPIResourceTrashIdentity(resourcePrevious, p, apiResourceRestore);
+    assertAPIResourceTrashIdentity(
+      purged || resourcePrevious,
+      p,
+      apiResourceRestore,
+    );
     const retainLiteralQueryFile = Boolean(previous?.literalQueryEditorIssue);
     if (retainLiteralQueryFile && Object.hasOwn(p, "literalQueryEditor"))
       throw Error("私有 URL 查询编辑数据需要恢复，暂不能修改禁用项");
@@ -1283,7 +1413,7 @@ export class Store {
           ? definitionHistoryOperation.requestId
           : undefined,
     });
-    if (nativeAppend) {
+    if (nativeAppend || (pasted && p.settings?.nativeInheritance)) {
       for (const entry of previous.requestDefinitionHistory?.entries || [])
         if (
           !isDeepStrictEqual(
@@ -1317,7 +1447,7 @@ export class Store {
     } catch (error) {
       throw new ProjectCommitUncertain(p.id, error);
     }
-    return p;
+    return pasted ? { project: p, added: pasted } : p;
   }
   async writeLoadReport(key, record) {
     validateLoadRuns([record]);
@@ -1379,7 +1509,12 @@ export class Store {
 export async function executeRequest(
   input,
   signal,
-  { cookieSession, networkBudget } = {},
+  {
+    cookieSession,
+    networkBudget,
+    configureTransport,
+    captureTextPreviewBytes,
+  } = {},
 ) {
   if (input?.nativeInheritance !== undefined)
     throw Error("请求须先按当前项目解析原生继承图");
@@ -1398,6 +1533,8 @@ export async function executeRequest(
     performance.now() + r.timeout,
     undefined,
     admittedNetworkBudget,
+    configureTransport,
+    captureTextPreviewBytes,
   );
 }
 
@@ -1409,8 +1546,10 @@ async function executeRequestWithinDeadline(
   deadline,
   replay,
   networkBudget,
+  configureTransport,
+  captureTextPreviewBytes,
 ) {
-  const controls = { signal, deadline, networkBudget };
+  const controls = { signal, deadline, networkBudget, captureTextPreviewBytes };
   throwIfInactive(controls);
   validatePostmanRawBodyRequest(r);
   // Detach the admitted policy before any connection/cookie await.
@@ -1566,6 +1705,8 @@ async function executeRequestWithinDeadline(
     headers.connection = "keep-alive";
   }
   throwIfInactive(controls);
+  if (configureTransport)
+    r = await waitForControl(configureTransport(r, u), controls);
   if (r.redirect) validatePreparedRedirectHeaders(headers);
   if (r.redirect)
     return executePreparedRedirect(
@@ -1659,29 +1800,29 @@ async function executeRequestWithinDeadline(
                 displayBody = rawBodyBase64;
               }
             }
-            resolve(
-              captureResponseHeaderEvidence(
-                {
-                  status: res.statusCode,
-                  protocol: res.httpVersion || "1.1",
-                  statusText: res.statusMessage,
-                  headers: res.headers,
-                  body: displayBody,
-                  rawBodyBase64,
-                  codecError,
-                  size,
-                  duration: Math.round((performance.now() - start) * 100) / 100,
-                  request: {
-                    method: r.method,
-                    url: u.href,
-                    headers: { ...headers },
-                    body: body?.toString() || "",
-                  },
+            const captured = captureResponseHeaderEvidence(
+              {
+                status: res.statusCode,
+                protocol: res.httpVersion || "1.1",
+                statusText: res.statusMessage,
+                headers: res.headers,
+                body: displayBody,
+                rawBodyBase64,
+                codecError,
+                size,
+                duration: Math.round((performance.now() - start) * 100) / 100,
+                request: {
+                  method: r.method,
+                  url: u.href,
+                  headers: { ...headers },
+                  body: body?.toString() || "",
                 },
-                res.rawHeaders,
-                res.httpVersion,
-              ),
+              },
+              res.rawHeaders,
+              res.httpVersion,
             );
+            captureTextPreviewBytes?.(captured, raw);
+            resolve(captured);
           });
         },
       );
@@ -1812,6 +1953,9 @@ async function executeRequestWithinDeadline(
       cookieSession,
       deadline,
       { body, contentType: headers["content-type"] },
+      undefined,
+      undefined, // The first attempt already resolved the transport.
+      captureTextPreviewBytes,
     ).catch((error) => {
       // Retain newer evidence (e.g. final 200 capture) before consulting controls.
       if (readHttpFinalizationFailure(error)) throw error;

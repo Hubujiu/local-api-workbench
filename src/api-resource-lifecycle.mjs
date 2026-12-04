@@ -1,14 +1,19 @@
+import {
+  protocolTrashMembers,
+  takeProtocolTrash,
+  validateTrashedProtocol,
+} from "./protocol-trash.mjs";
 import { randomUUID } from "node:crypto";
 import { validateFolderParameters } from "../public/global-parameters.js";
 import { validateSharedAuthSettings } from "../public/shared-auth.js";
 import { validateSharedScriptSettings } from "../public/shared-scripts.js";
+import {
+  activeFolderPaths,
+  folderSettingMaps as folderSettingKeys,
+  validateFolderDisplayName,
+} from "../public/folder-tree.js";
 
-export const folderSettingKeys = [
-  "folderParameters",
-  "folderAuth",
-  "folderScripts",
-  "folderServices",
-];
+export { folderSettingKeys };
 const own = (value, key) => Object.hasOwn(value, key);
 const object = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
@@ -172,6 +177,11 @@ function validateFolderSettings(settings, paths) {
       validateResourceFolder(path);
       if (!paths.has(path)) fail("目录设置不属于删除范围");
       if (kind === "folderServices") text(value, "目录服务ID");
+      if (kind === "folderInheritanceRoots" && value !== true)
+        fail("原版目录继承范围无效");
+      if (kind === "folderDescriptions")
+        text(value, "目录说明", 4 * 1024 * 1024, true);
+      if (kind === "folderDisplayNames") validateFolderDisplayName(value);
     }
   }
 }
@@ -195,6 +205,30 @@ export function validateAPIResourceTrash(project) {
   const batchIds = new Set(),
     documentIds = new Set(),
     pendingDocumentIds = new Set();
+  const protocolKinds = new Map(),
+    pendingProtocols = new Set();
+  const withProtocols = trash.batches.some(
+    (batch) => batch?.protocolDefinitions !== undefined,
+  );
+  const activeProtocols = new Map(
+    withProtocols
+      ? protocolTrashMembers(project).map(({ kind, definition }) => [
+          definition.id,
+          kind,
+        ])
+      : [],
+  );
+  const otherIds = new Set(
+    withProtocols
+      ? [
+          ...(project.requests || []),
+          ...(project.documents || []),
+          ...trash.batches.flatMap((b) =>
+            Array.isArray(b?.documents) ? b.documents : [],
+          ),
+        ].map((r) => r?.id)
+      : [],
+  );
   let total = 0;
   for (const batch of trash.batches) {
     keys(
@@ -209,6 +243,7 @@ export function validateAPIResourceTrash(project) {
         "implicitParents",
         "requestIds",
         "documents",
+        "protocolDefinitions",
         "folderSettings",
       ],
       "批次字段",
@@ -289,7 +324,30 @@ export function validateAPIResourceTrash(project) {
       documentIds.add(document.id);
       if (batch.restoredAt === undefined) pendingDocumentIds.add(document.id);
     }
+    const protocols =
+      batch.protocolDefinitions === undefined ? [] : batch.protocolDefinitions;
+    if (!Array.isArray(protocols) || protocols.length > 1000) fail("协议数量");
+    const batchProtocols = new Set();
+    for (const entry of protocols) {
+      validateTrashedProtocol(entry);
+      const id = entry.definition.id;
+      if (
+        batchProtocols.has(id) ||
+        otherIds.has(id) ||
+        id === "0" ||
+        id.startsWith("folder:") ||
+        (protocolKinds.has(id) && protocolKinds.get(id) !== entry.kind) ||
+        (activeProtocols.has(id) && activeProtocols.get(id) !== entry.kind) ||
+        (!batch.restoredAt &&
+          (activeProtocols.has(id) || pendingProtocols.has(id)))
+      )
+        fail("协议墓碑ID冲突");
+      batchProtocols.add(id);
+      protocolKinds.set(id, entry.kind);
+      if (!batch.restoredAt) pendingProtocols.add(id);
+    }
     const targets = new Set([
+      ...batchProtocols,
       ...batch.requestIds,
       ...batch.documents.map((document) => document.id),
       ...batch.folderPaths.map((path) => "folder:" + path),
@@ -300,39 +358,23 @@ export function validateAPIResourceTrash(project) {
     total +=
       batch.requestIds.length +
       batch.documents.length +
+      protocols.length +
       batch.folderPaths.length +
       (batch.implicitParents?.length || 0);
   }
   const historicalHTTPIds = new Set(
     trash.batches.flatMap((batch) => batch.requestIds),
   );
-  if ([...documentIds].some((id) => historicalHTTPIds.has(id)))
+  if (
+    [...documentIds, ...protocolKinds.keys()].some((id) =>
+      historicalHTTPIds.has(id),
+    )
+  )
     fail("跨批次文档与HTTP历史ID冲突");
   if (total > 10000) fail("回收资源总数最多10000项；请先备份，不会自动淘汰");
 }
 export function activeAPIFolders(project) {
-  const paths = [
-    ...(project.folders || []),
-    ...(project.requests || [])
-      .filter((item) => !item.deletedAt)
-      .map((item) => item.folder),
-    ...(project.documents || [])
-      .filter((item) => !item.deletedAt)
-      .map((item) => item.folder),
-    ...(project.protocols || []).map((item) => item.folder),
-    ...folderSettingKeys.flatMap((key) =>
-      Object.keys(project.settings?.[key] || {}),
-    ),
-  ].filter(Boolean);
-  const result = new Set();
-  for (const path of paths) {
-    if (typeof path !== "string") fail("目录必须为文本");
-    const parts = path.split("/");
-    parts.forEach((_, index) =>
-      result.add(parts.slice(0, index + 1).join("/")),
-    );
-  }
-  return [...result];
+  return [...activeFolderPaths(project)];
 }
 export function apiResourceTargets(project) {
   const targets = new Map();
@@ -399,7 +441,11 @@ export function assertAPIFolderIsolation(project, roots) {
 export function deleteAPIResources(
   project,
   selectedTargetIds,
-  { deletedAt = new Date().toISOString(), batchId = randomUUID() } = {},
+  {
+    deletedAt = new Date().toISOString(),
+    batchId = randomUUID(),
+    includeProtocols = false,
+  } = {},
 ) {
   validateAPIResourceTrash(project);
   uniqueStrings(selectedTargetIds, "选中ID", 1000);
@@ -407,6 +453,9 @@ export function deleteAPIResources(
   if ((project.apiResourceTrash?.batches.length || 0) >= 100)
     fail("回收容量已满；请先备份，不会自动淘汰");
   const targets = apiResourceTargets(project);
+  if (includeProtocols)
+    for (const { kind, definition } of protocolTrashMembers(project))
+      targets.set(definition.id, { type: kind });
   for (const id of selectedTargetIds)
     if (id === "0" || !targets.has(id)) fail("资源不存在或不属于当前项目");
   const roots = selectedTargetIds
@@ -448,8 +497,12 @@ export function deleteAPIResources(
     documents,
     folderSettings,
   };
-  validateResourceJSON(batch);
   const draft = structuredClone(project);
+  const protocols = includeProtocols
+    ? takeProtocolTrash(draft, protocolTrashMembers(draft), chosen)
+    : [];
+  if (protocols.length) batch.protocolDefinitions = protocols;
+  validateResourceJSON(batch);
   for (const item of draft.requests)
     if (batch.requestIds.includes(item.id)) item.deletedAt = batch.deletedAt;
   draft.documents = (draft.documents || []).filter(

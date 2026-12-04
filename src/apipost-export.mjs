@@ -47,6 +47,12 @@ import { exportApipostResponses } from "./apipost-response-export.mjs";
 import { createHash } from "node:crypto";
 import { normalizeRequest, importIntoProject } from "./core.mjs";
 import { variableRows } from "../public/variable-definitions.js";
+import {
+  folderDisplayName,
+  validateFolderDisplayName,
+  validateFolderPath,
+} from "../public/folder-tree.js";
+import { validateResourceJSON } from "./api-resource-lifecycle.mjs";
 
 // Independently written interchange adapter. No original code or runtime is used.
 const populated = (v) =>
@@ -247,6 +253,8 @@ export function exportApipost(project, options = {}) {
         "apipostProtocolSources",
         "nativeInheritance",
         "apipostDatabases",
+        "folderDisplayNames",
+        "folderDescriptions",
       ].includes(key)
     )
       unsupported(project.settings[key], `设置 ${key}`);
@@ -340,6 +348,26 @@ export function exportApipost(project, options = {}) {
   });
   const apis = [],
     folders = new Map(protocolExport.folders);
+  const folderPaths = new Set(project.folders || []);
+  for (const key of ["folderDisplayNames", "folderDescriptions"]) {
+    const map = project.settings?.[key];
+    if (map === undefined) continue;
+    validateResourceJSON(map);
+    if (!map || typeof map !== "object" || Array.isArray(map))
+      throw Error("Apipost 目录设置格式无效");
+    for (const [path, value] of Object.entries(map)) {
+      validateFolderPath(path);
+      unsupported(protocolExport.folders.has(path), "协议派生目录设置");
+      if (key === "folderDisplayNames") validateFolderDisplayName(value);
+      else if (
+        typeof value !== "string" ||
+        !value.isWellFormed() ||
+        Buffer.byteLength(value) > 4 * 1024 * 1024
+      )
+        throw Error("Apipost 目录说明过长或编码无效");
+      folderPaths.add(path);
+    }
+  }
   function folder(name) {
     if (!name) return "0";
     if (folders.has(name)) return folders.get(name);
@@ -355,19 +383,21 @@ export function exportApipost(project, options = {}) {
       throw Error("Apipost导出目录路径无效");
     const parent_id = folder(parts.slice(0, -1).join("/"));
     const target_id = apipostExportId("f", name);
+    const description = project.settings?.folderDescriptions?.[name];
     folders.set(name, target_id);
     apis.push({
       target_id,
       project_id: projectId,
       parent_id,
       target_type: "folder",
-      name: parts.at(-1),
+      name: folderDisplayName(name, project.settings),
+      ...(description ? { description } : {}),
       request: {},
       sort: apis.length + 1,
     });
     return target_id;
   }
-  for (const name of project.folders || []) folder(name);
+  for (const name of folderPaths) folder(name);
   const requestIds = new Set();
   function requestNode(input) {
     rejectGraphQLVariableTemplate(input);

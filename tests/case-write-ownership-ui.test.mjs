@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "../public/workbench-language.js";
 import test from "node:test";
 import { createDebugExampleDrafts } from "../public/http-debug-examples.js";
 import assert from "node:assert/strict";
@@ -31,6 +32,8 @@ function harness({ initial = fixture(), hooks = {} } = {}) {
       calls.push({ url, method, body, resolve, reject }),
     );
   const create = new Function(
+    "uiHTML",
+    "uiText",
     "initial",
     "hooks",
     "api",
@@ -55,7 +58,16 @@ function harness({ initial = fixture(), hooks = {} } = {}) {
  `,
   );
   return {
-    ...create(initial, hooks, api, guard, native, createDebugExampleDrafts()),
+    ...create(
+      uiHTML,
+      uiText,
+      initial,
+      hooks,
+      api,
+      guard,
+      native,
+      createDebugExampleDrafts(),
+    ),
     calls,
     guard,
     native,

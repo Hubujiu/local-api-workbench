@@ -89,7 +89,7 @@ try {
   };
   const open = (id) => page.locator(`.sidebar [data-request="${id}"]`).click();
   const design = page.locator('[data-mode="design"]');
-  const tab = page.getByRole("tab", { name: "Path", exact: true });
+  const tab = page.getByRole("tab", { name: /^Path(?:\(\d+\))?$/ });
   const url = page.getByRole("textbox", { name: "请求 URL" });
   const table = page.getByRole("table", { name: "路径参数" });
   const names = table.getByRole("textbox", { name: "路径参数名" });
@@ -204,10 +204,10 @@ try {
     { key: "revision", readonly: true },
   ]);
   await open(unrelated.id);
-  await tab.click();
+  await show();
   assert.deepEqual(await read(), [{ key: "legacy", readonly: false }]);
   await open(original.id);
-  await tab.click();
+  await show();
   assert.equal(await values.first().inputValue(), "0007");
 
   await page.setViewportSize({ width: 430, height: 830 });

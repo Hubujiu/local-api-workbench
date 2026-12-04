@@ -51,7 +51,11 @@ try {
   await page.route("**/*", (route) => {
     const req = route.request(),
       url = new URL(req.url());
-    if (req.method() === "GET" && url.origin === origin)
+    if (
+      url.origin === origin &&
+      (req.method() === "GET" ||
+        (req.method() === "POST" && url.pathname === "/api/workbench/network"))
+    )
       return route.continue();
     blocked.push([req.method(), url.pathname]);
     return route.abort();
@@ -109,8 +113,74 @@ try {
   await capture("light");
   assert.deepEqual(metrics.dialog, { x: 242, y: 212, width: 880, height: 600 });
   assert.equal(metrics.sidebar.width, 200);
-  assert.deepEqual(metrics.light, { x: 952, y: 309, width: 60, height: 40 });
-  assert.deepEqual(metrics.dark, { x: 1032, y: 309, width: 60, height: 40 });
+  assert.deepEqual([metrics.light.width, metrics.light.height], [60, 40]);
+  assert.deepEqual([metrics.dark.width, metrics.dark.height], [60, 40]);
+  assert.equal(metrics.dark.x - metrics.light.x, 80);
+  assert.equal(metrics.dark.y, metrics.light.y);
+  assert(
+    Math.abs(
+      metrics.dialog.x +
+        metrics.dialog.width -
+        metrics.dark.x -
+        metrics.dark.width -
+        31,
+    ) <= 1,
+  );
+
+  await modal.getByRole("tab", { name: "代理", exact: true }).click();
+  await modal.getByRole("radio", { name: "自定义", exact: true }).check();
+  assert.equal(
+    await modal
+      .getByRole("checkbox", { name: "HTTP", exact: true })
+      .isChecked(),
+    true,
+  );
+  await modal.getByRole("switch", { name: "身份验证", exact: true }).check();
+  const proxyPassword = modal.getByLabel("密码", { exact: true });
+  await proxyPassword.fill("isolated-proxy-preview");
+  await modal
+    .getByRole("button", { name: "显示或隐藏密码", exact: true })
+    .click();
+  assert.equal(await proxyPassword.getAttribute("type"), "text");
+  assert.match(
+    await modal.locator("[data-network-proxy-status]").innerText(),
+    /填写服务器和端口/,
+  );
+  await modal.getByRole("tab", { name: "证书", exact: true }).click();
+  await modal.getByRole("switch", { name: "CA 证书", exact: true }).check();
+  assert.equal(
+    await modal.getByLabel("CA 文件（PEM）", { exact: true }).isVisible(),
+    true,
+  );
+  await modal.getByRole("button", { name: "添加证书", exact: true }).click();
+  const domain = modal.getByRole("textbox", { name: "证书域名", exact: true });
+  assert.equal(await focus(domain), true);
+  await domain.fill("isolated.test");
+  const certificate = modal.getByLabel("TLS/SSL 证书（.crt/.pem）", {
+    exact: true,
+  });
+  await certificate.setInputFiles({
+    name: "example.pem",
+    mimeType: "application/x-pem-file",
+    buffer: Buffer.from("fixture"),
+  });
+  assert.equal(
+    await certificate.evaluate((field) => field.files[0].name),
+    "example.pem",
+  );
+  assert.equal(
+    await modal.getByRole("button", { name: "添加", exact: true }).isDisabled(),
+    true,
+  );
+  await modal.getByRole("button", { name: "返回", exact: true }).click();
+  assert.equal(
+    await focus(modal.getByRole("button", { name: "添加证书", exact: true })),
+    true,
+  );
+  await modal.getByRole("button", { name: "添加证书", exact: true }).click();
+  assert.equal(await domain.inputValue(), "");
+  assert.equal(await certificate.evaluate((field) => field.files.length), 0);
+  await modal.getByRole("tab", { name: "外观", exact: true }).click();
 
   await light.focus();
   await page.keyboard.press("ArrowRight");

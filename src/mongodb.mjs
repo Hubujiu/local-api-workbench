@@ -210,12 +210,16 @@ export function mongoConnection(input) {
     options,
   };
 }
-export async function executeMongoQuery({ query, connection }) {
+export async function executeMongoQuery({ query, connection, ping }) {
   const { MongoClient, BSON } = await import("mongodb");
-  const filter = BSON.EJSON.deserialize(query.filter, { relaxed: false });
   const client = new MongoClient(connection.uri, connection.options);
   try {
     await client.connect();
+    if (ping) {
+      await client.db(connection.database).command({ ping: 1 });
+      return { connected: true };
+    }
+    const filter = BSON.EJSON.deserialize(query.filter, { relaxed: false });
     const cursor = client
       .db(connection.database)
       .collection(query.collection)
@@ -257,15 +261,15 @@ export async function executeMongoQuery({ query, connection }) {
     await client.close();
   }
 }
-export async function queryMongo(input, { signal } = {}) {
+export async function queryMongo(input, { signal, ping = false } = {}) {
   if (signal?.aborted) throw Error("MongoDB查询已取消");
-  const query = mongoQuery(input),
+  const query = ping ? null : mongoQuery(input),
     connection = mongoConnection(input);
   return new Promise((resolve, reject) => {
     const worker = new Worker(
       new URL("./mongodb-worker.mjs", import.meta.url),
       {
-        workerData: { query, connection },
+        workerData: { query, connection, ping },
         resourceLimits: { maxOldGenerationSizeMb: 64 },
       },
     );

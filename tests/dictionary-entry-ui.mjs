@@ -94,9 +94,9 @@ try {
   const note = dialog.getByRole("textbox", { name: "备注名" });
   const type = dialog.getByRole("combobox", { name: "参数类型" });
   const description = dialog.getByRole("textbox", { name: "字段描述" });
-  const extras = dialog.getByRole("textbox", {
-    name: "默认值 / 示例 / 枚举（JSON 对象）",
-  });
+  const defaultValue = dialog.getByRole("textbox", { name: "默认值" });
+  const example = dialog.getByRole("textbox", { name: "示例值" });
+  const enumValues = dialog.getByRole("textbox", { name: "枚举值" });
   const submit = dialog.getByRole("button", { name: "确定", exact: true });
   const focusIs = (locator) =>
     locator.evaluate(
@@ -115,9 +115,14 @@ try {
       note.inputValue(),
       type.inputValue(),
       description.inputValue(),
-      extras.inputValue(),
+      defaultValue.inputValue(),
+      example.inputValue(),
     ]),
-    ["", "", "string", "", "{}"],
+    ["", "", "string", "", "", ""],
+  );
+  assert.equal(await enumValues.isVisible(), false);
+  assert(
+    await dialog.getByRole("spinbutton", { name: "最大长度" }).isVisible(),
   );
   const metrics = await dialog.evaluate((frame) => {
     const rect = (element) => {
@@ -151,11 +156,9 @@ try {
   await dialog.getByText("编辑字典参数", { exact: true }).waitFor();
   assert.equal(await name.inputValue(), original[0].key);
   assert.equal(await description.inputValue(), original[0].description);
-  assert.deepEqual(JSON.parse(await extras.inputValue()), {
-    default: null,
-    example: 10.5,
-    enum: [null, 10.5],
-  });
+  assert.equal(await defaultValue.inputValue(), "null");
+  assert.equal(await example.inputValue(), "10.5");
+  assert.deepEqual(JSON.parse(await enumValues.inputValue()), [null, 10.5]);
   await capture("edit-stored-fixture");
   await page.setViewportSize({ width: 430, height: 680 });
   assert(
@@ -174,12 +177,11 @@ try {
   await openStored();
   assert.equal(await note.inputValue(), "Synthetic note");
   await note.fill("New local note");
-  await extras.fill("[]");
+  await example.fill("invalid-number");
   await submit.press("Enter");
-  await page.getByText("扩展定义必须是JSON对象", { exact: true }).waitFor();
-  await extras.fill(
-    JSON.stringify({ default: null, example: 10.5, enum: [null, 10.5] }),
-  );
+  await page.getByText("示例值与所选参数类型不匹配", { exact: true }).waitFor();
+  await example.fill("10.5");
+  await dialog.getByRole("spinbutton", { name: "最小值" }).fill("0");
   assert.deepEqual(
     (await app.store.get(fixture.id)).parameterDictionary,
     original,
@@ -190,7 +192,9 @@ try {
   allowSave = true;
   await submit.press("Enter");
   await dialog.waitFor({ state: "hidden" });
-  const expected = [{ ...original[0], note: "New local note" }];
+  const expected = [
+    { ...original[0], note: "New local note", hints: { minimum: 0 } },
+  ];
   assert.deepEqual(writes, [expected]);
   assert.deepEqual(
     (await app.store.get(fixture.id)).parameterDictionary,
@@ -201,6 +205,10 @@ try {
   await enter();
   await openStored();
   assert.equal(await note.inputValue(), "New local note");
+  assert.equal(
+    await dialog.getByRole("spinbutton", { name: "最小值" }).inputValue(),
+    "0",
+  );
   await dialog
     .getByRole("button", { name: "关闭", exact: true })
     .press("Enter");

@@ -99,7 +99,8 @@ export async function exerciseSocketIOUI(page) {
     await createImportOwnershipFixture(page);
     const owner = await page.locator("#project-select").inputValue();
     const projectURL = new URL(`/api/projects/${owner}`, page.url()).href;
-    await page.locator('.rail [data-page="socketio"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="socketio"]').click();
     await page.locator("#socketio-name").fill("Browser Socket.IO fixture");
     await assertProtocolDraftBlocksReload(
       page,
@@ -283,7 +284,8 @@ export async function exerciseSocketIOUI(page) {
       );
       release.resolve();
       await response;
-      await page.locator('.rail [data-page="socketio"]').click();
+      await page.locator(".workspace-protocol-tools > summary").click();
+      await page.locator('[data-advanced-protocol="socketio"]').click();
       await idle();
       assert.equal(
         await page.locator("#socketio-session option").count(),
@@ -347,7 +349,8 @@ export async function exerciseSocketIOUI(page) {
     await page.reload();
     await page.locator("#project-select").waitFor();
     assert.equal(await page.locator("#project-select").inputValue(), owner);
-    await page.locator('.rail [data-page="socketio"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="socketio"]').click();
     await idle();
     assert.equal(startRequests, 1, "hard reload must not reconnect");
     assert.equal(sendRequests, 2, "hard reload must not replay events");
@@ -412,6 +415,8 @@ export async function exerciseSocketIOUI(page) {
       "GET",
     );
     await page.locator("#history-project-reload:not([disabled])").waitFor();
+    await page.getByRole("tab", { name: "历史发送记录", exact: true }).click();
+    await page.locator(".recent-protocol-history > summary").click();
     await page.locator("#protocol-history").waitFor();
     const historyIndex = saved.protocolRuns.findIndex(
       (r) =>
@@ -495,7 +500,9 @@ export async function exerciseSocketIOUI(page) {
     console.log(
       "PROTOCOL_HISTORY_EXPORT_BROWSER_PASS exact-record/explicit-download/no-replay",
     );
-    await page.locator('.rail [data-page="socketio"]').click();
+    await page.locator('.rail [data-page="apis"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="socketio"]').click();
     console.log(
       "PROTOCOL_HISTORY_BROWSER_PASS saved-evidence/read-only/full-detail",
     );
@@ -507,7 +514,8 @@ export async function exerciseSocketIOUI(page) {
       .locator("#socketio-key")
       .fill("fictional-socketio-private-key-panel-only");
     await page.locator('.rail [data-page="apis"]').click();
-    await page.locator('.rail [data-page="socketio"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="socketio"]').click();
     assert.equal(await page.locator("#socketio-key").inputValue(), "");
     saved = await readPreviewProject(page, projectURL);
     assert(

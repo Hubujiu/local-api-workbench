@@ -24,13 +24,25 @@ export function applyGlobalParameters(project, request) {
     const own = result[kind] || [];
     const key = (name) =>
       kind === "headers" ? String(name).toLowerCase() : String(name);
-    const overrides = new Set(own.map((row) => key(row.key)));
+    const nativeRootIndex = scopes.findIndex(
+      (path) => project.settings?.folderInheritanceRoots?.[path] === true,
+    );
+    const overridingKeys = (rows, native) =>
+      new Set(
+        rows
+          .filter((row) => !native || row.enabled !== false)
+          .map((row) => key(row.key)),
+      );
+    const overrides = overridingKeys(own, nativeRootIndex >= 0);
     let inherited = defaults[kind];
-    for (const scope of scopes) {
+    for (const [index, scope] of scopes.entries()) {
       const rows = Object.hasOwn(folders, scope)
         ? folders[scope][kind] || []
         : [];
-      const keys = new Set(rows.map((row) => key(row.key)));
+      const keys = overridingKeys(
+        rows,
+        nativeRootIndex >= 0 && index >= nativeRootIndex,
+      );
       inherited = [
         ...inherited.filter((row) => !keys.has(key(row.key))),
         ...rows,

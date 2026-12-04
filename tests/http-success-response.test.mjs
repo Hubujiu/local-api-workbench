@@ -5,12 +5,13 @@ import {
   prettyResponseJSON,
 } from "../public/http-success-response.js";
 
-test("only populated plain text 2xx responses enter the viewer", () => {
+test("plain text HTTP responses enter the viewer when transport evidence is available", () => {
   const result = { status: 201, body: '{"id":101}' };
   assert(isPopulatedHTTPResponse(result));
+  assert(isPopulatedHTTPResponse({ ...result, status: 404 }));
   for (const variant of [
     null,
-    { ...result, status: 404 },
+    { ...result, status: 601 },
     { ...result, status: "201" },
     { ...result, body: "" },
     { ...result, body: { id: 101 } },

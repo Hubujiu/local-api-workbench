@@ -110,12 +110,8 @@ try {
     locator.evaluate((node) => node === document.activeElement);
   const openSettings = async () => {
     await open.press("Enter");
-    await modal
-      .getByRole("tab", { name: "外观", exact: true })
-      .press("ArrowDown");
-    await modal
-      .getByRole("tab", { name: "发送设置", exact: true })
-      .press("ArrowDown");
+    for (const name of ["外观", "发送设置", "代理", "证书"])
+      await modal.getByRole("tab", { name, exact: true }).press("ArrowDown");
     await panel.waitFor();
     assert(await focus(settingsTab));
   };

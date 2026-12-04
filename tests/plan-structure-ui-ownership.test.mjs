@@ -139,8 +139,8 @@ test("explicit inline add freezes the selected steps in one saved plan", async (
         { id: "plan", name: "Unsaved name", steps: [{ id: "previous" }] },
       ],
       requests: [
-        { id: "r1" },
-        { id: "r2" },
+        { id: "r1", name: "First" },
+        { id: "r2", name: "Second" },
         { id: "deleted", deletedAt: "now" },
       ],
     },
@@ -152,9 +152,12 @@ test("explicit inline add freezes the selected steps in one saved plan", async (
       add = fn;
     },
     assertExecutionReady() {},
+    currentPlan: () => environment.project.plans[0],
+    uid: () => "new-" + ++nextStep,
     snapshotInterfaceForPlan: (request) => ({ id: request.id, frozen: true }),
-    savePlan: async (plan) => saved.push(plan),
+    changePlanSteps: async (plan) => saved.push(plan),
   };
+  let nextStep = 0;
   const picker = source.slice(
     source.indexOf('  on("#add-step"'),
     source.indexOf('  const stepPicker = $("#plan-step-picker");'),
@@ -167,8 +170,18 @@ test("explicit inline add freezes the selected steps in one saved plan", async (
       name: "Unsaved name",
       steps: [
         { id: "previous" },
-        { request: { id: "r1", frozen: true } },
-        { request: { id: "r2", frozen: true } },
+        {
+          id: "new-1",
+          name: "First",
+          enabled: true,
+          request: { id: "r1", frozen: true },
+        },
+        {
+          id: "new-2",
+          name: "Second",
+          enabled: true,
+          request: { id: "r2", frozen: true },
+        },
       ],
     },
   ]);

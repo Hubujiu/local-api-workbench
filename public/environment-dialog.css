@@ -3,10 +3,10 @@
   height: 600px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 48px);
-  border: 0;
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 0 10px 24px #0002;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-lg);
 }
 #dialog:has(.environment-dialog) > form {
   height: 100%;
@@ -39,7 +39,8 @@
 .environment-dialog-nav {
   grid-column: 1;
   grid-row: 1 / 4;
-  background: #faf6ec;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
   padding: 22px 16px 20px;
   overflow: auto;
   display: flex;
@@ -48,7 +49,8 @@
 .environment-section-label {
   margin: 6px 0 12px;
   font-size: calc(12 * var(--app-type-unit));
-  color: #a29683;
+  font-weight: 600;
+  color: var(--muted);
 }
 .environment-dialog-nav button {
   flex-shrink: 0;
@@ -59,9 +61,9 @@
   min-height: 40px;
   padding: 0 20px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 7px;
   background: transparent;
-  color: #75664e;
+  color: var(--text-secondary);
   font-size: calc(14 * var(--app-type-unit));
   text-align: left;
   margin-bottom: 8px;
@@ -70,16 +72,18 @@
   flex: 1;
 }
 .environment-dialog-nav button[aria-current="page"] {
-  background: #f2e9d7;
-  color: #8b6d3b;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
-.environment-dialog-nav button:hover {
-  background: #f2e9d7;
+.environment-dialog-nav button:hover:not([aria-current="page"]) {
+  background: var(--hover);
+  color: var(--text);
 }
 .environment-nav-icon {
   width: 18px;
   height: 18px;
-  color: #219eff;
+  color: var(--blue);
   display: inline-flex;
   flex-shrink: 0;
 }
@@ -88,10 +92,10 @@
   height: 18px;
 }
 .environment-nav-icon.cookie {
-  color: #ff971a;
+  color: var(--amber);
 }
 .environment-nav-icon.global {
-  color: #b780ed;
+  color: var(--purple);
 }
 .environment-list button > span:last-child {
   overflow: hidden;
@@ -99,21 +103,28 @@
   white-space: nowrap;
 }
 .environment-dialog-nav .environment-create {
-  border: 1px dashed #ddcbaa;
+  border: 1px dashed var(--line-strong);
   min-height: 32px;
   margin: 16px 0 0;
   justify-content: center;
+}
+.environment-dialog-nav .environment-create:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-softer);
 }
 .environment-dialog-main {
   grid-column: 2;
   grid-row: 2;
   padding: 0 20px;
   overflow: auto;
-  color: #75664e;
+  color: var(--text-secondary);
   min-width: 0;
 }
 .environment-dialog-notice {
-  background: #faf6ec;
+  background: var(--accent-softer);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+  border-radius: 7px;
   padding: 8px 16px;
   font-size: calc(12 * var(--app-type-unit));
   line-height: 17px;
@@ -121,13 +132,14 @@
 }
 #dialog-content .environment-dialog-main > label {
   font-size: calc(14 * var(--app-type-unit));
+  color: var(--text);
   margin: 0 0 9px;
 }
 #dialog-content .environment-dialog-main > input {
   height: 32px;
   padding: 5px 12px;
-  border-color: #eee7da;
-  background: transparent;
+  border-color: var(--line);
+  background: var(--bg);
   font-size: calc(14 * var(--app-type-unit));
 }
 .environment-service-heading {
@@ -135,18 +147,19 @@
   align-items: center;
   justify-content: space-between;
   margin: 18px 0;
+  color: var(--text);
   font-size: calc(14 * var(--app-type-unit));
 }
 .environment-service-heading button {
   border: 0;
   background: transparent;
-  color: #a29580;
+  color: var(--muted);
   font-size: calc(12 * var(--app-type-unit));
   padding: 0 16px;
 }
 .environment-table-wrap {
-  border: 1px solid #eee7da;
-  border-radius: 3px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
   overflow: auto;
 }
 .environment-dialog-main table {
@@ -158,19 +171,19 @@
 }
 .environment-dialog-main th {
   height: 35px;
-  background: transparent;
-  font-weight: 400;
-  color: #a29580;
+  background: var(--surface-subtle);
+  font-weight: 500;
+  color: var(--muted);
   padding: 0 12px;
   text-align: left;
   border: 0;
-  border-bottom: 1px solid #eee7da;
+  border-bottom: 1px solid var(--line);
 }
 .environment-dialog-main td {
   height: 36px;
   padding: 4px 12px;
   border: 0;
-  border-bottom: 1px solid #eee7da;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 .environment-dialog-main tr:last-child td {
@@ -181,7 +194,7 @@
   padding-left: 36px;
 }
 .environment-service-empty {
-  color: #a29580;
+  color: var(--muted);
 }
 .environment-variable-heading {
   display: flex;
@@ -192,6 +205,7 @@
 #dialog-content .environment-variable-heading label {
   white-space: nowrap;
   margin: 0;
+  color: var(--text);
   font-size: calc(14 * var(--app-type-unit));
 }
 #dialog-content .environment-dialog-main .environment-variable-heading input {
@@ -199,7 +213,7 @@
   height: 26px;
   min-height: 0;
   padding: 3px 10px;
-  border-color: #eee7da;
+  border-color: var(--line);
   font-size: calc(14 * var(--app-type-unit));
 }
 .environment-value-table th:nth-child(1) {
@@ -231,11 +245,11 @@
   border: 0;
   background: transparent;
   padding: 0;
-  color: #a29580;
+  color: var(--muted);
   font-size: calc(11 * var(--app-type-unit));
 }
 .environment-empty-row td {
-  color: #a29580;
+  color: var(--muted);
   font-size: calc(12 * var(--app-type-unit));
 }
 .environment-add-variable {
@@ -243,13 +257,14 @@
   padding: 2px 0;
   border: 0;
   background: transparent;
-  color: #8b6d3b;
+  color: var(--accent);
+  font-weight: 500;
   font-size: calc(12 * var(--app-type-unit));
 }
 .environment-json {
   margin: 6px 0 12px;
   font-size: calc(12 * var(--app-type-unit));
-  color: #a29580;
+  color: var(--muted);
 }
 .environment-json summary {
   cursor: pointer;
@@ -278,26 +293,32 @@
   font-size: calc(14 * var(--app-type-unit));
 }
 #dialog:has(.environment-dialog) > form > footer .primary {
-  background: #8b6d3b;
-  color: white;
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 .environment-dialog button:focus-visible,
 .environment-dialog input:focus-visible,
 .environment-json summary:focus-visible {
-  outline: 2px solid #8b6d3b;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-body.dark .environment-dialog-nav,
-body.dark .environment-dialog-notice {
+body.dark .environment-dialog-nav {
   background: var(--panel);
+}
+body.dark .environment-dialog-notice {
+  background: var(--accent-softer);
 }
 body.dark .environment-dialog-main,
 body.dark .environment-dialog-nav button {
-  color: var(--text);
+  color: var(--text-secondary);
 }
-body.dark .environment-dialog-nav button[aria-current="page"],
-body.dark .environment-dialog-nav button:hover {
-  background: var(--line);
+body.dark .environment-dialog-nav button[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+body.dark .environment-dialog-nav button:hover:not([aria-current="page"]) {
+  background: var(--hover);
+  color: var(--text);
 }
 @media (max-width: 680px) {
   #dialog:has(.environment-dialog) > form {
@@ -333,8 +354,10 @@ body.dark .environment-dialog-nav button:hover {
   display: none;
 }
 #dialog:has(.environment-dialog) > form > footer .primary {
-  background: #f7f5f1;
-  color: #8b6d3b;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+  border-color: transparent;
 }
 #environment-save-stay {
   min-width: 66px;
@@ -346,15 +369,20 @@ body.dark .environment-dialog-nav button:hover {
   height: 32px;
   padding: 4px 16px;
   border: 0;
-  border-radius: 3px;
-  background: #8b6d3b;
-  color: white;
+  border-radius: 6px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 88%, #ffffff) 0%,
+    var(--accent) 100%
+  );
+  color: var(--accent-contrast);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   font-size: calc(14 * var(--app-type-unit));
   z-index: 1;
 }
 body.dark #dialog:has(.environment-dialog) > form > footer .primary {
-  background: var(--panel);
-  color: var(--text);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 #dialog:has(.environment-dialog--workspace) {

@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export const selectableProjects = (projects) =>
@@ -8,8 +9,15 @@ export const matchesProjectName = (name, query) =>
     .toLocaleLowerCase()
     .includes(query.trim().toLocaleLowerCase());
 
-export function projectSwitcherHTML(disabled) {
-  return `<button type="button" id="project-search-trigger" class="ghost" aria-label="搜索项目" title="搜索项目" aria-haspopup="dialog" aria-controls="project-search-popup" aria-expanded="false"${disabled ? " disabled" : ""}>${icon("search")}</button><section id="project-search-popup" popover role="dialog" aria-label="搜索项目"><label class="project-search-field">${icon("search")}<input type="search" id="project-name-search" aria-label="项目名称" placeholder="请输入项目名称" autocomplete="off"></label><ul id="project-search-results" aria-label="匹配项目"></ul><p class="project-search-status" role="status"></p></section>`;
+export function projectSwitcherHTML(disabled, currentName = "选择项目") {
+  const escapedName = String(currentName).replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        character
+      ],
+  );
+  return uiHTML`<button type="button" id="project-search-trigger" class="ghost" aria-label="搜索项目 · ${escapedName}" title="切换项目" aria-haspopup="dialog" aria-controls="project-search-popup" aria-expanded="false"${disabled ? " disabled" : ""}>${icon("folder")}<span>${escapedName}</span>${icon("chevron-down")}</button><section id="project-search-popup" popover role="dialog" aria-label="搜索项目"><label class="project-search-field">${icon("search")}<input type="search" id="project-name-search" aria-label="项目名称" placeholder="请输入项目名称" autocomplete="off"></label><ul id="project-search-results" aria-label="匹配项目"></ul><p class="project-search-status" role="status"></p></section>`;
 }
 
 export function bindProjectSwitcher(

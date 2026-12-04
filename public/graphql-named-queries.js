@@ -1,8 +1,10 @@
+import { copyProjectData } from "./project-data-copy.js";
 import {
   graphQLEditorVersion,
   newGraphQLEditorRequest,
   readGraphQLEditor,
 } from "./graphql-editor.js";
+import { validateSocketIOExampleSchema } from "./socketio-example-schema.js";
 
 const collectionKey = "graphqlNamedQueries";
 const version = 1;
@@ -52,6 +54,27 @@ function validId(id) {
   return typeof id === "string" && identifier.test(id);
 }
 
+function normalizeNamedResponse(value) {
+  const response = record(
+    value,
+    Object.hasOwn(value ?? {}, "schema")
+      ? ["format", "body", "schema"]
+      : ["format", "body"],
+  );
+  if (
+    !["JSON", "Text"].includes(response.format) ||
+    typeof response.body !== "string" ||
+    !response.body.isWellFormed() ||
+    response.body.length > inactiveLimit
+  )
+    throw invalid();
+  if (response.format === "JSON" && response.body.trim())
+    JSON.parse(response.body);
+  if (Object.hasOwn(response, "schema"))
+    validateSocketIOExampleSchema(response.schema);
+  return copyProjectData(response);
+}
+
 // Persistence shape only. The ordinary HTTP runtime does not reinterpret the
 // active payload or parse inactive documents via normalizeRequest.
 export function normalizeGraphQLNamedQueries(request) {
@@ -88,10 +111,9 @@ export function normalizeGraphQLNamedQueries(request) {
     const item = element.value;
     const active =
       Object.getOwnPropertyDescriptor(item ?? {}, "id")?.value === activeId;
-    const entry = record(
-      item,
-      active ? ["id", "name"] : ["id", "name", "body"],
-    );
+    const keys = active ? ["id", "name"] : ["id", "name", "body"];
+    if (Object.hasOwn(item ?? {}, "response")) keys.push("response");
+    const entry = record(item, keys);
     if (!validId(entry.id) || seen.has(entry.id)) throw invalid();
     seen.add(entry.id);
     validateName(entry.name);
@@ -107,6 +129,11 @@ export function normalizeGraphQLNamedQueries(request) {
       bytes += encoder.encode(entry.body).byteLength;
       if (bytes > inactiveLimit) throw invalid();
     }
+    if (Object.hasOwn(entry, "response")) {
+      entry.response = normalizeNamedResponse(entry.response);
+      bytes += encoder.encode(JSON.stringify(entry.response)).byteLength;
+      if (bytes > inactiveLimit) throw invalid();
+    }
     result.push(entry);
   }
   if (!foundActive) throw invalid();
@@ -114,9 +141,15 @@ export function normalizeGraphQLNamedQueries(request) {
 }
 
 export function activeGraphQLRequest(request) {
-  if (!request || !Object.hasOwn(request, collectionKey)) return request;
+  if (
+    !request ||
+    (!Object.hasOwn(request, collectionKey) &&
+      !Object.hasOwn(request, "graphqlSchemaCache"))
+  )
+    return request;
   const active = { ...request };
   delete active[collectionKey];
+  delete active.graphqlSchemaCache;
   return active;
 }
 
@@ -157,18 +190,27 @@ export function readGraphQLNamedQueries(request) {
   return null;
 }
 
+export function readGraphQLNamedResponse(request, id) {
+  const collection = normalizeGraphQLNamedQueries(request);
+  return collection?.items.find(
+    (item) => item.id === (id ?? collection.activeId),
+  )?.response;
+}
+
 export function prepareGraphQLNamedQueryChange(request, action) {
   const collection = view(request);
   const kind = Object.getOwnPropertyDescriptor(action ?? {}, "type")?.value;
   const metadata = record(
     action,
-    kind === "add" || kind === "rename"
-      ? ["type", "id", "name"]
-      : ["type", "id"],
+    kind === "response"
+      ? ["type", "id", "response"]
+      : kind === "add" || kind === "rename"
+        ? ["type", "id", "name"]
+        : ["type", "id"],
   );
   if (
     !collection ||
-    !["add", "select", "rename", "delete"].includes(kind) ||
+    !["add", "select", "rename", "delete", "response"].includes(kind) ||
     !validId(metadata.id)
   )
     throw invalid();
@@ -179,13 +221,14 @@ export function prepareGraphQLNamedQueryChange(request, action) {
   const index = items.findIndex((entry) => entry.id === id);
   if (kind !== "add" && index < 0) throw Error("GraphQL 查询已不存在。");
   const activate = (next) => {
+    const { body: nextBody, ...selected } = next;
     items = items.map((entry) => {
-      if (entry.id === next.id) return { id: next.id, name: next.name };
+      if (entry.id === next.id) return selected;
       if (entry.id === activeId) return { ...entry, body };
       return entry;
     });
     activeId = next.id;
-    body = next.body;
+    body = nextBody;
   };
   if (kind === "add") {
     if (index >= 0 || items.length >= GRAPHQL_NAMED_QUERY_LIMIT)
@@ -204,6 +247,11 @@ export function prepareGraphQLNamedQueryChange(request, action) {
     const name = validateName(metadata.name);
     if (items[index].name === name) return null;
     items[index] = { ...items[index], name };
+  } else if (kind === "response") {
+    items[index] = {
+      ...items[index],
+      response: normalizeNamedResponse(metadata.response),
+    };
   } else {
     if (items.length === 1) throw Error("至少保留一条 GraphQL 查询。");
     const active = id === activeId;
@@ -214,4 +262,11 @@ export function prepareGraphQLNamedQueryChange(request, action) {
   // Validate all projected metadata before returning a single atomic patch.
   normalizeGraphQLNamedQueries({ graphqlEditorVersion: 1, ...patch });
   return patch;
+}
+
+export function defaultNamedQuery(items) {
+  const names = new Set(items.map(({ name }) => name));
+  let number = items.length + 1;
+  while (names.has("自定义查询 " + number)) number++;
+  return "自定义查询 " + number;
 }

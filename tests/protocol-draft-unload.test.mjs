@@ -17,7 +17,7 @@ const source = await readFile(
   "utf8",
 );
 const block = source.slice(
-  source.indexOf('window.addEventListener("beforeunload"'),
+  source.indexOf("function hasDesktopDraft("),
   source.indexOf("async function init()"),
 );
 function unload({
@@ -26,9 +26,12 @@ function unload({
   socketProject = "p",
   grpc = null,
   socket = null,
+  socketioProjectStates = new Map(),
   project = { id: "p" },
   graphqlDrafts = createGraphQLWorkspaceDrafts(),
   responseDrafts = createDesignResponseSettingsDrafts(),
+  planDrafts = new Map(),
+  extraTabs = new Map(),
 } = {}) {
   let listener;
   new Function(
@@ -39,8 +42,11 @@ function unload({
     "grpcWorkbenchState",
     "socketioWorkbenchProject",
     "socketioWorkbenchState",
+    "socketioProjectStates",
     "graphqlDrafts",
     "designResponseSettingsDrafts",
+    "planDrafts",
+    "extraTabs",
     block,
   )(
     {
@@ -55,8 +61,11 @@ function unload({
     grpc,
     socketProject,
     socket,
+    socketioProjectStates,
     graphqlDrafts,
     responseDrafts,
+    planDrafts,
+    extraTabs,
   );
   const e = {
     prevented: false,
@@ -72,6 +81,23 @@ test("ordinary dirty editor still protects close", () =>
 test("clean/no project never prompts", () => {
   assert.equal(unload().prevented, false);
   assert.equal(unload({ project: null }).prevented, false);
+});
+test("a hidden standalone Socket.IO draft protects its owning project", () => {
+  const draft = createSocketIOState();
+  draft.definition.name = "Pending definition";
+  const socketioProjectStates = new Map([["p", draft]]);
+  assert.equal(unload({ socketioProjectStates }).prevented, true);
+  assert.equal(
+    unload({ project: { id: "another" }, socketioProjectStates }).prevented,
+    false,
+  );
+});
+test("an empty new plan closes quietly, while an edited draft protects unload", () => {
+  const draft = { name: "", description: "", steps: [] };
+  const planDrafts = new Map([["p", draft]]);
+  assert.equal(unload({ planDrafts }).prevented, false);
+  draft.name = "Draft workflow";
+  assert.equal(unload({ planDrafts }).prevented, true);
 });
 for (const [name, create, key] of [
   ["grpc", createGrpcUnaryState, "grpc"],

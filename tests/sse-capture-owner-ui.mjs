@@ -128,6 +128,8 @@ try {
     return route.abort();
   });
   await page.goto(app.launchUrl);
+  await page.locator(".workspace-protocol-tools > summary").click();
+  await page.locator('[data-advanced-protocol="protocols"]').click();
   const select = (id) => page.locator(`[data-protocol-id="${id}"]`).click();
   const start = page.locator("#protocol-run");
   const cancel = page.locator("#cancel");
@@ -218,6 +220,9 @@ try {
         expected,
       id,
     );
+    await page.locator('.rail [data-page="apis"]').click();
+    await page.locator(".workspace-protocol-tools > summary").click();
+    await page.locator('[data-advanced-protocol="protocols"]').click();
     await select("b");
   };
   await switchTo(other.id);

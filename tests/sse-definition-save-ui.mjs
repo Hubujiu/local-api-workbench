@@ -97,6 +97,8 @@ try {
   };
 
   await page.goto(app.launchUrl);
+  await page.locator(".workspace-protocol-tools > summary").click();
+  await page.locator('[data-advanced-protocol="protocols"]').click();
   await row.click();
   await editor.waitFor();
   assert.equal(await name.inputValue(), "Saved advanced SSE");
@@ -135,6 +137,8 @@ try {
   assert.deepEqual(reloaded.history, baseline.history);
 
   await page.reload();
+  await page.locator(".workspace-protocol-tools > summary").click();
+  await page.locator('[data-advanced-protocol="protocols"]').click();
   await row.click();
   assert.equal(await name.inputValue(), "Renamed in local fixture");
   assert.equal(await address.inputValue(), url);

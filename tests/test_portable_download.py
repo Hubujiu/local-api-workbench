@@ -16,11 +16,18 @@ spec.loader.exec_module(gate)
 HEAD = 'a' * 40
 
 
+COMMANDS = {
+    'linux': ('LocalAPI', 'resources/native/Local API', 'resources/node'),
+    'darwin': ('LocalAPI.app/Contents/MacOS/LocalAPI', 'LocalAPI.app/Contents/MacOS/WorkbenchWindow', 'LocalAPI.app/Contents/Resources/node'),
+    'win32': ('LocalAPI.exe', 'resources/native/Local API.exe', 'resources/node.exe'),
+}
+UNIX_COMMANDS = (*COMMANDS['linux'], *COMMANDS['darwin'])
+
+
 def fixture(platform='linux'):
-    exe = {'linux': 'LocalAPI', 'darwin': 'LocalAPI.app/Contents/MacOS/Electron', 'win32': 'LocalAPI.exe'}[platform]
     app = 'LocalAPI.app/Contents/Resources/app/' if platform == 'darwin' else 'resources/app/'
-    files = {exe: b'executable fixture'}
-    for name in ('package.json', 'desktop/main.mjs', 'src/runtime.mjs', 'public/app.js'):
+    files = dict.fromkeys(COMMANDS[platform], b'executable fixture')
+    for name in ('package.json', 'desktop/main.mjs', 'src/runtime.mjs', 'desktop/native-launch.mjs'):
         files[app + name] = b'not executable test data'
     manifest = {'head': HEAD, 'platform': platform, 'arch': 'x64', 'integrityVersion': 1, 'links': [], 'files': [{'path': n, 'sha256': hashlib.sha256(b).hexdigest()} for n, b in sorted(files.items())]}
     files['build-manifest.json'] = json.dumps(manifest).encode()
@@ -32,7 +39,7 @@ def make_directory(root, files):
         p = root / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
-        p.chmod(0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/Electron') else 0o644)
+        p.chmod(0o755 if name in UNIX_COMMANDS else 0o644)
 
 
 def make_tar(path, files, extra=()):
@@ -44,7 +51,7 @@ def make_tar(path, files, extra=()):
         for name in sorted(dirs):
             i = tarfile.TarInfo(name); i.type = tarfile.DIRTYPE; i.mode = 0o755; out.addfile(i)
         for name, data in files.items():
-            i = tarfile.TarInfo('LocalAPI/' + name); i.size = len(data); i.mode = 0o755 if name in ('LocalAPI', 'LocalAPI.app/Contents/MacOS/Electron') else 0o644; out.addfile(i, io.BytesIO(data))
+            i = tarfile.TarInfo('LocalAPI/' + name); i.size = len(data); i.mode = 0o755 if name in UNIX_COMMANDS else 0o644; out.addfile(i, io.BytesIO(data))
         for i, data in extra:
             out.addfile(i, io.BytesIO(data) if data is not None else None)
 
@@ -66,7 +73,7 @@ class DownloadGateTests(unittest.TestCase):
     def test_windows_download_tree(self):
         make_directory(self.root / 'LocalAPI', fixture('win32'))
         result = gate.verify_download(self.root, 'win32', HEAD)
-        self.assertEqual(result['files'], 5)
+        self.assertEqual(result['files'], len(fixture('win32')) - 1)
 
     def test_unreadable_extra_subtree_cannot_pass_complete_download_verification(self):
         package = self.root / 'LocalAPI'
@@ -98,9 +105,9 @@ class DownloadGateTests(unittest.TestCase):
         for mutation in ('missing', 'extra', 'changed'):
             with self.subTest(mutation=mutation):
                 files = fixture('win32')
-                if mutation == 'missing': del files['resources/app/public/app.js']
+                if mutation == 'missing': del files['resources/app/desktop/native-launch.mjs']
                 elif mutation == 'extra': files['unexpected.txt'] = b'extra'
-                else: files['resources/app/public/app.js'] = b'changed'
+                else: files['resources/app/desktop/native-launch.mjs'] = b'changed'
                 root = self.root / mutation; make_directory(root, files)
                 with self.assertRaisesRegex(ValueError, 'manifest mismatch'):
                     gate.inventory_directory(root).verify(HEAD, 'win32')
@@ -114,7 +121,7 @@ class DownloadGateTests(unittest.TestCase):
                       for n in sorted(files, key=lambda n: n.encode('utf-16-be'))]
         files['build-manifest.json'] = json.dumps(m).encode()
         make_directory(self.root / 'LocalAPI', files)
-        self.assertEqual(gate.verify_download(self.root, 'win32', HEAD)['files'], 7)
+        self.assertEqual(gate.verify_download(self.root, 'win32', HEAD)['files'], len(files) - 1)
 
     def test_wrong_identity(self):
         root = self.root / 'package'; make_directory(root, fixture('win32'))

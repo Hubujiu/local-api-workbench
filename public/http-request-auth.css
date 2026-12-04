@@ -55,10 +55,10 @@
       transform: rotate(45deg);
     }
     body:not(.dark) .http-request-auth-pane #auth-type {
-      border-color: #eae9e2;
+      border-color: var(--line);
     }
     body:not(.dark) .http-request-auth-pane #auth-type::picker-icon {
-      color: #827765;
+      color: var(--muted);
     }
   }
 }

@@ -127,13 +127,30 @@ class Inventory:
                 hashes[link["path"]] = self.hashes[link["resolved"]]
         files = [{"path": k, "sha256": hashes[k]} for k in sorted(hashes, key=js_sort_key)]
         require(manifest.get("files") == files and manifest.get("links") == links, "Complete manifest mismatch")
-        executable = {"linux": "LocalAPI", "darwin": "LocalAPI.app/Contents/MacOS/Electron", "win32": "LocalAPI.exe"}[platform]
+        executable = {"linux": "LocalAPI", "darwin": "LocalAPI.app/Contents/MacOS/LocalAPI", "win32": "LocalAPI.exe"}[platform]
         require(self.entries.get(executable, (None,))[0] == "file", "Missing regular launcher")
         if platform != "win32":
             require(self.modes[executable] & 0o111, "Launcher lost executable mode")
         app = "LocalAPI.app/Contents/Resources/app/" if platform == "darwin" else "resources/app/"
-        for filename in ("package.json", "desktop/main.mjs", "src/runtime.mjs", "public/app.js"):
+        for filename in ("package.json", "desktop/main.mjs", "src/runtime.mjs"):
             require(self.entries.get(app + filename, (None,))[0] == "file", "Missing application entrypoint")
+        # A pinned Windows upgrade baseline can predate the NSH desktop host.
+        if platform == "win32" and self.entries.get(app + "public/app.js", (None,))[0] == "file":
+            require(app + "desktop/native-launch.mjs" not in self.entries, "Mixed desktop runtimes")
+        else:
+            require(self.entries.get(app + "desktop/native-launch.mjs", (None,))[0] == "file", "Missing native host entrypoint")
+            resources = app.removesuffix("app/")
+            node = resources + ("node.exe" if platform == "win32" else "node")
+            if platform == "darwin":
+                windows = ("LocalAPI.app/Contents/MacOS/WorkbenchWindow",)
+            else:
+                suffix = ".exe" if platform == "win32" else ""
+                windows = tuple(resources + "native/" + name + suffix for name in ("Local API", "LocalAPI"))
+            renderer = next((name for name in windows if self.entries.get(name, (None,))[0] == "file"), None)
+            require(renderer is not None, "Missing native window")
+            require(self.entries.get(node, (None,))[0] == "file", "Missing bundled Node runtime")
+            if platform != "win32":
+                require(self.modes[renderer] & 0o111 and self.modes[node] & 0o111, "Runtime lost executable mode")
         return {"head": head, "platform": platform, "arch": manifest["arch"], "files": len(files), "links": len(links), "bytes": self.total}
 
 

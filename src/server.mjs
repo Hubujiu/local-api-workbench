@@ -1,4 +1,19 @@
+import {
+  expandManualMockParameters,
+  interpolateManualParameters,
+} from "./manual-send-parameters.mjs";
+import {
+  graphQLSchemaRequestBody,
+  schemaCacheFromResponse,
+} from "./graphql-schema-introspection.mjs";
+import { sampleSocketIOExample } from "./socketio-example-sample.mjs";
+import {
+  captureTextPreviewBytes,
+  manualTextPreviewBytes,
+  decodeResponseText,
+} from "./http-response-encoding.mjs";
 import { checkedProductVersion } from "../public/product-version.js";
+import { readWorkbenchPort, saveWorkbenchPort } from "./data-root-files.mjs";
 import { listenForWorkbench } from "./workbench-listener.mjs";
 import { GrpcOwnerOperations } from "./grpc-owner-operations.mjs";
 import { SessionCreationIntents } from "./grpc-creation-intents.mjs";
@@ -23,6 +38,8 @@ import {
 import { postmanRawExportDefinition } from "./postman-raw-body.mjs";
 import { manualImportError } from "./manual-import.mjs";
 import { projectOwnerResponse } from "./project-owner-projection.mjs";
+import { copyDirectoryClipboard } from "./directory-clipboard.mjs";
+import { copyGraphQLApipostClipboard } from "./apipost-graphql-clipboard.mjs";
 import { nativeOAuth2GrantInput } from "./native-oauth2-grant.mjs";
 import {
   writeDebugVariables,
@@ -75,6 +92,8 @@ import { executeWireFlow } from "./wire-plan.mjs";
 import { MCPGrpcSessions } from "./mcp-grpc-sessions.mjs";
 import { MCPWebSocketSessions } from "./mcp-websocket-sessions.mjs";
 import { prepareWireExecution, makeWireRecord } from "./wire-evidence.mjs";
+import { normalizeProtocolScripts } from "./wire-script-context.mjs";
+import { runWireTabScript } from "./wire-tab-scripts.mjs";
 import { executeSocketIOFlow } from "./socketio-plan.mjs";
 import { SocketIOSessions, normalizeSocketIODefinition } from "./socketio.mjs";
 import { recordPlanRun } from "./plan-evidence.mjs";
@@ -147,22 +166,29 @@ import {
 import { recentSavedDefinitions } from "./recent-saved-definitions.mjs";
 import { OAuthManager } from "./oauth.mjs";
 import { ProtocolSessions } from "./protocol-sessions.mjs";
-import { queryRemoteDatabase } from "./remote-database.mjs";
+import { queryRemoteDatabase, testRemoteDatabase } from "./remote-database.mjs";
 import { mutatePostgres } from "./postgres-write.mjs";
 import { mutateMySQL } from "./mysql-write.mjs";
 import { mutateRedis } from "./redis.mjs";
 import { captureSSE, exchangeTCP, exchangeWebSocket } from "./protocols.mjs";
 import { querySQLiteBounded, mutateSQLiteBounded } from "./database.mjs";
 import http from "node:http";
+import { documentShareRoute } from "../public/document-share-model.js";
+import { createDocumentShareAccess } from "./document-share-access.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
+import {
+  WorkbenchNetworkSettings,
+  applyWorkbenchNetwork,
+} from "./workbench-network-settings.mjs";
 import { Store, executeRequest } from "./runtime.mjs";
 import {
   id,
   normalizeRequest,
   interpolate,
+  importCurl,
   importDocument,
   importIntoProject,
   exportOpenAPI,
@@ -184,7 +210,26 @@ async function runtimePackageVersion() {
 export async function createApp({
   root = process.env.LOCAL_API_DATA || ".local-api",
   port = Number(process.env.PORT) || 4318,
+  rememberPort = false,
+  resolveSystemProxy,
+  legacyEnvironmentProxy = false,
 } = {}) {
+  const networkSettings = new WorkbenchNetworkSettings(path.resolve(root), {
+    legacyEnvironmentProxy,
+  });
+  const manualHttpRequest = (request, signal, options) =>
+    executeRequest(request, signal, {
+      ...options,
+      captureTextPreviewBytes,
+      async configureTransport(normalized, target) {
+        return applyWorkbenchNetwork(
+          normalized,
+          target,
+          await networkSettings.read(),
+          resolveSystemProxy,
+        );
+      },
+    });
   const requestedPort = port;
   const version = await runtimePackageVersion();
   const store = new Store(path.resolve(root));
@@ -193,6 +238,7 @@ export async function createApp({
     store,
     request: executeRequest,
   });
+  const documentAccess = createDocumentShareAccess(store);
   const saveWireSession = createWireSessionRecorder(store);
   const protocolSessions = new ProtocolSessions({ onFinish: saveWireSession });
   const protocolIntents = new ProtocolSessionIntents(protocolSessions);
@@ -317,6 +363,12 @@ export async function createApp({
     mcpToken = savedToken;
     if (port === 0) port = savedPort;
   }
+  const previousWorkbenchPort =
+    rememberPort && requestedPort === 0
+      ? await readWorkbenchPort(path.resolve(root))
+      : 0;
+  if (!port) port = previousWorkbenchPort;
+  let documentLinkWarning = "";
   const rememberedMCPSnapshot = () =>
     mcp.remember
       ? {
@@ -458,6 +510,8 @@ export async function createApp({
       const requestDatabaseEpoch = mcpDatabaseGrants.capture();
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
+      const sharePath = documentShareRoute.exec(u.pathname);
+      if (sharePath) return await documentAccess.reader(req, res, u, sharePath);
       if (u.pathname === "/api/session" && req.method === "GET") {
         if (req.headers["x-local-token"] !== token)
           return json(res, 403, {
@@ -467,6 +521,7 @@ export async function createApp({
           token,
           version,
           instanceId: protocolIntents.instanceId,
+          ...(documentLinkWarning && { documentLinkWarning }),
         });
       }
       if (/^\/oauth1\/callback\/[a-f0-9]{48}$/.test(u.pathname)) {
@@ -1031,6 +1086,24 @@ export async function createApp({
             ),
           );
         }
+        if (u.pathname === "/api/http-response/decode") {
+          res.setHeader("Cache-Control", "no-store");
+          if (req.method !== "POST")
+            return json(res, 405, { error: "响应解码仅支持 POST" });
+          return json(res, 200, decodeResponseText(await body(req)));
+        }
+        if (u.pathname === "/api/workbench/network") {
+          res.setHeader("Cache-Control", "no-store");
+          if (req.method === "GET")
+            return json(res, 200, await networkSettings.summary());
+          if (req.method === "POST")
+            return json(
+              res,
+              200,
+              await networkSettings.update(await body(req, 1)),
+            );
+          return json(res, 405, { error: "此网络设置操作不受支持" });
+        }
         if (u.pathname === "/api/mcp/config") {
           if (req.method === "POST") {
             const generation = mcpPublication.captureRevocation();
@@ -1201,7 +1274,11 @@ export async function createApp({
         }
         if (parts[1] === "projects" && parts[2]) {
           const action = parts[3];
-          if (!action && req.method === "PUT")
+          if (
+            (!action && req.method === "PUT") ||
+            (["directory-clipboard", "api-resource-purge"].includes(action) &&
+              req.method === "POST")
+          )
             ownerPutOutcome = createOwnerProjectPutOutcome(parts[2]);
           // Existing terminal evidence must remain readable while its project
           // storage is damaged or requires recovery. Ownership is checked below;
@@ -1221,6 +1298,73 @@ export async function createApp({
                     ["cancel", "reconcile"].includes(parts[5])))));
           const p = evidenceOnly ? { id: parts[2] } : await store.get(parts[2]);
           ownerPutOutcome?.validatedRead();
+          if (action === "directory-clipboard" && parts.length === 4) {
+            if (
+              req.method === "GET" &&
+              u.searchParams.size === 1 &&
+              u.searchParams.has("graphql")
+            )
+              return json(res, 200, {
+                text: copyGraphQLApipostClipboard(
+                  p,
+                  u.searchParams.get("graphql"),
+                ),
+              });
+            if (
+              req.method === "GET" &&
+              u.searchParams.size === 1 &&
+              u.searchParams.has("folder")
+            )
+              return json(res, 200, {
+                text: copyDirectoryClipboard(p, u.searchParams.get("folder")),
+              });
+            if (req.method === "POST" && !u.searchParams.size) {
+              const input = await body(req);
+              if (
+                typeof input?.folder !== "string" ||
+                typeof input.text !== "string" ||
+                Object.keys(input).length !== 4 ||
+                !Number.isSafeInteger(input.configRevision) ||
+                typeof input.fingerprint !== "string" ||
+                !/^[0-9a-f]{64}$/.test(input.fingerprint)
+              )
+                throw Error("目录粘贴参数无效");
+              if (
+                input.configRevision !== (p.configRevision ?? p.revision) ||
+                input.fingerprint !== p._diskFingerprint
+              )
+                throw Error("项目已有其他修改，请刷新项目后重试");
+              const saved = await ownerPutOutcome.save(() =>
+                store.save(p, {
+                  directoryPaste: { folder: input.folder, text: input.text },
+                }),
+              );
+              return json(res, 200, saved);
+            }
+            return json(res, 400, { error: "目录剪贴板参数或操作无效" });
+          }
+          if (action === "document-share-password") {
+            const id = parts[4];
+            if (
+              parts.length !== 5 ||
+              u.search ||
+              !documentShareRoute.test(`/docs/share/${p.id}/${id}`)
+            )
+              return json(res, 400, { error: "分享路径无效" });
+            if (req.method === "GET")
+              return json(res, 200, {
+                password: await documentAccess.ownerPassword(p, id),
+              });
+            if (req.method === "POST") {
+              const { password } = await body(req, 1 / 1024);
+              return json(
+                res,
+                200,
+                await documentAccess.credential(p.id, id, password),
+              );
+            }
+            return json(res, 405, { error: "Method not allowed" });
+          }
           if (action === "recent-saved-definitions") {
             res.setHeader("Cache-Control", "no-store");
             if (parts.length !== 4 || u.search)
@@ -1251,11 +1395,36 @@ export async function createApp({
             req.method === "POST"
           ) {
             if (u.searchParams.size) throw Error("继承图操作不接受查询参数");
+            const input = await body(req);
+            if (input?.operation?.type === "edit-folder") {
+              ownerPutOutcome = createOwnerProjectPutOutcome(p.id);
+              ownerPutOutcome.validatedRead();
+              return json(
+                res,
+                200,
+                await ownerPutOutcome.save(() =>
+                  store.editNativeInheritance(p.id, input),
+                ),
+              );
+            }
             return json(
               res,
               200,
-              await store.editNativeInheritance(p.id, await body(req)),
+              await store.editNativeInheritance(p.id, input),
             );
+          }
+          if (
+            action === "curl-draft" &&
+            parts.length === 4 &&
+            req.method === "POST"
+          ) {
+            const input = await body(req);
+            if (
+              typeof input.document !== "string" ||
+              input.document.length > 1024 * 1024
+            )
+              throw Error("请输入有效的 cURL 命令，最多 1 MiB");
+            return json(res, 200, importCurl(input.document));
           }
           if (["import-preview", "import-apply"].includes(action)) {
             if (parts.length !== 4 || u.searchParams.size)
@@ -1409,15 +1578,26 @@ export async function createApp({
           }
 
           if (
-            action === "api-resource-restore" &&
+            [
+              "api-resource-trash",
+              "api-resource-restore",
+              "api-resource-purge",
+            ].includes(action) &&
             parts.length === 4 &&
             req.method === "POST"
           ) {
-            if (u.searchParams.size) throw Error("资源恢复不接受查询参数");
+            if (u.searchParams.size) throw Error("资源回收操作不接受查询参数");
+            const input = await body(req);
             return json(
               res,
               200,
-              await store.restoreAPIResources(p.id, await body(req)),
+              action === "api-resource-trash"
+                ? await store.trashAPIResources(p.id, input)
+                : action === "api-resource-purge"
+                  ? await ownerPutOutcome.save(() =>
+                      store.purgeAPIResources(p.id, input),
+                    )
+                  : await store.restoreAPIResources(p.id, input),
             );
           }
           if (action === "cookies") {
@@ -1486,8 +1666,13 @@ export async function createApp({
             clearDebugVariables(debugEnvironments, p.id);
             return json(res, 200, { ok: true });
           }
-          if (action === "location" && req.method === "GET")
-            return json(res, 200, { path: store.file(p.id) });
+          if (action === "location" && req.method === "GET") {
+            const file = store.file(p.id);
+            return json(res, 200, {
+              path: file,
+              directory: path.dirname(file),
+            });
+          }
           if (!action && req.method === "GET") return json(res, 200, p);
           if (!action && req.method === "PUT") {
             const b = await body(req);
@@ -1650,12 +1835,20 @@ export async function createApp({
           }
           if (action === "import" && req.method === "POST") {
             const b = await body(req);
-            requirePostmanEnvironmentText(b.document);
-            importIntoProject(p, b.document, {
-              postmanVariableMode: b.postmanVariableMode,
-              modelNameMode: b.modelNameMode,
-              inheritanceMode: b.inheritanceMode,
-            });
+            try {
+              requirePostmanEnvironmentText(b.document);
+              importIntoProject(p, b.document, {
+                postmanVariableMode: b.postmanVariableMode,
+                modelNameMode: b.modelNameMode,
+                inheritanceMode: b.inheritanceMode,
+              });
+            } catch (error) {
+              return json(res, 400, {
+                error: error.message,
+                ...(error.code ? { code: error.code } : {}),
+                import_rejected: true,
+              });
+            }
             await store.save(p);
             return json(res, 200, p);
           }
@@ -1674,7 +1867,9 @@ export async function createApp({
               200,
               (action === "export-preview"
                 ? previewDefinitionExport
-                : exportDefinitionSelection)(current, input),
+                : exportDefinitionSelection)(current, input, {
+                allowOpenAPI: true,
+              }),
             );
           }
           if (action === "export" && req.method === "GET") {
@@ -1735,6 +1930,61 @@ export async function createApp({
                     : p,
               { completeProject: true },
             );
+          }
+          if (action === "graphql-schema" && req.method === "POST") {
+            const input = await body(req);
+            if (input.request?.graphqlEditorVersion !== 1)
+              throw Error("请选择 GraphQL 接口后获取 Schema");
+            const context = debugEnvironment(
+              p,
+              input.environmentId,
+              debugEnvironments,
+              input.request.postmanCollectionId,
+            );
+            const inherited = resolveNativeInheritance(p, input.request);
+            const resolved = resolveServiceRequest(
+              p,
+              interpolateManualParameters(
+                applySharedAuth(p, applyGlobalParameters(p, inherited)),
+                context.variables,
+              ),
+              context.environment.id,
+            );
+            const transport = Object.fromEntries(
+              [
+                "url",
+                "query",
+                "queryAddEqual",
+                "path",
+                "cookies",
+                "cookieEncoding",
+                "auth",
+                "proxy",
+                "tls",
+                "timeout",
+              ].map((key) => [key, resolved[key]]),
+            );
+            const controller = new AbortController();
+            const abort = () => controller.abort();
+            res.once("close", abort);
+            try {
+              const headers = (resolved.headers || []).filter(
+                ({ key }) => String(key).toLowerCase() !== "content-type",
+              );
+              const result = await manualHttpRequest(
+                {
+                  ...transport,
+                  headers,
+                  method: "POST",
+                  bodyType: "json",
+                  body: graphQLSchemaRequestBody,
+                },
+                controller.signal,
+              );
+              return json(res, 200, { cache: schemaCacheFromResponse(result) });
+            } finally {
+              res.off("close", abort);
+            }
           }
           if (action === "grpc-reflection" && req.method === "POST") {
             const { runId, ...input } = await body(req);
@@ -1820,10 +2070,12 @@ export async function createApp({
               throw Error("Socket.IO 创建意图路径无效");
             const data = await body(req);
             if (Object.keys(data).length !== 1)
-              throw Error("创建意图仅接受已保存的定义 ID");
-            const definition = p.settings.socketioDefinitions?.find(
-              (d) => d.id === data.definitionId,
-            );
+              throw Error("创建意图须提供定义 ID 或当前草稿");
+            const definition = data.draft
+              ? normalizeSocketIODefinition(data.draft)
+              : p.settings.socketioDefinitions?.find(
+                  (d) => d.id === data.definitionId,
+                );
             if (!definition) throw Error("Socket.IO 定义不存在");
             return json(
               res,
@@ -1850,6 +2102,7 @@ export async function createApp({
                     (k) =>
                       ![
                         "definitionId",
+                        "draft",
                         "creationIntent",
                         "auth",
                         "query",
@@ -1861,11 +2114,18 @@ export async function createApp({
                   )
                 )
                   throw Error("Socket.IO连接字段无效，目标须通过定义保存");
-                const definition = (p.settings.socketioDefinitions || []).find(
-                  (x) => x.id === data.definitionId,
-                );
+                if (
+                  data.draft !== undefined &&
+                  (data.definitionId !== undefined || !data.creationIntent)
+                )
+                  throw Error("Socket.IO 草稿连接须使用创建意图");
+                const definition = data.draft
+                  ? normalizeSocketIODefinition(data.draft)
+                  : (p.settings.socketioDefinitions || []).find(
+                      (x) => x.id === data.definitionId,
+                    );
                 if (!definition) throw Error("Socket.IO定义不存在");
-                const { definitionId, creationIntent, ...input } = data;
+                const { definitionId, draft, creationIntent, ...input } = data;
                 return json(
                   res,
                   200,
@@ -2095,13 +2355,18 @@ export async function createApp({
               200,
               (p.protocolRuns || []).filter((item) => item.type === "grpc"),
             );
-          if (action === "grpc-run" && req.method === "POST") {
+          if (
+            ["grpc-run", "grpc-draft-run"].includes(action) &&
+            req.method === "POST"
+          ) {
             const data = await body(req);
+            const draftCall = action === "grpc-draft-run";
             if (
+              parts.length !== 4 ||
               Object.keys(data).some(
                 (key) =>
                   ![
-                    "definitionId",
+                    draftCall ? "draft" : "definitionId",
                     "service",
                     "method",
                     "timeoutMs",
@@ -2113,9 +2378,11 @@ export async function createApp({
               )
             )
               throw Error("gRPC执行字段无效，地址及proto须通过定义保存");
-            const source = (p.settings.grpcDefinitions || []).find(
-              (item) => item.id === data.definitionId,
-            );
+            const source = draftCall
+              ? data.draft
+              : (p.settings.grpcDefinitions || []).find(
+                  (item) => item.id === data.definitionId,
+                );
             if (!source) throw Error("gRPC定义不存在");
             const definition = normalizeGrpcDefinition({
               ...source,
@@ -2271,6 +2538,7 @@ export async function createApp({
           if (action === "protocol" && req.method === "POST") {
             const input = await body(req),
               prepared = prepareWireExecution(p, input);
+            const scripts = normalizeProtocolScripts(input.protocolScripts);
             const fn = {
               sse: captureSSE,
               tcp: exchangeTCP,
@@ -2279,13 +2547,47 @@ export async function createApp({
             const { controller, runId } = claimRun(input.runId),
               startedAt = Date.now();
             let result, error;
+            const scriptLogs = [];
             try {
               try {
+                if (scripts?.before.trim())
+                  scriptLogs.push(
+                    ...(await runWireTabScript(
+                      scripts.before,
+                      prepared.request,
+                      "before",
+                      undefined,
+                      controller.signal,
+                    )),
+                  );
                 result = await withWireSlot(() =>
                   fn(prepared.request, controller.signal),
                 );
               } catch (failure) {
                 error = failure;
+              }
+              if (
+                result &&
+                !controller.signal.aborted &&
+                scripts?.after.trim()
+              ) {
+                try {
+                  scriptLogs.push(
+                    ...(await runWireTabScript(
+                      scripts.after,
+                      prepared.request,
+                      "after",
+                      {
+                        status: "completed",
+                        durationMs: Date.now() - startedAt,
+                        result,
+                      },
+                      controller.signal,
+                    )),
+                  );
+                } catch (failure) {
+                  scriptLogs.push({ level: "error", message: failure.message });
+                }
               }
               let record, receipt;
               try {
@@ -2305,6 +2607,7 @@ export async function createApp({
               return json(res, error ? 400 : 200, {
                 ...(result || {}),
                 ...(error ? { error: error.message } : {}),
+                ...(scriptLogs.length ? { scriptLogs } : {}),
                 runId,
                 ...receipt,
               });
@@ -2346,6 +2649,30 @@ export async function createApp({
               databaseSessions.revoke(p.id, (await body(req)).id);
               return json(res, 200, { revoked: true });
             }
+          }
+          if (
+            action === "database-test" &&
+            parts.length === 4 &&
+            req.method === "POST" &&
+            !u.search
+          ) {
+            const config = await body(req);
+            const controller = new AbortController();
+            const cancel = () => {
+              if (!res.writableFinished) controller.abort();
+            };
+            res.once("close", cancel);
+            if (res.destroyed) return;
+            try {
+              const result = await testRemoteDatabase(
+                config,
+                controller.signal,
+              );
+              if (!res.destroyed) return json(res, 200, result);
+            } finally {
+              res.off("close", cancel);
+            }
+            return;
           }
           if (action === "database" && req.method === "POST") {
             const b = await body(req);
@@ -2413,7 +2740,10 @@ export async function createApp({
           if (action === "sample" && req.method === "POST") {
             const b = await body(req);
             return json(res, 200, {
-              sample: sampleProjectSchema(p, b.schema ?? {}),
+              sample:
+                b.socketioExample === true
+                  ? sampleSocketIOExample(p, b.schema ?? {})
+                  : sampleProjectSchema(p, b.schema ?? {}),
             });
           }
           if (action === "environments" && req.method === "POST") {
@@ -2535,6 +2865,15 @@ export async function createApp({
                 env,
                 request.postmanCollectionId,
               );
+              if (
+                b.recognizeMock !== undefined &&
+                typeof b.recognizeMock !== "boolean"
+              )
+                throw Error("请求 Mock 识别选项必须为布尔值");
+              const resolveService = createServiceRequestResolver(
+                p,
+                context.environment.id,
+              );
               const single = await runPlan(
                 snapshotPlan(
                   {
@@ -2545,7 +2884,7 @@ export async function createApp({
                   { preWaitAdmission: manualHTTPPreWait },
                 ),
                 env,
-                executeRequest,
+                manualHttpRequest,
                 {
                   ...scoped,
                   preWaitAdmission: manualHTTPPreWait,
@@ -2557,10 +2896,16 @@ export async function createApp({
                     context.environment.id,
                   ),
                   signal: controller.signal,
-                  prepareRequest: createServiceRequestResolver(
-                    p,
-                    context.environment.id,
-                  ),
+                  interpolateRequestValue:
+                    b.recognizeMock === undefined
+                      ? undefined
+                      : interpolateManualParameters,
+                  prepareRequest: (value) =>
+                    resolveService(
+                      b.recognizeMock
+                        ? expandManualMockParameters(value)
+                        : value,
+                    ),
                 },
               );
               const result = single.results[0];
@@ -2590,6 +2935,7 @@ export async function createApp({
               );
               return json(res, 200, {
                 ...result.response,
+                textPreviewBytes: manualTextPreviewBytes(result.response),
                 runId,
                 ...receipt,
                 outcome: result.status,
@@ -3028,21 +3374,38 @@ export async function createApp({
     if (
       error.code !== "EADDRINUSE" ||
       requestedPort !== 0 ||
-      !persistedMCP?.remember
+      (!persistedMCP?.remember && !previousWorkbenchPort)
     )
       throw error;
-    await mcpPublication.run(async () => {
-      mcp.enabled = false;
-      mcpToken = "";
-      mcpWarning =
-        "保存的本地端口被占用，已改用新端口并关闭MCP。请重新授权并复制连接配置。";
-      await listenForWorkbench(server, 0);
-      await saveMCPConfig(path.resolve(root), {
-        ...mcp,
-        token: "",
-        port: server.address().port,
+    if (!persistedMCP?.remember) await listenForWorkbench(server, 0);
+    else
+      await mcpPublication.run(async () => {
+        mcp.enabled = false;
+        mcpToken = "";
+        mcpWarning =
+          "保存的本地端口被占用，已改用新端口并关闭MCP。请重新授权并复制连接配置。";
+        await listenForWorkbench(server, 0);
+        await saveMCPConfig(path.resolve(root), {
+          ...mcp,
+          token: "",
+          port: server.address().port,
+        });
       });
-    });
+  }
+
+  if (
+    rememberPort &&
+    requestedPort === 0 &&
+    previousWorkbenchPort !== server.address().port
+  ) {
+    if (previousWorkbenchPort)
+      documentLinkWarning = "本机访问端口已更改，请在文档分享中重新复制链接。";
+    try {
+      await saveWorkbenchPort(path.resolve(root), server.address().port);
+    } catch (error) {
+      await new Promise((resolve) => server.close(resolve));
+      throw error;
+    }
   }
 
   // Only the final listener owns application shutdown. Rebinding an OS-assigned

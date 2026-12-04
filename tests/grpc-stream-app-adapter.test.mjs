@@ -8,12 +8,17 @@ import {
   createGrpcStreamController,
   invalidateGrpcStream,
 } from "../public/grpc-stream-workbench.js";
+import {
+  encodeGrpcStreamEvidence,
+  readGrpcStreamEvidence,
+  markGrpcEvidenceUnavailable,
+} from "../public/grpc-stream-model.js";
 const source = (
   await readFile(new URL("../public/app.js", import.meta.url), "utf8")
 ).replaceAll("\r\n", "\n");
 const block = source.slice(
   source.indexOf("let grpcStreamState = null,"),
-  source.indexOf("const methodOptions = ["),
+  source.indexOf("const methodOptions ="),
 );
 const snap = (extra = {}) => ({
   id: "session",
@@ -73,6 +78,9 @@ function harness() {
     "createGrpcStreamController",
     "invalidateGrpcStream",
     "storage",
+    "encodeGrpcStreamEvidence",
+    "readGrpcStreamEvidence",
+    "markGrpcEvidenceUnavailable",
     `
  let project={id:'p',settings:{grpcDefinitions:[{id:'def',name:'fixture',service:'fixture.S',method:'Chat',proto:'PROTO_SOURCE'}]}},editVersion=0,page='grpc',busy=false,saving=false,dirty=false,controller,options;
  const $=()=>({}),sessionStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
@@ -95,6 +103,9 @@ function harness() {
       createGrpcStreamController,
       invalidateGrpcStream,
       storage,
+      encodeGrpcStreamEvidence,
+      readGrpcStreamEvidence,
+      markGrpcEvidenceUnavailable,
     ),
   };
 }

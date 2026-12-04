@@ -77,6 +77,7 @@ export function prepareExtendedProtocolExport(project) {
     grpc: ownData(storedSettings, "grpcDefinitions") ?? [],
     socketio: ownData(storedSettings, "socketioDefinitions") ?? [],
   };
+  const storedEditors = ownData(storedSettings, "wireTabEditors");
   const plans = ownData(project, "plans") ?? [];
   if (
     !Array.isArray(sources) ||
@@ -94,6 +95,8 @@ export function prepareExtendedProtocolExport(project) {
     !definitions.socketio.length
   )
     return { base: project, derivedPlans: [], emit: () => [] };
+  const remainingEditors = { ...dataObject(storedEditors ?? {}) };
+  validateResourceJSON(remainingEditors);
 
   // Validate the collection itself before iteration/method lookup, without
   // rejecting existing HTTP snapshots' own undefined optional data fields.
@@ -180,6 +183,13 @@ export function prepareExtendedProtocolExport(project) {
     );
     for (const kind of ["grpc", "socketio"])
       expected[kind].push(...converted[kind]);
+    for (const [id, editor] of Object.entries(
+      converted.protocolSettings.wireTabEditors ?? {},
+    )) {
+      if (!Object.hasOwn(remainingEditors, id)) continue;
+      if (!same(remainingEditors[id], editor)) fail("已编辑的协议消息");
+      delete remainingEditors[id];
+    }
     rawPlans.push(...converted.plans);
     const byId = unique(group, "来源");
     for (const source of converted.sources)
@@ -208,6 +218,9 @@ export function prepareExtendedProtocolExport(project) {
   const settings = { ...storedSettings };
   delete settings.grpcDefinitions;
   delete settings.socketioDefinitions;
+  if (Object.keys(remainingEditors).length)
+    settings.wireTabEditors = remainingEditors;
+  else delete settings.wireTabEditors;
   if (Object.hasOwn(settings, "apipostProtocolSources"))
     settings.apipostProtocolSources = sources.filter(
       (e) => !types.has(e?.source?.target_type),
@@ -223,8 +236,12 @@ export function prepareExtendedProtocolExport(project) {
         node.target_id = id("extended", scope);
         node.parent_id = "0";
         if (node.target_type === "socketio") {
-          for (const [i, m] of node.message.entries())
+          const activeId = node.active_id;
+          for (const [i, m] of node.message.entries()) {
+            const active = m.param_id === activeId;
             m.param_id = id("message", JSON.stringify([scope, i]));
+            if (active) node.active_id = m.param_id;
+          }
         } else
           for (const [pi, p] of node.protos.entries()) {
             p.proto_id = id("proto", JSON.stringify([scope, pi]));

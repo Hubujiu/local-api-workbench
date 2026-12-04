@@ -56,8 +56,9 @@ body:not(.dark) .model-schema-field [data-model-type-current="integer"] {
   font-weight: 650;
 }
 body:not(.dark) .model-field-type-menu {
-  background: #f2ead7;
-  border-color: #e4d7b8;
+  background: var(--surface-elevated);
+  border-color: var(--line);
+  box-shadow: var(--shadow-md);
 }
 @media (max-width: 560px) {
   .model-schema-field .model-field-type {

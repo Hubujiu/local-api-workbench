@@ -4,21 +4,59 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Local API · 本地接口工作台</title>
+    <link rel="icon" href="/assets/workbench-icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <div id="app"></div>
     <div id="toast" role="status"></div>
+    <div id="import-feedback" popover="manual" role="alert"></div>
+    <dialog id="recent-preview" aria-labelledby="recent-preview-label">
+      <header class="recent-preview-header">
+        <button
+          type="button"
+          class="ghost"
+          data-recent-preview-close
+          aria-label="关闭预览"
+          autofocus
+        >
+          ×
+        </button>
+        <strong id="recent-preview-label">预览</strong>
+        <button type="button" class="ghost" data-recent-preview-download hidden>
+          导出
+        </button>
+      </header>
+      <div class="recent-preview-content"></div>
+    </dialog>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <form method="dialog">
         <header>
           <strong id="dialog-title"></strong
-          ><button value="cancel" aria-label="关闭">×</button>
+          ><button value="cancel" class="icon-close-btn" aria-label="关闭">
+            <svg
+              class="solar-icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <g
+                fill="none"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.5"
+              >
+                <path d="M19.0068 5L5.00684 19" />
+                <path d="M19 19L5 5" />
+              </g>
+            </svg>
+          </button>
         </header>
         <div id="dialog-content"></div>
         <footer>
-          <button value="cancel">取消</button
-          ><button id="dialog-save" type="button" class="primary">确定</button>
+          <button value="cancel">取消</button>
+          <button id="dialog-alternate" type="button" hidden></button>
+          <button id="dialog-save" type="button" class="primary">确定</button>
         </footer>
       </form>
     </dialog>
@@ -30,6 +68,16 @@
       id="empty-trash-dialog"
       aria-labelledby="empty-trash-heading"
       aria-describedby="empty-trash-description"
+    ></dialog>
+    <dialog
+      id="document-share-editor"
+      class="document-share-dialog"
+      aria-label="文档分享"
+    ></dialog>
+    <dialog
+      id="document-share-picker"
+      class="document-share-dialog"
+      aria-label="选择分享接口"
     ></dialog>
     <dialog
       id="appearance-dialog"

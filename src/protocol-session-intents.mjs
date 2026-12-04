@@ -55,7 +55,10 @@ export class ProtocolSessionIntents {
     if (entry.sessionId) {
       const current = this.sessions.sessions.get(entry.sessionId);
       if (current?.projectId) fail(403, "项目会话不能通过全局意图访问");
-      if (current) session = this.sessions.snapshot(entry.sessionId);
+      if (current)
+        session = this.sessions.snapshot(entry.sessionId, {
+          includeResponseHeaders: true,
+        });
       else if (entry.phase !== "unknown") entry.phase = "expired";
     }
     return {

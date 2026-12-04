@@ -9,6 +9,7 @@ import { createNativeRequestLifecycle } from "../public/native-request-lifecycle
 import { createApp } from "../src/server.mjs";
 import { normalizeRequest } from "../src/core.mjs";
 import { localProjectImportMarkup } from "../public/local-project-import.js";
+import { workbenchText } from "../public/workbench-language.js";
 const source = await readFile(
   new URL("../public/app.js", import.meta.url),
   "utf8",
@@ -65,6 +66,7 @@ function harness({
     "importMode",
     "localProjectImportMarkup",
     "debugExampleDrafts",
+    "uiText",
     `
     let grpcWorkbenchState=null,grpcWorkbenchProject="",grpcNavigationGeneration=0;
  let socketioWorkbenchState=null,socketioWorkbenchProject="",socketioNavigationGeneration=0;
@@ -95,6 +97,7 @@ function harness({
       mode,
       localProjectImportMarkup,
       createDebugExampleDrafts(),
+      (caption) => workbenchText("zh-CN", caption),
     ),
     calls,
     guard,

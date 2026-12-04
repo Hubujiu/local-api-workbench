@@ -1,4 +1,7 @@
-import { nativeGrpcMetadata } from "../src/apipost-grpc-metadata.mjs";
+import {
+  nativeGrpcMetadata,
+  readNativeGrpcMetadata,
+} from "../src/apipost-grpc-metadata.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as grpc from "@grpc/grpc-js";
@@ -271,6 +274,19 @@ test("native binary metadata remains explicit unsupported while canonical runtim
   assert.throws(
     () => nativeGrpcMetadata([row("x-value", "{{template}}")]),
     /模板/,
+  );
+  assert.deepEqual(
+    readNativeGrpcMetadata(
+      [row("payload-bin", "AP8="), row("x-value", "{{template}}")],
+      { clipboard: true },
+    ),
+    {
+      requiredMetadata: ["payload-bin", "x-value"],
+      metadataRows: [
+        { key: "payload-bin", description: "", enabled: true },
+        { key: "x-value", description: "", enabled: true },
+      ],
+    },
   );
   const transport = grpcTransport("grpc://localhost:1", {
     requiredMetadata: ["payload-bin"],

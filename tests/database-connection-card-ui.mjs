@@ -136,10 +136,15 @@ try {
   assert.equal(
     await config
       .getByRole("button", {
-        name: /测试连接|执行只读查询|授权为本项目会话连接/,
+        name: /执行只读查询|授权为本项目会话连接/,
       })
       .count(),
     0,
+  );
+  assert(
+    await config
+      .getByRole("button", { name: "测试连接", exact: true })
+      .isVisible(),
   );
   assert(await query.getByRole("button", { name: "执行只读查询" }).isVisible());
   assert(
@@ -147,6 +152,44 @@ try {
       .getByRole("button", { name: "授权为本项目会话连接" })
       .isVisible(),
   );
+  await get("ssh-enabled").check();
+  assert.equal(await get("ssh-port").inputValue(), "22");
+  await get("ssh-host").fill("gateway.example.test");
+  await get("ssh-password").fill("temporary-password-proof");
+  await get("ssh-auth").selectOption("privateKey");
+  assert(await get("ssh-password").isHidden());
+  assert.equal(await get("ssh-password").inputValue(), "");
+  await get("ssh-key-file").setInputFiles({
+    name: "isolated-key-file",
+    mimeType: "text/plain",
+    buffer: Buffer.from("temporary-key-proof"),
+  });
+  await page.waitForFunction(
+    () => document.querySelector("#db-ssh-key").value === "temporary-key-proof",
+  );
+  await get("ssh-key-file").setInputFiles({
+    name: "invalid-key-file",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([0xff]),
+  });
+  await page
+    .getByText("无法读取 SSH 私钥文件。请选择 UTF-8 文本。", { exact: true })
+    .waitFor();
+  assert.equal(await get("ssh-key").inputValue(), "temporary-key-proof");
+  await get("ssh-passphrase").fill("temporary-passphrase-proof");
+  await get("ssh-port").fill("bad port");
+  await get("test").click();
+  await get("test-status").getByText("SSH 端口无效", { exact: true }).waitFor();
+  assert(
+    await get("ssh-port").evaluate((input) => document.activeElement === input),
+  );
+  await type.selectOption("sqlite");
+  assert(await get("ssh-enabled").isHidden());
+  await type.selectOption("mysql");
+  assert(!(await get("ssh-enabled").isChecked()));
+  assert.equal(await get("ssh-host").inputValue(), "");
+  assert.equal(await get("ssh-key").inputValue(), "");
+  assert.equal(await get("ssh-passphrase").inputValue(), "");
 
   await page.setViewportSize({ width: 430, height: 840 });
   const narrow = await bounds("mysql-430");

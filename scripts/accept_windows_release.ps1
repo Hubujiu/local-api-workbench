@@ -22,7 +22,11 @@ function Test-ProjectFiles {
 }
 function Save-JourneyProfile([string]$label) {
   $record = Join-Path $out ($label + '-projects.json')
-  & node tests/desktop-restart-journey.mjs --package-root $target --retain-profile-receipt $record
+  if (Test-Path -LiteralPath (Join-Path $target 'resources/native/Local API.exe') -PathType Leaf) {
+    & python tests/desktop-native-runtime.py --package-root $target --evidence (Join-Path $out $label) --retain-profile-receipt $record
+  } else {
+    & node tests/desktop-restart-journey.mjs --package-root $target --retain-profile-receipt $record
+  }
   if ($LASTEXITCODE) { throw "Installed application restart journey failed at $label" }
   $profiles.Add($record)
 }
@@ -43,6 +47,7 @@ function Check-Installed {
   if ($LASTEXITCODE) { throw 'Installed file inventory changed' }
   $exe = Join-Path $target 'LocalAPI.exe'
   & "$PSScriptRoot/windows-release-signature.ps1" -File $exe
+  & "$PSScriptRoot/windows-release-signature.ps1" -File (Join-Path $target 'resources/native/Local API.exe')
   & "$PSScriptRoot/windows-release-signature.ps1" -File (Join-Path $target 'resources/app/src/vendor/dameng-native/workbench-dameng-read.exe')
   if (!(Test-Path -LiteralPath $shortcut) -or (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath -ne $exe) { throw 'Start menu shortcut mismatch' }
   Confirm-Registration $current $true

@@ -80,9 +80,9 @@ try {
   const openRecent = (page) =>
     page.locator('.rail [data-page="history"]').press("Enter");
   const saved = (page) =>
-    page.getByRole("tab", { name: "已保存版本", exact: true });
+    page.getByRole("tab", { name: "最近保存", exact: true });
   const savedPanel = (page) =>
-    page.getByRole("tabpanel", { name: "已保存版本", exact: true });
+    page.getByRole("tabpanel", { name: "最近保存", exact: true });
   const page = await openPage();
   await adopt(page, owner.id);
   const requests = [];
@@ -98,7 +98,6 @@ try {
     .getByText("● 未保存", { exact: true })
     .waitFor();
   await openRecent(page);
-  await page.getByRole("tab", { name: "历史发送记录" }).press("ArrowRight");
   const panel = savedPanel(page);
   await panel.getByText("Verification recorded", { exact: true }).waitFor();
   assert.equal(await saved(page).getAttribute("aria-selected"), "true");
@@ -126,22 +125,14 @@ try {
         node.querySelector(selector).getBoundingClientRect();
       return {
         dayY: Math.round(rect(".recent-history-day > summary").top),
-        timelineBottom: Math.round(rect("#recent-saved-list").bottom),
-        infoTop: Math.round(rect("#recent-saved-info").top),
+        infoHeight: Math.round(rect("#recent-saved-info").height),
       };
     });
   const desktop = await bounds();
   console.log("RECENT_SAVED_LAYOUT", JSON.stringify(desktop));
   assert.equal(desktop.dayY, 108);
-  assert(desktop.infoTop >= desktop.timelineBottom);
-  assert(
-    await panel
-      .getByText("首次记录可能来自旧项目建立追踪", { exact: false })
-      .isVisible(),
-  );
-  assert(
-    await panel.getByRole("button", { name: "重新读取已保存版本" }).isEnabled(),
-  );
+  assert.equal(desktop.infoHeight, 0);
+  assert(await panel.locator("#recent-saved-reload").isHidden());
 
   if (evidence) {
     await mkdir(evidence, { recursive: true });
@@ -153,7 +144,7 @@ try {
   }
   await page.setViewportSize({ width: 430, height: 760 });
   const narrow = await bounds();
-  assert(narrow.infoTop >= narrow.timelineBottom);
+  assert.equal(narrow.infoHeight, 0);
   const search = page.getByRole("searchbox", { name: "按已保存接口名称筛选" });
   const initial = panel.getByText("Initial fixture", { exact: true });
   const initialDay = panel
@@ -217,18 +208,8 @@ try {
     await openRecent(stale);
     await saved(stale).press("Enter");
     const different = savedPanel(stale);
-    await different.getByText("暂无已记录版本", { exact: true }).waitFor();
-    assert(
-      await different.evaluate((node) =>
-        Boolean(
-          node
-            .querySelector("#recent-saved-info")
-            .compareDocumentPosition(node.querySelector("#recent-saved-list")) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-      ),
-      "unpopulated state must retain warning and retry before empty content",
-    );
+    await different.getByText("暂无数据", { exact: true }).waitFor();
+    assert(await different.locator("#recent-saved-reload").isHidden());
 
     const completed = stale.waitForResponse(
       (response) => new URL(response.url()).pathname === ownerUri,
@@ -249,24 +230,19 @@ try {
     (route) => route.abort(),
     { times: 1 },
   );
-  await savedPanel(stale)
-    .getByRole("button", { name: "重新读取已保存版本" })
-    .press("Enter");
+  await stale.getByRole("tab", { name: "历史发送记录" }).click();
+  await saved(stale).click();
   await savedPanel(stale)
     .getByText("未能读取当前项目的已保存版本。", { exact: true })
     .waitFor();
   assert.equal(
-    await savedPanel(stale)
-      .getByText("暂无已记录版本", { exact: true })
-      .count(),
+    await savedPanel(stale).getByText("暂无数据", { exact: true }).count(),
     0,
   );
   await savedPanel(stale)
     .getByRole("button", { name: "重新读取已保存版本" })
     .press("Enter");
-  await savedPanel(stale)
-    .getByText("暂无已记录版本", { exact: true })
-    .waitFor();
+  await savedPanel(stale).getByText("暂无数据", { exact: true }).waitFor();
   assert.deepEqual(blocked, []);
   assert.deepEqual(errors, []);
   assert.equal(

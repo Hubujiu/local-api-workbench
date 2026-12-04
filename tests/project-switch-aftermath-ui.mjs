@@ -97,7 +97,7 @@ try {
     return route.abort();
   });
   await page.goto(app.launchUrl);
-  const trigger = page.getByRole("button", { name: "搜索项目", exact: true });
+  const trigger = page.getByRole("button", { name: /^搜索项目 · / });
   const popup = page.getByRole("dialog", { name: "搜索项目", exact: true });
   const name = page.locator("#request-name");
   const tabs = page.locator(".tab-scroll .tab-switch");

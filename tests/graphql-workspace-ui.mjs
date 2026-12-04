@@ -80,7 +80,7 @@ try {
   await page.goto(app.launchUrl);
   const ordinary = page.locator('[data-request="plain"]');
   const create = page.locator(".tree-create summary");
-  const tile = page.getByRole("button", { name: "GraphQL 请求", exact: true });
+  const tile = page.getByRole("button", { name: "GraphQL", exact: true });
   const pane = page.getByRole("region", {
     name: "GraphQL 请求编辑",
     exact: true,
@@ -124,8 +124,8 @@ try {
     .locator("[data-open-tab]")
     .getAttribute("data-open-tab");
   const treeItem = page.locator(`[data-request="${id}"]`);
-  const activeTab = selectedTab.locator("[data-open-tab]");
-  await assertGraphQLBadge(treeItem);
+  const activeTab = page.locator(`[data-open-tab="${id}"]`);
+  assert.equal(await treeItem.count(), 0);
   await assertGraphQLBadge(activeTab);
   const tabs = await page
     .locator(".param-tabs [data-param]")
@@ -139,9 +139,12 @@ try {
     "after",
   ]);
   assert.equal(
-    await pane.getByRole("button", { name: /获取\s*schema|刷新/i }).count(),
-    0,
+    await pane
+      .getByRole("button", { name: "获取 Schema", exact: true })
+      .isVisible(),
+    true,
   );
+  assert.equal(await pane.getByRole("button", { name: /刷新/ }).count(), 0);
   const namedQueries = pane.getByRole("navigation", {
     name: "GraphQL 查询列表",
     exact: true,
@@ -168,8 +171,9 @@ try {
   await apply.press("Enter");
   assert.equal(await pane.getByRole("alert").isVisible(), true);
   assert.equal(await apply.isVisible(), true);
+  const validation = await pane.getByRole("alert").textContent();
   await query.press("Control+Enter");
-  assert.match(await toast.textContent(), /未应用/);
+  await toast.filter({ hasText: validation }).waitFor();
   await projectSave.press("Enter");
   assert.match(await toast.textContent(), /未应用/);
   await selectedTab.locator(".tab-close").press("Enter");
@@ -179,7 +183,7 @@ try {
   assert.equal(await raw.inputValue(), '{"name":"ordinary"}');
   await projectSave.press("Enter");
   assert.match(await toast.textContent(), /未应用/);
-  await treeItem.click();
+  await activeTab.click();
   assert.equal(await query.inputValue(), queryText);
   assert.equal(await vars.inputValue(), "{broken");
   await toggle.press("Enter");
@@ -219,6 +223,7 @@ try {
   ]);
   assert.equal(settled.status(), 200);
   await page.getByText("✓ 已保存", { exact: true }).waitFor();
+  await assertGraphQLBadge(treeItem);
   allowSave = false;
   assert.equal(writes.length, 1);
   const request = (await app.store.get(owner.id)).requests.find(

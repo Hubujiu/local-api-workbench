@@ -165,9 +165,10 @@ OpenAPI 3.0/3.1 JSON synchronization uses detached conversion and validates all
 script mappings before saving. Native mode preserves operation-relative URLs,
 binds an existing folder service or the explicit native default service, and
 uses apipost8 for supplied scripts. A missing service address must be configured
-before execution. API scripts are not proprietary code. clear, enabled
-base_path/host_path flags, invalid folder IDs and external references are
-rejected. Counts are captured during matching, with skipped rows excluded from
+before execution. For OpenAPI 3, all four boolean base_path/host_path combinations preserve
+the operation-relative URL and use the selected environment service on execution,
+as observed in Apipost 2.0.1. The adapter rejects invalid flag types, clear,
+invalid folder IDs and external references. Counts are captured during matching, with skipped rows excluded from
 sync_items. Folder rows are not emitted in this bounded result.
 
 delete_apis deliberately supports only confirmed, nonduplicate existing HTTP API

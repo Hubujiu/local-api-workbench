@@ -80,7 +80,7 @@ class WindowsStageCIContractTests(unittest.TestCase):
             self.assertIn('$stage.' + flag + ' -isnot [bool]', stage)
         for marker in ['DOWNLOADED_PORTABLE_MATERIALIZED_PASS', 'WINDOWS_PAYLOAD_STAGED_PASS']:
             self.assertIn(marker, stage)
-        self.assertEqual(lane.count('node tests/desktop-restart-journey.mjs --package-root "${{ runner.temp }}/localapi-launch-package"'), 4)
+        self.assertEqual(lane.count('python tests/desktop-native-runtime.py --package-root "${{ runner.temp }}/localapi-launch-package"'), 4)
         self.assertEqual(lane.count('--crash'), 2)
         self.assertIn('python scripts/verify_portable_download.py', lane)
         self.assertIn('uses: actions/download-artifact@v4', lane)

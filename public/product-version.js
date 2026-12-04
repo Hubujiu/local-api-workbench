@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export function checkedProductVersion(value) {
@@ -16,7 +17,7 @@ export function productBuild(runtime, installed) {
 }
 
 export function productVersionMarkup() {
-  return `<div class="appearance-content appearance-version-content" id="appearance-version-panel" role="tabpanel" aria-labelledby="appearance-version-tab" hidden>
+  return uiHTML`<div class="appearance-content appearance-version-content" id="appearance-version-panel" role="tabpanel" aria-labelledby="appearance-version-tab" hidden>
     <h3>版本信息</h3>
     <section class="appearance-version-identity" aria-label="Local API 版本">
       <span class="appearance-version-badge" aria-hidden="true">${icon("↗")}</span>
@@ -34,5 +35,8 @@ export function updateProductVersion(root, build) {
       : "Local API";
   const label = root?.querySelector("#appearance-version-text");
   if (label)
-    label.textContent = build.label + "：" + (build.version || "未获取");
+    label.textContent =
+      uiText(build.label) +
+      (root.ownerDocument?.documentElement?.lang === "en" ? ": " : "：") +
+      (build.version || uiText("未获取"));
 }

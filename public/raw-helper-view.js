@@ -1,3 +1,19 @@
+import {
+  matchesRawHelperEntry,
+  searchableValues,
+  rawHelperMockGroups,
+  rawHelperFixedValue,
+  rawHelperMockPreset,
+  bodyDynamicToken,
+} from "./raw-helper-model.js";
+export {
+  matchesRawHelperEntry,
+  rawHelperVariableNames,
+  bodyDynamicToken,
+  rawHelperFixedValue,
+  rawHelperMockPreset,
+} from "./raw-helper-model.js";
+import { uiHTML } from "./workbench-language.js";
 import { escapeCode as esc } from "./code-format.js";
 
 const tabs = [
@@ -5,21 +21,8 @@ const tabs = [
   ["dynamic", "动态值"],
 ];
 
-const searchableValues = (entry) =>
-  [entry.key, entry.note, entry.description].filter(
-    (value) => typeof value === "string",
-  );
-
-export function matchesRawHelperEntry(entry, query) {
-  const term = query.trim().toLowerCase();
-  return (
-    !term ||
-    searchableValues(entry).some((value) => value.toLowerCase().includes(term))
-  );
-}
-
 export function rawHelperTabs(entries, dynamicHTML, state) {
-  return `<div role="tablist" class="raw-helper-tabs" aria-label="参数助手类别">${tabs
+  return uiHTML`<div role="tablist" class="raw-helper-tabs" aria-label="参数助手类别">${tabs
     .map(([value, label]) => {
       const active = value === state.tab;
       return `<button type="button" role="tab" id="raw-helper-tab-${value}" data-raw-helper-tab="${value}" aria-controls="raw-helper-${value}" aria-selected="${active}" tabindex="${active ? 0 : -1}">${label}</button>`;
@@ -97,37 +100,8 @@ export function bindRawHelper(panel, state) {
   });
 }
 
-export function rawHelperVariableNames(project, environmentId, request) {
-  if (request !== undefined && !project.requests?.includes(request))
-    throw Error("当前请求不属于此项目，未读取变量");
-  const environment = project.environments?.find(
-    (item) => item.id === environmentId,
-  );
-  const names = new Map(
-    Object.keys(project.globalVariables || {}).map((name) => [
-      name,
-      "全局变量",
-    ]),
-  );
-  const collectionId = request?.postmanCollectionId;
-  if (collectionId !== undefined) {
-    // Use only the current owned request's live collection entries, not its
-    // definitions/initial values or other collections. Debug precedence is
-    // global < owning collection < active environment.
-    const collection = project.postmanCollections?.items?.find(
-      (item) => item.id === collectionId,
-    );
-    if (!collection) throw Error("当前请求的 Postman 集合不可用");
-    for (const name of Object.keys(collection.variables))
-      names.set(name, "集合变量");
-  }
-  for (const name of Object.keys(environment?.variables || {}))
-    names.set(name, "环境变量");
-  return Array.from(names, ([name, scope]) => ({ name, scope }));
-}
-
 export function rawHelperVariableChooser(entries) {
-  return `<div class="raw-helper-variable-chooser">
+  return uiHTML`<div class="raw-helper-variable-chooser">
     <label for="raw-helper-variable-search">变量名</label>
     <input id="raw-helper-variable-search" type="search" placeholder="请输入或选择变量名" aria-describedby="raw-helper-variable-scope-note" autocomplete="off">
     <div class="raw-helper-variable-options" role="group" aria-label="可引用的变量">
@@ -187,20 +161,8 @@ export function bindRawHelperVariableChooser(chooser, confirm, cancel) {
   return () => selected?.dataset.rawVariableName;
 }
 
-export const bodyDynamicToken = (id) => `{{@value:${id}}}`;
-
-export function rawHelperFixedValue(value) {
-  if (typeof value !== "string" || !value.length) return null;
-  const preview = JSON.stringify(value);
-  if (new TextEncoder().encode(preview).length > 65536) return null;
-  return {
-    preview,
-    spec: { source: "fixed", value, format: "json", functions: [] },
-  };
-}
-
 export function rawHelperFixedChooser() {
-  return `<div class="raw-helper-fixed-chooser raw-helper-preset">
+  return uiHTML`<div class="raw-helper-fixed-chooser raw-helper-preset">
     <label for="raw-helper-fixed-value">固定值</label>
     <input id="raw-helper-fixed-value" type="text" maxlength="65536" placeholder="输入固定文本" autocomplete="off">
     <p>以 JSON 字符串插入，不执行加工函数。</p>
@@ -234,54 +196,8 @@ export function bindRawHelperFixedChooser(chooser, id, confirm) {
   return () => rawHelperFixedValue(input.value);
 }
 
-const rawHelperMockGroups = [
-  [
-    "数值与布尔",
-    [
-      ["integer", "整数", "@integer(1,100)", "integer"],
-      ["boolean", "布尔值", "@boolean()", "boolean"],
-    ],
-  ],
-  [
-    "日期",
-    [
-      ["date", "日期（年-月-日）", "@date()", "string"],
-      ["datetime", "ISO 日期时间（UTC 午夜）", "@datetime()", "string"],
-    ],
-  ],
-  ["标识", [["uuid", "UUID", "@uuid()", "string"]]],
-  [
-    "网络与邮箱",
-    [
-      ["url", "示例网址", "@url()", "string"],
-      ["ip", "示例 IPv4", "@ip()", "string"],
-      ["email", "示例邮箱", "@email()", "string"],
-    ],
-  ],
-  [
-    "姓名和文本",
-    [
-      ["cname", "中文姓名", "@cname()", "string"],
-      ["name", "英文姓名", "@name()", "string"],
-      ["word", "8 位小写字母", "@word(8)", "string"],
-    ],
-  ],
-];
-const mockRules = new Map(
-  rawHelperMockGroups.flatMap(([, items]) =>
-    items.map(([id, , value, type]) => [id, { value, type }]),
-  ),
-);
-
-export function rawHelperMockPreset(id) {
-  const rule = mockRules.get(id);
-  return rule
-    ? { spec: { source: "mock", ...rule, format: "json", functions: [] } }
-    : null;
-}
-
 export function rawHelperMockChooser() {
-  return `<div class="raw-helper-mock-chooser raw-helper-preset">
+  return uiHTML`<div class="raw-helper-mock-chooser raw-helper-preset">
     <label for="raw-helper-mock-search">Mock 规则</label>
     <input id="raw-helper-mock-search" type="search" placeholder="搜索已支持的规则" autocomplete="off">
     <div class="raw-helper-mock-groups">

@@ -23,3 +23,5 @@ WORKBENCH_DB_TERMS=accepted bash tests/enterprise-services/run.sh --local-dameng
 ```
 
 已有隔离实库时也可设置 `LOCALAPI_DAMENG_REAL=1`、`LOCALAPI_DAMENG_REAL_CONFIG` 和上表的主机开关，运行 `node --test tests/dameng-real-service.test.mjs`。临时配置指向只读账号。测试表 `WORKBENCH.READ_FIXTURE` 的 ID 为 1，AMOUNT 为上述 DECIMAL(30,3)，PAYLOAD 为上述二进制。SQL Server 与 Oracle 的独立入口分别为 `tests/sqlserver-real-service.test.mjs` 和 `tests/oracle-real-service.test.mjs`。
+
+使用同一配置运行 `node tests/dameng-real-ui.mjs` 可从浏览器数据库表单查行、授权和撤销。构建本平台的桌面程序后，追加 `--desktop` 可复验打包版。双向 TLS 实例设置 `LOCALAPI_DAMENG_REQUIRE_CLIENT_CERT=1`，并在配置中提供 `clientCert` 与 `clientKey`，即可同时核对缺少客户端证书时的拒绝回执。可用 `DM8_UI_EVIDENCE` 指定查询结果截图目录。[Windows 双侧实测](visual/APIPOST-DATABASE-ACCEPTANCE.md#windows-达梦-dm8-实测)

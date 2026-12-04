@@ -206,8 +206,8 @@ try {
   const multiple = await rects();
   console.log("HTTP_DEBUG_PATH_MULTIPLE_GEOMETRY", JSON.stringify(multiple));
   near(multiple.rows[0].y, 270);
-  near(multiple.rows[1].y, 306);
-  near(multiple.rows[1].height, 36);
+  near(multiple.rows[1].y, 309);
+  near(multiple.rows[1].height, 40);
   const linkedGeometry = await table.evaluate((node) =>
     [...node.querySelectorAll("tbody tr[data-design-path-linked]")].map(
       (row) => {

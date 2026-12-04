@@ -81,8 +81,8 @@ try {
       document.querySelector("#project-select option[selected]")?.value === id,
     owner.id,
   );
-  const savedTab = page.getByRole("tab", { name: "已保存版本" });
-  const panel = page.getByRole("tabpanel", { name: "已保存版本" });
+  const savedTab = page.getByRole("tab", { name: "最近保存" });
+  const panel = page.getByRole("tabpanel", { name: "最近保存" });
   const search = page.getByRole("searchbox", { name: "按已保存接口名称筛选" });
   const select = (name) =>
     panel.getByRole("checkbox", { name: "选择 " + name, exact: true });
@@ -231,7 +231,11 @@ try {
   );
   await page.locator('.rail [data-page="trash"]').press("Enter");
   const restore = page.locator('[data-restore="fixture"]');
-  await save("explicit restore", restore);
+  await restore.press("Enter");
+  await save(
+    "explicit restore",
+    page.getByRole("button", { name: "确认恢复" }),
+  );
   const restored = await app.store.get(owner.id);
   assert.deepEqual(
     restored.requests.filter((row) => row.deletedAt).map((row) => row.id),

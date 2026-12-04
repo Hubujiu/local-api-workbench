@@ -252,6 +252,7 @@ try {
   assert.equal(await all("headers").count(), 1);
   const stale = await compose("Header").elementHandle();
   await request("preserved").click();
+  await mode("design").press("Enter");
   await stale.evaluate((node) =>
     node.dispatchEvent(
       new CompositionEvent("compositionend", { bubbles: true }),
@@ -260,6 +261,7 @@ try {
   assert.equal(await all("headers").count(), 1);
   assert.equal(await key("headers").inputValue(), existing.key);
   await request("authored").click();
+  await mode("design").press("Enter");
   assert.equal(await all("headers").count(), 1);
 
   await tab("Header").press("ArrowRight");
@@ -303,7 +305,7 @@ try {
   console.log("DESIGN_QUERY_EMPTY_MARKS", JSON.stringify(desktopQueryMarks));
   for (const [mark, y] of [
     [desktopQueryMarks.head, 588],
-    [desktopQueryMarks.row, 624],
+    [desktopQueryMarks.row, 626],
   ]) {
     assert.equal(mark.width, 16);
     assert.equal(mark.height, 16);
@@ -400,6 +402,7 @@ try {
     .getByRole("menuitemradio", { name: "boolean" })
     .elementHandle();
   await page.locator('[data-open-tab="preserved"]').press("Enter");
+  await mode("design").press("Enter");
   await tab("Query").press("Enter");
   await staleDraft.evaluate((node) => node.click());
   assert.equal(await draftType.innerText(), "string");
@@ -413,6 +416,7 @@ try {
   assert.equal(await draftEnabled.isChecked(), true);
   await request("preserved").click();
   await page.locator('[data-open-tab="authored"]').press("Enter");
+  await mode("design").press("Enter");
   await tab("Query").press("Enter");
   await chooseInteger();
   await draftRequired.press("Enter");
@@ -459,7 +463,10 @@ try {
   await add().press("Enter");
   assert.equal(await focus(compose("Query")), true);
   const narrow = await compose("Query").boundingBox();
-  assert(narrow.width > 20 && narrow.x >= 0 && narrow.x + narrow.width <= 430);
+  assert(
+    narrow.width > 20 && narrow.x >= 0 && narrow.x + narrow.width <= 430,
+    JSON.stringify(narrow),
+  );
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
     430,
@@ -467,6 +474,7 @@ try {
   assert.equal(await all("query").count(), 1);
   await capture("query-narrow");
   await page.locator('[data-open-tab="preserved"]').press("Enter");
+  await mode("design").press("Enter");
   await tab("Query").press("Enter");
   const compactCols = panel.locator(".design-empty-pair-columns");
   assert.equal(

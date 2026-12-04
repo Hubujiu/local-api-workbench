@@ -1,5 +1,7 @@
+import { uiEvidencePath } from "./ui-evidence-path.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
+import { preparePlanDraft } from "./plan-create-ui.mjs";
 function deferred() {
   let resolve;
   const promise = new Promise((r) => (resolve = r));
@@ -96,6 +98,7 @@ export async function exerciseExecutionWriteOwnership(page) {
   await createImportOwnershipFixture(page);
   await page.locator('.rail [data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Execution source");
   await page.locator("#url").fill("http://127.0.0.1:1/never-called");
   const id = await page.locator("#project-select").inputValue(),
@@ -183,13 +186,12 @@ export async function exerciseExecutionWriteOwnership(page) {
     );
   }
   await page.locator('[data-page="plans"]').click();
-  await page.locator("#new-plan").click();
-  await page.locator("#dialog #plan-name").fill("Owned execution plan");
+  await preparePlanDraft(page, "Owned execution plan");
   const [planResponse] = await Promise.all([
     page.waitForResponse(
       (r) => r.url() === endpoint + "/plans" && r.status() === 200,
     ),
-    page.locator("#dialog-save").click(),
+    page.locator("#save-plan-details").click(),
   ]);
   const planId = (await planResponse.json()).id;
   await page.locator("#dialog").waitFor({ state: "hidden" });
@@ -259,7 +261,7 @@ export async function exerciseExecutionWriteOwnership(page) {
   assert.equal(planRuns, 2);
   page.off("request", observe);
   await page.screenshot({
-    path: "/tmp/local-api-execution-write-ownership.png",
+    path: uiEvidencePath("local-api-execution-write-ownership.png"),
   });
   console.log("GUI_EXECUTION_WRITE_OWNERSHIP_PASS");
 }

@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 import { variableMapsFromRows } from "./variable-definitions.js";
 const esc = (value) =>
   String(value ?? "").replace(
@@ -32,11 +33,11 @@ export function mountVariableEditor(container, rows) {
   };
   const render = () => {
     page = Math.max(0, Math.min(page, Math.ceil(draft.length / pageSize) - 1));
-    container.innerHTML = `<p class="muted">值使用 JSON 格式，字符串需要双引号。确认后初始值独立保存；脚本只更新当前值。取消“设置当前值”不会回退初始值。移除行将在确认后删除整个变量。所有值仍保存在本地明文项目中。</p><div class="table-scroll"><table class="variable-table"><thead><tr><th>变量名</th><th>初始值</th><th>当前值</th><th>说明 / 操作</th></tr></thead><tbody>${draft
+    container.innerHTML = uiHTML`<p class="muted">值使用 JSON 格式，字符串需要双引号。确认后初始值独立保存；脚本只更新当前值。取消“设置当前值”不会回退初始值。移除行将在确认后删除整个变量。所有值仍保存在本地明文项目中。</p><div class="table-scroll"><table class="variable-table"><thead><tr><th>变量名</th><th>初始值</th><th>当前值</th><th>说明 / 操作</th></tr></thead><tbody>${draft
       .slice(page * pageSize, (page + 1) * pageSize)
       .map(
         (row, index) =>
-          `<tr data-variable-index="${page * pageSize + index}"><td><input data-variable-field="key" aria-label="变量名" maxlength="200" value="${esc(row.key)}">${row.initialExplicit ? "" : "<small>旧单值；确认后固定初始值</small>"}</td><td><textarea data-variable-field="initial" aria-label="初始值 JSON" spellcheck="false">${esc(row.initial)}</textarea></td><td><label><input type="checkbox" data-variable-field="currentSet" ${row.currentSet ? "checked" : ""}>设置当前值</label><textarea data-variable-field="current" aria-label="当前值 JSON" spellcheck="false" ${row.currentSet ? "" : "disabled"}>${esc(row.current)}</textarea></td><td><textarea data-variable-field="description" aria-label="变量说明" maxlength="4000">${esc(row.description)}</textarea><button type="button" data-variable-reset>恢复初始值</button><button type="button" data-variable-remove class="danger">移除</button></td></tr>`,
+          uiHTML`<tr data-variable-index="${page * pageSize + index}"><td><input data-variable-field="key" aria-label="变量名" maxlength="200" value="${esc(row.key)}">${row.initialExplicit ? "" : uiHTML("<small>旧单值；确认后固定初始值</small>")}</td><td><textarea data-variable-field="initial" aria-label="初始值 JSON" spellcheck="false">${esc(row.initial)}</textarea></td><td><label><input type="checkbox" data-variable-field="currentSet" ${row.currentSet ? "checked" : ""}>设置当前值</label><textarea data-variable-field="current" aria-label="当前值 JSON" spellcheck="false" ${row.currentSet ? "" : "disabled"}>${esc(row.current)}</textarea></td><td><textarea data-variable-field="description" aria-label="变量说明" maxlength="4000">${esc(row.description)}</textarea><button type="button" data-variable-reset>恢复初始值</button><button type="button" data-variable-remove class="danger">移除</button></td></tr>`,
       )
       .join(
         "",

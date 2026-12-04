@@ -4,10 +4,12 @@ import {
 } from "./execution-write-ownership-ui.mjs";
 import assert from "node:assert/strict";
 import { createImportOwnershipFixture } from "./project-import-ownership-ui.mjs";
+import { preparePlanDraft } from "./plan-create-ui.mjs";
 export async function exerciseVisualPlanStructure(page) {
   await createImportOwnershipFixture(page);
   await page.locator('[data-page="apis"]').click();
   await page.locator("#add-request").click();
+  await page.locator("#new-request").click();
   await page.locator("#request-name").fill("Structure snapshot source");
   await page
     .locator("#url")
@@ -27,9 +29,11 @@ export async function exerciseVisualPlanStructure(page) {
     .getByText("✓ 已保存", { exact: true })
     .waitFor();
   await page.locator('[data-page="plans"]').click();
-  await page.locator("#new-plan").click();
-  await page.locator("#dialog-save").click();
-  await page.locator("#dialog").waitFor({ state: "hidden" });
+  await preparePlanDraft(page, "Structure plan", {
+    sourceName: "Structure snapshot source",
+  });
+  await page.locator("#save-plan-details").click();
+  await page.locator("#run-plan").waitFor();
   await page.locator("#edit-plan").click();
   const original = JSON.parse(await page.locator("#modal-json").inputValue());
   // Define actual multiline request data before opening the separate structure editor.

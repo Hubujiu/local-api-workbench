@@ -131,6 +131,16 @@ test(
     );
     assert.equal(update.updated, 1);
     assert.equal(update.sync_items[0].target_id, id);
+    for (const base_path of [false, true]) {
+      for (const host_path of [false, true]) {
+        const flags = decode(
+          await call("sync_openapi", { ...input, base_path, host_path }),
+        );
+        assert.equal(flags.updated, 1);
+        assert.equal(flags.sync_items[0].target_id, id);
+        assert.equal(flags.sync_items[0].url, "/echo");
+      }
+    }
     const ignored = decode(
       await call("sync_openapi", { ...input, api_cover_mode: "ignore" }),
     );
@@ -139,7 +149,7 @@ test(
     const executed = decode(
       await call("execute_api", { project_id, target_id: id }),
     );
-    assert.equal(executed.status, "passed");
+    assert.equal(executed.status, "passed", JSON.stringify(executed.failed));
     assert.equal(hits, 1);
     assert.equal(
       (await app.store.get(project_id)).environments[0].variables.after,
@@ -150,7 +160,8 @@ test(
       { api_cover_mode: "clear" },
       { folder_id: "folder:missing" },
       { folder_id: "folder:" },
-      { base_path: true },
+      { base_path: "true" },
+      { host_path: 1 },
       { api_scripts: [{ method: "GET", url: "/missing" }] },
       {
         openapi: {

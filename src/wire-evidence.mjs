@@ -48,6 +48,7 @@ export function prepareWireExecution(project, input) {
         "port",
         "method",
         "body",
+        "bodyType",
         "completion",
         "templateMode",
         "sendEmptyMessage",

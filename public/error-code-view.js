@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -6,10 +7,10 @@ const esc = (value) =>
         c
       ],
   );
-export function errorCodeHTML(codes = []) {
+export function errorCodeHTML(codes = [], text = uiText) {
   if (!codes.length) return "";
   return (
-    '<section class="card error-code-document"><h2>状态码 / 错误码</h2><table><thead><tr><th>代码</th><th>说明</th></tr></thead><tbody>' +
+    `<section class="card error-code-document"><h2>${esc(text("状态码 / 错误码"))}</h2><table><thead><tr><th>${esc(text("代码"))}</th><th>${esc(text("说明"))}</th></tr></thead><tbody>` +
     codes
       .map(
         (item) =>
@@ -39,7 +40,9 @@ export function errorCodeMarkdown(codes = []) {
 }
 export function errorCodePanel(project) {
   return (
-    '<section class="card"><p>统一维护业务错误码及说明，当前接口文档会使用最新字典。已导出的静态文件需重新导出。</p><div class="toolbar"><button id="new-error-code" class="primary">新增错误码</button><button id="bulk-error-codes">批量编辑</button><button data-edit-resource="statusCodes">JSON 高级编辑</button></div><table><thead><tr><th>代码</th><th>说明</th><th>HTTP提示</th><th></th></tr></thead><tbody>' +
+    uiHTML(
+      '<section class="card"><p>统一维护业务错误码及说明，当前接口文档会使用最新字典。已导出的静态文件需重新导出。</p><div class="toolbar"><button id="new-error-code" class="primary">新增错误码</button><button id="bulk-error-codes">批量编辑</button><button data-edit-resource="statusCodes">JSON 高级编辑</button></div><table><thead><tr><th>代码</th><th>说明</th><th>HTTP提示</th><th></th></tr></thead><tbody>',
+    ) +
     (project.settings?.statusCodes || [])
       .map(
         (item, index) =>

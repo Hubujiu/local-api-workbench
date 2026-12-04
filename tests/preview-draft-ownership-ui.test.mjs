@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "../public/workbench-language.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -15,6 +16,8 @@ const handlers =
   ) + slice('  on("#bulk-error-codes",', '  on("#mock-builtins",');
 function harness(kind) {
   const build = new Function(
+    "uiHTML",
+    "uiText",
     "kind",
     `
  let project={id:'a',settings:{statusCodes:[{code:'old',label:'old'}]},parameterDictionary:[]},editVersion=0,modalRevision=0,busy=false,saving=false;
@@ -32,7 +35,7 @@ function harness(kind) {
  ${helper}\n${handlers}
  return {open(){handlers[kind==='codes'?'#bulk-error-codes':'#import-parameter-dictionary']()},submit:()=>callback(),capture:()=>callback,resolve:(index=0)=>pending.splice(index,1)[0].resolve(kind==='codes'?{codes:[{code:'new',label:'new'}]}:[{entry:{key:'x',type:'string'}}]),bad:()=>pending.shift().resolve({}),calls,fields,state:()=>project,edit(){editVersion++},switch(){project={id:'b',settings:{statusCodes:[]},parameterDictionary:[]}},close(){fields['#dialog'].open=false},failUnknown(){fail=Error('unknown')},failRejected(){fail=Error('rejected');fail.projectSaveRollback={owner:project,version:editVersion+1}}};`,
   );
-  return build(kind);
+  return build(uiHTML, uiText, kind);
 }
 for (const kind of ["codes", "dictionary"]) {
   for (const change of ["switch", "edit", "close", "open"])

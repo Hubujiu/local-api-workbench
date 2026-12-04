@@ -29,7 +29,8 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 #plan-environment-inspection::backdrop {
-  background: #27231582;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
 }
 #plan-environment-inspection > header {
   justify-content: flex-start;

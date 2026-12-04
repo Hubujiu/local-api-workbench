@@ -228,6 +228,7 @@ export function compileGrpcSchema(input) {
   const result = {
     methods,
     services,
+    schemaJSON: json,
     sha256: createHash("sha256").update(key).digest("hex"),
     loaded,
     unused,

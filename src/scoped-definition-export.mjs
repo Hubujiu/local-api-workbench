@@ -1,3 +1,5 @@
+import { directoryOpenAPIVersion } from "./directory-openapi-version.mjs";
+import { exportDirectoryProtocols } from "./directory-protocol-export.mjs";
 import {
   exportPostmanDefinition,
   POSTMAN_DEFINITION_FORMAT,
@@ -8,6 +10,7 @@ import { prepareDefinitionExportScope } from "./definition-export-scope.mjs";
 import { projectHistoryProjection } from "./request-definition-history.mjs";
 import { exportApipost } from "./apipost-export.mjs";
 import { exportApipostDirectory } from "./apipost-directory-export.mjs";
+import { exportOpenAPI } from "./core.mjs";
 import {
   MCP_PROJECT_DOCUMENT_BYTES,
   MCP_PROJECT_FRAME_BYTES,
@@ -31,7 +34,7 @@ const plain = (value) =>
 // Reusing the descriptor-safe JSON mechanism does not apply history quotas.
 export function scopedExportArguments(
   input,
-  { exporting = false, mcp = false } = {},
+  { exporting = false, mcp = false, allowOpenAPI = false } = {},
 ) {
   let value;
   try {
@@ -55,13 +58,25 @@ export function scopedExportArguments(
       : []),
   ]);
   if (Object.keys(value).some((key) => !allowed.has(key))) fail("未知参数");
-  if (!formats.includes(value.format)) fail("format 必须为已支持的定义格式");
+  const openAPI =
+    allowOpenAPI && ["openapi", "openapi31", "swagger2"].includes(value.format);
+  if (!formats.includes(value.format) && !openAPI)
+    fail("format 必须为已支持的定义格式");
   if (
     value.format === POSTMAN_DEFINITION_FORMAT &&
     (value.modelNameMode !== undefined || value.databaseMode !== undefined)
   )
     fail("Postman 定义不接受原生格式选项");
   if (!plain(value.selection)) fail("必须提供明确 selection");
+  if (
+    openAPI &&
+    (value.selection.mode !== "explicit" ||
+      !Array.isArray(value.selection.resources) ||
+      value.selection.resources.some((resource) => resource?.kind !== "api") ||
+      value.modelNameMode !== undefined ||
+      value.databaseMode !== undefined)
+  )
+    fail("Swagger 仅接受明确选中的 HTTP 定义");
   if (
     value.modelNameMode !== undefined &&
     !["namespaced", "preserve"].includes(value.modelNameMode)
@@ -158,13 +173,40 @@ function build(project, args) {
   // their own semantic and readback validation, without running user code.
   let document;
   try {
-    document = (
-      args.format === POSTMAN_DEFINITION_FORMAT
-        ? exportPostmanDefinition
-        : args.format === "apipost"
-          ? exportApipost
-          : exportApipostDirectory
-    )(prepared.project, options);
+    const individualProtocols =
+      args.selection.mode === "explicit" &&
+      args.selection.resources.some(({ kind }) =>
+        ["protocol", "grpc", "socketio"].includes(kind),
+      );
+    if (individualProtocols && args.format !== "apipost")
+      throw Error("此格式无法单独表示协议接口");
+    const convert = {
+      [POSTMAN_DEFINITION_FORMAT]: exportPostmanDefinition,
+      apipost: individualProtocols ? exportDirectoryProtocols : exportApipost,
+      "apipost-directory": exportApipostDirectory,
+      openapi: exportOpenAPI,
+      openapi31: exportOpenAPI,
+      swagger2: exportOpenAPI,
+    }[args.format];
+    document = convert(prepared.project, options);
+    if (["openapi", "openapi31", "swagger2"].includes(args.format)) {
+      document = directoryOpenAPIVersion(document, args.format);
+      const methods = new Set([
+        "get",
+        "put",
+        "post",
+        "delete",
+        "options",
+        "head",
+        "patch",
+        "trace",
+      ]);
+      const operations = Object.values(document.paths)
+        .flatMap((path) => Object.keys(path))
+        .filter((method) => methods.has(method));
+      if (operations.length !== prepared.project.requests.length)
+        throw Error("Swagger 无法分别表示选中的接口路径与方法");
+    }
   } catch {
     fail("所选资源或必需依赖无法保真转换为此定义格式；未生成文档");
   }
@@ -203,6 +245,17 @@ function build(project, args) {
         }
       : {}),
     warnings: [
+      ...(args.format === "apipost" &&
+      document.apis?.some((node) => node.target_type === "socketio")
+        ? [
+            "Apipost 单机版 2.0.1 手动导入文件时会跳过 Socket.IO。可在目录接口列表中逐条选择 Socket.IO，使用 Apipost 剪贴板迁移。",
+          ]
+        : []),
+      ...(["openapi", "openapi31", "swagger2"].includes(args.format)
+        ? [
+            "Swagger 文件包含接口规范及所需 Schema，环境和值、工作台辅助配置可能未写入。",
+          ]
+        : []),
       ...(args.format === POSTMAN_DEFINITION_FORMAT
         ? [
             "Postman 集合仅包含请求定义；环境及全局变量值未包含，占位符未解析，不能声称可独立重放。",
@@ -219,8 +272,12 @@ function build(project, args) {
   };
 }
 
-export function previewDefinitionExport(project, input, { mcp = false } = {}) {
-  const args = scopedExportArguments(input);
+export function previewDefinitionExport(
+  project,
+  input,
+  { mcp = false, allowOpenAPI = false } = {},
+) {
+  const args = scopedExportArguments(input, { allowOpenAPI });
   const output = build(project, args);
   // Preview promises deliverability, not merely a small metadata response.
   // The later request can use any permitted 256-byte ID; ASCII control bytes
@@ -230,8 +287,12 @@ export function previewDefinitionExport(project, input, { mcp = false } = {}) {
   return preview;
 }
 
-export function exportDefinitionSelection(project, input) {
-  const args = scopedExportArguments(input, { exporting: true });
+export function exportDefinitionSelection(
+  project,
+  input,
+  { allowOpenAPI = false } = {},
+) {
+  const args = scopedExportArguments(input, { exporting: true, allowOpenAPI });
   if (args.configRevision !== sourceMetadata(project).configRevision)
     fail("配置已变化，请重新预览");
   const output = build(project, args);

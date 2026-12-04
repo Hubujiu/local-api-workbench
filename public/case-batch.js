@@ -1,3 +1,4 @@
+import { copyProjectData } from "./project-data-copy.js";
 export function caseEvidence(result) {
   const bytes = new TextEncoder().encode(JSON.stringify(result)).byteLength;
   if (bytes <= 65536) return result;
@@ -39,6 +40,11 @@ export function caseEvidence(result) {
   };
 }
 
+/**
+ * @param {Array<Record<string, any>>} items
+ * @param {(item: Record<string, any>) => Promise<any>} execute
+ * @param {{shouldStop?: () => boolean, onProgress?: (progress: Record<string, any>) => void}} [options]
+ */
 export async function runCaseBatch(
   items,
   execute,
@@ -66,7 +72,7 @@ export async function runCaseBatch(
     if (sourceBytes > 4 * 1024 * 1024)
       throw Error("批次请求快照总量最多4MiB，请分批或单条运行");
   }
-  const snapshots = structuredClone(items),
+  const snapshots = copyProjectData(items),
     state = {
       total: snapshots.length,
       completed: 0,

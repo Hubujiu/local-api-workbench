@@ -22,8 +22,12 @@
   padding: 4px 12px;
 }
 body:not(.dark) #dialog:has(.project-create-form) #dialog-save {
-  border-color: #8a6b3c;
-  background: #8a6b3c;
+  border-color: var(--accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 88%, #ffffff) 0%,
+    var(--accent) 100%
+  );
 }
 #dialog:has(.project-create-form) #dialog-content {
   padding: 13px 19px 0;

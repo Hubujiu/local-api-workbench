@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { importIntoProject } from "./core.mjs";
+import { exportNativeFolderTasks } from "./native-folder-scripts.mjs";
 import { semanticRequest } from "./apipost-sample-export.mjs";
 import {
   resolveNativeInheritance,
@@ -29,19 +30,22 @@ export function applyNativeInheritanceExport(
         : intent.mode === "none"
           ? { type: "noauth" }
           : auth(intent.value);
-  const layer = (value) => ({
+  const layer = (value, scope) => ({
     ...(value.auth.mode === "absent" ? {} : { auth: authValue(value.auth) }),
     header: { parameter: rows(value.headers, "header") },
     query: { parameter: rows(value.query, "query") },
     cookie: { parameter: rows(value.cookies, "cookie") },
     body: { parameter: rows(value.form || [], "body") },
-    pre_tasks: [],
-    post_tasks: [],
+    pre_tasks: exportNativeFolderTasks(value.scripts, scope, "beforeScript"),
+    post_tasks: exportNativeFolderTasks(value.scripts, scope, "afterScript"),
   });
   document.global.global_param = layer(state.graph.projectLayer);
   const nodes = new Map(document.apis.map((n) => [n.target_id, n]));
   for (const folder of state.folders.values())
-    nodes.get(id("f", folder.path)).request = layer(folder.layer);
+    nodes.get(id("f", folder.path)).request = layer(
+      folder.layer,
+      id("f", folder.path),
+    );
   for (const request of project.requests) {
     const target = nodes.get(id("a", request.id)).request;
     const mode = request.nativeInheritance.authMode;

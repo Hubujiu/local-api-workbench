@@ -176,6 +176,8 @@ try {
   await integer.press("Enter");
   const detachedChoice = await option("boolean").elementHandle();
   await request("other").click();
+  await mode("design").press("Enter");
+  await designTab("Query").press("Enter");
   await detachedChoice.evaluate((node) => node.click());
   const imported = selectType("fixture_uuid", "string");
   await imported.press("Enter");
@@ -186,6 +188,8 @@ try {
   );
   assert.equal(await imported.isVisible(), true);
   await request("verification").click();
+  await mode("design").press("Enter");
+  await designTab("Query").press("Enter");
   assert.equal(await integer.isVisible(), true);
   await designTab("Header").press("Enter");
   assert.equal(await panel.locator(".design-query-required").count(), 0);

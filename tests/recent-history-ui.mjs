@@ -77,9 +77,14 @@ try {
   await page.locator('.rail [data-page="history"]').press("Enter");
   const workspace = page.locator(".recent-workspace");
   const http = workspace.getByRole("region", { name: "最近", exact: true });
+  const saved = http.getByRole("tab", { name: "最近保存", exact: true });
+  const sent = http.getByRole("tab", { name: "历史发送记录", exact: true });
+  assert.equal(await saved.getAttribute("aria-selected"), "true");
+  await sent.click();
+  const sentPanel = http.getByRole("tabpanel", { name: "历史发送记录" });
   const search = http.getByRole("searchbox", { name: "按发送记录名称筛选" });
   const count = http.getByRole("status");
-  const timeline = http.locator(".recent-history-timeline");
+  const timeline = sentPanel.locator(".recent-history-timeline");
   const rowNames = () =>
     timeline
       .locator(
@@ -102,7 +107,7 @@ try {
     "Verification",
     "Verification",
   ]);
-  assert(await workspace.locator("#protocol-history").isVisible());
+  assert.equal(await workspace.locator("#protocol-history").count(), 0);
   assert(!(await timeline.textContent()).includes("url-only-diagnostic"));
   const metrics = await http.evaluate((panel) => {
     const box = (selector) => {
@@ -112,10 +117,10 @@ try {
       return [x, y, width, height].map(Math.round);
     };
     return {
-      heading: box("#recent-sent-tab"),
+      heading: box(".recent-history-tabs"),
       query: box("#recent-history-query"),
-      day: box(".recent-history-day > summary"),
-      row: box(".recent-history-row"),
+      day: box("#recent-sent-panel .recent-history-day > summary"),
+      row: box("#recent-sent-panel .recent-history-row"),
     };
   });
   console.log("RECENT_HTTP_HISTORY_BOUNDS", JSON.stringify(metrics));
@@ -160,15 +165,19 @@ try {
 
   await page.setViewportSize({ width: 430, height: 760 });
   await http.locator('[data-history="second"]').press("Enter");
-  const detail = page.getByRole("dialog", {
-    name: "Verification",
-    exact: true,
-  });
-  const original = JSON.parse(
-    await detail.locator("#dialog-content pre").textContent(),
+  const detail = page.getByRole("dialog", { name: "预览", exact: true });
+  await detail.getByText("201", { exact: true }).waitFor();
+  await detail
+    .getByText(request.url + "?url-only-diagnostic", { exact: true })
+    .waitFor();
+  const response = detail.getByRole("tablist", { name: "响应详情" });
+  await response.getByRole("tab", { name: "Body" }).press("ArrowRight");
+  assert.equal(
+    await response
+      .getByRole("tab", { name: "Header" })
+      .getAttribute("aria-selected"),
+    "true",
   );
-  assert.equal(original.id, "second");
-  assert.equal(original.response.status, 201);
   assert(
     await detail.getByRole("button", { name: "导出", exact: true }).isEnabled(),
   );
@@ -185,11 +194,16 @@ try {
   );
   await Promise.all([
     reloaded,
-    http.locator("#history-project-reload").press("Enter"),
+    page.locator("header #history-project-reload").press("Enter"),
   ]);
   await page.waitForFunction(
-    () => document.querySelector("#recent-history-query")?.value === "",
+    () =>
+      document
+        .querySelector("#recent-saved-tab")
+        ?.getAttribute("aria-selected") === "true",
   );
+  await sent.click();
+  assert.equal(await search.inputValue(), "");
   assert.equal(await count.textContent(), "匹配 3 / 3 条记录");
   const after = await app.store.get(project.id);
   assert.deepEqual(after.history, before.history);

@@ -83,6 +83,68 @@ const deferred = () => {
   });
   return { promise, resolve, reject };
 };
+test("asynchronous recovery storage completes before creating or sending from a native tab", async () => {
+  for (const action of ["start", "send", "halfClose"]) {
+    const entered = deferred(),
+      saved = deferred();
+    const x = setup({
+      persistEvidence() {
+        entered.resolve();
+        return saved.promise;
+      },
+    });
+    if (action !== "start") {
+      x.state.session = view();
+      x.state.sessionId = "s1";
+    }
+    const operation = x.c[action]();
+    await entered.promise;
+    assert.equal(x.calls.length, 0);
+    saved.resolve(true);
+    await operation;
+    assert.equal(x.calls.length, 1);
+  }
+});
+test("leaving while native recovery storage is writing prevents a late dispatch", async () => {
+  for (const action of ["start", "send", "halfClose", "cancel"]) {
+    const entered = deferred(),
+      saved = deferred();
+    const x = setup({
+      persistEvidence() {
+        entered.resolve();
+        return saved.promise;
+      },
+    });
+    if (action !== "start") {
+      x.state.session = view();
+      x.state.sessionId = "s1";
+    }
+    const operation = x.c[action]();
+    await entered.promise;
+    invalidateGrpcStream(x.state);
+    saved.resolve(true);
+    await operation;
+    assert.equal(x.calls.length, 0);
+    assert.equal(x.state.uncertainStart, false);
+    assert.deepEqual(x.state.uncertainSessions, []);
+  }
+});
+test("cancelling while native storage is writing suppresses an unsent message", async () => {
+  const writes = [deferred(), deferred()];
+  let count = 0;
+  const x = setup({ persistEvidence: () => writes[count++]?.promise ?? true });
+  x.state.session = view();
+  x.state.sessionId = "s1";
+  const send = x.c.send(),
+    cancel = x.c.cancel();
+  assert.equal(x.calls.length, 0);
+  for (const write of writes) write.resolve(true);
+  await Promise.all([send, cancel]);
+  assert.deepEqual(
+    x.calls.map(([url]) => url),
+    ["grpc-sessions/s1/cancel"],
+  );
+});
 test("start uses saved definition, optional server initial, transient credentials", async () => {
   const x = setup();
   x.state.metadata = '[{"key":"auth","value":"secret"}]';

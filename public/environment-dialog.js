@@ -1,3 +1,4 @@
+import { uiHTML, uiText } from "./workbench-language.js";
 import { variableRows } from "./variable-definitions.js";
 import { icon } from "./icons.js";
 const esc = (value) =>
@@ -19,16 +20,16 @@ export function environmentDialogShell(
 ) {
   const current = environment?.id;
   const currentPage = (active) => (active ? 'aria-current="page"' : "");
-  return `<div class="environment-dialog${workspace ? " environment-dialog--workspace" : ""}${section === "cookies" ? " environment-dialog--cookies" : ""}">
+  return uiHTML`<div class="environment-dialog${workspace ? " environment-dialog--workspace" : ""}${section === "cookies" ? " environment-dialog--cookies" : ""}">
     <aside class="environment-dialog-nav" aria-label="环境设置导航">
       <p class="environment-section-label">全局</p>
-      <button data-env-section="cookies" ${currentPage(section === "cookies")}><span class="environment-nav-icon cookie">${icon("◷")}</span>Cookie管理器</button>
+      <button data-env-section="cookies" ${currentPage(section === "cookies")}><span class="environment-nav-icon cookie">${icon("cookie")}</span>Cookie管理器</button>
       <button data-env-section="parameters" ${currentPage(section === "parameters")}><span class="environment-nav-icon">${icon("☷")}</span>全局参数</button>
       <button data-env-section="globals" ${currentPage(section === "globals")}><span class="environment-nav-icon global">${icon("⇄")}</span>全局变量</button>
       <p class="environment-section-label">环境管理</p>
       <div class="environment-list">${project.environments.map((item) => `<button data-env-open="${esc(item.id)}" ${currentPage(section === "environment" && item.id === current)}><span class="environment-nav-icon">${icon("☷")}</span><span>${esc(item.name)}</span></button>`).join("")}
-      ${section === "environment" && !environment ? '<button aria-current="page" data-env-current><span class="environment-nav-icon">' + icon("☷") + "</span><span>新建环境</span></button>" : ""}</div>
-      <button class="environment-create" data-env-new>${workspace ? "＋ 新建环境" : "新建环境"}</button>
+      ${section === "environment" && !environment ? '<button aria-current="page" data-env-current><span class="environment-nav-icon">' + icon("☷") + uiHTML("</span><span>新建环境</span></button>") : ""}</div>
+      <button class="environment-create" data-env-new>${uiText(workspace ? "＋ 新建环境" : "新建环境")}</button>
     </aside>
     ${content}
     ${actions}
@@ -45,13 +46,13 @@ export function environmentDialogHTML(
     workspace,
     section: "environment",
     actions: '<button type="button" id="environment-save-stay">保存</button>',
-    content: `
+    content: uiHTML`
     <section class="environment-dialog-main">
       <p class="environment-dialog-notice">您可以在请求参数或者接口URL中引用环境变量，引用方法：{{ 变量名 }}</p>
       <label for="${environment ? "edit-env-name" : "env-name"}">环境名称</label>
       <input id="${environment ? "edit-env-name" : "env-name"}" value="${esc(environment?.name || "")}" placeholder="新建环境" autocomplete="off">
       <div class="environment-service-heading"><span>服务（前置URL）</span><button data-env-services>管理服务</button></div>
-      <div class="environment-table-wrap"><table class="environment-service-table"><thead><tr><th>服务名</th><th>前置URL</th></tr></thead><tbody>${(project.servers || []).map((server) => `<tr><td>${esc(server.name)}</td><td>${esc(environment?.serverUrls?.[server.id] || "未配置")}</td></tr>`).join("") || '<tr><td colspan="2" class="environment-service-empty">暂无共享服务</td></tr>'}</tbody></table></div>
+      <div class="environment-table-wrap"><table class="environment-service-table"><thead><tr><th>服务名</th><th>前置URL</th></tr></thead><tbody>${(project.servers || []).map((server) => `<tr><td>${esc(server.name)}</td><td>${esc(environment?.serverUrls?.[server.id] || "未配置")}</td></tr>`).join("") || uiHTML('<tr><td colspan="2" class="environment-service-empty">暂无共享服务</td></tr>')}</tbody></table></div>
       <div class="environment-variable-heading"><label for="environment-variable-search">环境变量</label><input id="environment-variable-search" type="search" placeholder="搜索变量名、描述" aria-label="搜索环境变量"></div>
       <div class="environment-table-wrap"><table class="environment-value-table"><thead><tr><th>变量名</th><th>变量值 <small title="使用 JSON 格式保留字符串、数字和对象类型">JSON</small></th><th>描述</th></tr></thead><tbody id="environment-variable-rows"></tbody></table></div>
       <button type="button" class="environment-add-variable" id="environment-variable-add">添加变量</button>
@@ -61,14 +62,15 @@ export function environmentDialogHTML(
   });
 }
 export function cookieManagerHTML(state, { workspace = false } = {}) {
-  const warning =
-    '<p class="notice">Cookie明文仅存当前电脑，按项目与环境隔离，Cookie库不进入项目备份，但请求/响应历史可能含Cookie，分享前请检查。开启后自动保存/发送匹配Cookie，并覆盖请求里手工填写的Cookie。此处操作立即生效，关闭窗口不撤销。</p><p id="cookie-error" class="failed" role="alert"></p>';
-  const actions = `<button id="cookie-toggle">${state.enabled ? "关闭自动Cookie" : "开启自动Cookie"}</button><button id="cookie-refresh">重新加载</button><button id="cookie-clear">清空当前环境Cookie</button>`;
-  const status = `<p>状态：${state.enabled ? "已开启" : "已关闭"} · ${state.cookies.length}/500</p>`;
-  const table = `<div class="cookie-table"><table><thead><tr><th>名称</th><th>值</th><th>域 / 路径</th><th>属性</th><th></th></tr></thead><tbody>${state.cookies.map((c, i) => `<tr><td>${esc(c.key)}</td><td><input type="password" readonly value="${esc(c.value)}" aria-label="Cookie值"></td><td>${esc(c.domain)}<br>${esc(c.path)}</td><td>${c.secure ? "Secure " : ""}${c.httpOnly ? "HttpOnly " : ""}${c.hostOnly ? "HostOnly" : ""}</td><td><button data-cookie-edit="${i}">编辑</button><button data-cookie-remove="${i}">删除</button></td></tr>`).join("")}</tbody></table></div>`;
-  const edit = `<label for="cookie-url">来源URL（HTTP/HTTPS）</label><input id="cookie-url" placeholder="https://api.example.test/"><label for="cookie-line">Set-Cookie（同域、同路径、同名会覆盖；更改身份会新增）</label>${workspace ? '<input id="cookie-line" type="password" autocomplete="off" placeholder="name=value; Path=/; Secure">' : '<textarea id="cookie-line" placeholder="name=value; Path=/; Secure"></textarea>'}<button id="cookie-set">保存Cookie</button>`;
+  const warning = uiHTML(
+    '<p class="notice">Cookie明文仅存当前电脑，按项目与环境隔离，Cookie库不进入项目备份，但请求/响应历史可能含Cookie，分享前请检查。开启后自动保存/发送匹配Cookie，并覆盖请求里手工填写的Cookie。此处操作立即生效，关闭窗口不撤销。</p><p id="cookie-error" class="failed" role="alert"></p>',
+  );
+  const actions = uiHTML`<button id="cookie-toggle">${state.enabled ? "关闭自动Cookie" : "开启自动Cookie"}</button><button id="cookie-refresh">重新加载</button><button id="cookie-clear">清空当前环境Cookie</button>`;
+  const status = uiHTML`<p>状态：${uiText(state.enabled ? "已开启" : "已关闭")} · ${state.cookies.length}/500</p>`;
+  const table = uiHTML`<div class="cookie-table"><table><thead><tr><th>名称</th><th>值</th><th>域 / 路径</th><th>属性</th><th></th></tr></thead><tbody>${state.cookies.map((c, i) => uiHTML`<tr><td>${esc(c.key)}</td><td><input type="password" readonly value="${esc(c.value)}" aria-label="Cookie值"></td><td>${esc(c.domain)}<br>${esc(c.path)}</td><td>${c.secure ? "Secure " : ""}${c.httpOnly ? "HttpOnly " : ""}${c.hostOnly ? "HostOnly" : ""}</td><td><button data-cookie-edit="${i}">编辑</button><button data-cookie-remove="${i}">删除</button></td></tr>`).join("")}</tbody></table></div>`;
+  const edit = uiHTML`<label for="cookie-url">来源URL（HTTP/HTTPS）</label><input id="cookie-url" placeholder="https://api.example.test/"><label for="cookie-line">Set-Cookie（同域、同路径、同名会覆盖；更改身份会新增）</label>${workspace ? '<input id="cookie-line" type="password" autocomplete="off" placeholder="name=value; Path=/; Secure">' : '<textarea id="cookie-line" placeholder="name=value; Path=/; Secure"></textarea>'}<button id="cookie-set">保存Cookie</button>`;
   if (!workspace) return warning + actions + status + table + edit;
-  return `${warning}<div class="environment-cookie-actions">${actions}</div>${status}<details id="environment-cookie-add"><summary>添加 Cookie</summary>${edit}</details>${state.cookies.length ? table : '<div class="environment-cookie-empty"><p>暂无 Cookie</p></div>'}`;
+  return uiHTML`${warning}<div class="environment-cookie-actions">${actions}</div>${status}<details id="environment-cookie-add"><summary>添加 Cookie</summary>${edit}</details>${state.cookies.length ? table : uiHTML('<div class="environment-cookie-empty"><p>暂无 Cookie</p></div>')}`;
 }
 
 export function mountEnvironmentDialog(container, environment) {
@@ -115,10 +117,12 @@ export function mountEnvironmentDialog(container, environment) {
       rows
         .map(
           (row, index) =>
-            `<tr data-environment-row="${index}"><td><input data-env-key aria-label="变量名" value="${esc(row.key)}" maxlength="200"></td><td><input data-env-value aria-label="变量值 JSON" value="${esc(row.value)}" spellcheck="false"></td><td><span>${esc(environment?.variableDefinitions?.[row.key]?.description || "")}</span><button type="button" data-env-remove aria-label="移除当前值 ${esc(row.key)}">移除</button></td></tr>`,
+            uiHTML`<tr data-environment-row="${index}"><td><input data-env-key aria-label="变量名" value="${esc(row.key)}" maxlength="200"></td><td><input data-env-value aria-label="变量值 JSON" value="${esc(row.value)}" spellcheck="false"></td><td><span>${esc(environment?.variableDefinitions?.[row.key]?.description || "")}</span><button type="button" data-env-remove aria-label="移除当前值 ${esc(row.key)}">移除</button></td></tr>`,
         )
         .join("") ||
-      '<tr class="environment-empty-row"><td colspan="3">暂无环境变量</td></tr>';
+      uiHTML(
+        '<tr class="environment-empty-row"><td colspan="3">暂无环境变量</td></tr>',
+      );
     for (const element of body.querySelectorAll("[data-environment-row]")) {
       const index = Number(element.dataset.environmentRow);
       element.querySelector("[data-env-key]").oninput = (event) => {

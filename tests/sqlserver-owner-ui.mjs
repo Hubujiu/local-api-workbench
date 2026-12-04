@@ -1,3 +1,4 @@
+import { chromiumExecutable } from "./helpers/chromium-executable.mjs";
 // Actual Chromium + Workbench server. No SQL Server service or invented query success.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -24,9 +25,7 @@ const secret = "INERT_GUI_SQLSERVER_PASSWORD_9210";
 const secrets = [secret];
 try {
   browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_BUNDLED
-      ? undefined
-      : process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+    executablePath: chromiumExecutable,
     headless: true,
     args: ["--no-sandbox"],
   });
@@ -211,11 +210,6 @@ try {
       await page.locator("#mcp-" + name).check();
     await page.locator(`[data-mcp-project="${projectId}"]`).check();
     await page.locator("#dialog-save").click();
-    await page
-      .locator("#dialog-title")
-      .getByText("MCP 连接配置", { exact: true })
-      .waitFor();
-    await page.getByRole("button", { name: "关闭", exact: true }).click();
     await page.locator("#dialog").waitFor({ state: "hidden" });
     const field = (name) => page.locator(`#mcp-db-form [name="${name}"]`);
     await field("type").selectOption("oracle");

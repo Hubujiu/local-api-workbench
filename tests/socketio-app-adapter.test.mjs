@@ -1,4 +1,5 @@
 import test from "node:test";
+import { protocolOrganization } from "../public/protocol-organization.js";
 import { createDebugExampleDrafts } from "../public/http-debug-examples.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -10,6 +11,11 @@ import {
   createSocketIOController,
   invalidateSocketIO,
 } from "../public/socketio-workbench.js";
+import {
+  encodeSocketIOEvidence,
+  markSocketIOEvidenceUnavailable,
+  readSocketIOEvidence,
+} from "../public/socketio-session-model.js";
 const source = (
   await readFile(new URL("../public/app.js", import.meta.url), "utf8")
 ).replaceAll("\r\n", "\n");
@@ -61,14 +67,21 @@ function harness() {
     "selectSocketIO",
     "createSocketIOController",
     "invalidateSocketIO",
+    "encodeSocketIOEvidence",
+    "readSocketIOEvidence",
+    "markSocketIOEvidenceUnavailable",
     "storage",
+    "protocolOrganization",
     `
  let project={id:'p',settings:{socketioDefinitions:[${JSON.stringify(definition)}]}},editVersion=0,page='socketio',busy=false,saving=false,dirty=false,controller,options;
  const $=()=>({}),uid=()=> 'definition',confirm=()=>true;
+ const visibleExtraTab=()=>null;
  const sessionStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
  const bindSocketIO=(_,o)=>{options=o;controller=createSocketIOController(o)};
  const render=()=>bindSocketIOWorkbench();
- const mark=()=>{editVersion++;dirty=true};const save=async()=>{dirty=false};const rollbackProjectSave=()=>{};
+ const mark=()=>{editVersion++;dirty=true};
+ const save=async()=>{const owner=project;project=structuredClone(project);dirty=false;return {owner,applied:project,version:editVersion}};
+ const rollbackProjectSave=()=>{};
  ${block}
  syncSocketIOWorkbench();selectSocketIO(socketioWorkbenchState,project.settings.socketioDefinitions[0]);bindSocketIOWorkbench();
  return {get controller(){return controller},get options(){return options},get state(){return socketioWorkbenchState},leave(){page='apis';syncSocketIOWorkbench()},edit(){editVersion++},get busy(){return busy},project:()=>project,restore(){const s=createSocketIOState();restoreSocketIOEvidence('p',s);return s}};
@@ -87,7 +100,11 @@ function harness() {
       selectSocketIO,
       createSocketIOController,
       invalidateSocketIO,
+      encodeSocketIOEvidence,
+      readSocketIOEvidence,
+      markSocketIOEvidenceUnavailable,
       storage,
+      protocolOrganization,
     ),
   };
 }

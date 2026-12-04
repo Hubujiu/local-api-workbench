@@ -61,6 +61,7 @@ export async function exercisePlanHistoryRefreshUI(browserContext) {
           assert.equal(baseline.runs.length, 0);
           await page.locator('.rail [data-page="apis"]').click();
           await page.locator("#add-request").click();
+          await page.locator("#new-request").click();
           await page.locator("#request-name").fill(draft);
           await page.locator('header button[data-page="plans"]').click();
           await page.locator('[data-plan-tab="runs"]').click();

@@ -1,7 +1,8 @@
+import { uiHTML } from "./workbench-language.js";
 import { icon } from "./icons.js";
 
 export function projectTopMenu(disabled) {
-  return `<button type="button" id="new-project" class="ghost" aria-haspopup="dialog" aria-controls="project-top-menu" aria-expanded="false"${disabled ? " disabled" : ""}>＋ 新建/导入项目</button><section id="project-top-menu" popover role="dialog" aria-label="新建或导入项目"><button type="button" id="project-menu-create">${icon("copy-request")}新建项目</button><button type="button" id="project-menu-import">${icon("folder")}导入项目</button></section>`;
+  return uiHTML`<button type="button" id="new-project" class="ghost" aria-label="＋ 新建/导入项目" aria-haspopup="dialog" aria-controls="project-top-menu" aria-expanded="false"${disabled ? " disabled" : ""}> <span class="project-top-new-caption">＋ 新建/导入项目</span><span class="project-top-new-symbol" aria-hidden="true">${icon("add")}</span></button><section id="project-top-menu" popover role="dialog" aria-label="新建或导入项目"><button type="button" id="project-menu-create">${icon("copy-request")}新建项目</button><button type="button" id="project-menu-import">${icon("folder")}导入项目</button></section>`;
 }
 
 export function bindProjectTopMenu(trigger, panel, allowed) {

@@ -10,14 +10,22 @@ import {
   assertNativeFolderMove,
 } from "./native-folder-lifecycle.mjs";
 import { isDeepStrictEqual } from "node:util";
-import { moveFolderTree } from "../public/folder-tree.js";
+import { nativeFolderScripts } from "./native-folder-scripts.mjs";
+import { moveFolderTree, setFolderDisplayName } from "../public/folder-tree.js";
 import {
   validateResourceJSON,
   deleteAPIResources,
 } from "./api-resource-lifecycle.mjs";
 import { importApipostAuth, importApipostRows } from "./apipost-import.mjs";
-import { validateGlobalParameters } from "../public/global-parameters.js";
+import {
+  directoryParameterTypes,
+  validateGlobalParameters,
+} from "../public/global-parameters.js";
 import { validateSharedAuthSettings } from "../public/shared-auth.js";
+import {
+  validateSharedScriptSettings,
+  scriptStages,
+} from "../public/shared-scripts.js";
 
 const kinds = ["headers", "query", "cookies", "form"];
 const sourceKinds = {
@@ -103,9 +111,7 @@ function rows(value, kind) {
       fields(row.schema, ["type"], "参数schema");
       if (
         row.schema.type !== undefined &&
-        !["string", "integer", "number", "boolean", "array", "object"].includes(
-          row.schema.type,
-        )
+        !directoryParameterTypes.includes(row.schema.type)
       )
         fail("参数schema类型无效");
     }
@@ -128,8 +134,10 @@ function auth(value) {
     validateSharedAuthSettings({ globalAuth: value.value });
   } else if (value.value !== undefined) fail("非own认证不能携带提供方字段");
 }
-function layer(value) {
-  fields(value, ["auth", ...kinds], "层定义");
+export function validateNativeInheritanceLayer(value) {
+  fields(value, ["auth", "scripts", ...kinds], "层定义");
+  if (value.scripts !== undefined)
+    validateSharedScriptSettings({ globalScripts: value.scripts });
   auth(value.auth);
   for (const kind of kinds)
     rows(kind === "form" && value[kind] === undefined ? [] : value[kind], kind);
@@ -144,7 +152,17 @@ function sourceAuth(value) {
   auth(result);
   return result;
 }
-function sourceLayer(request = {}, shared = false, snapshotRows = false) {
+export function nativeSourceLayer(
+  request = {},
+  shared = false,
+  snapshotRows = false,
+  { folderScripts = false } = {},
+) {
+  let scripts;
+  if (folderScripts) {
+    scripts = nativeFolderScripts(request);
+    if (scripts) request = { ...request, pre_tasks: [], post_tasks: [] };
+  }
   fields(
     request,
     [
@@ -179,7 +197,10 @@ function sourceLayer(request = {}, shared = false, snapshotRows = false) {
       request.cookie?.cookie_encode !== undefined)
   )
     fail("preserve首片不保留父层Query或Cookie编码开关");
-  const result = { auth: sourceAuth(request.auth) };
+  const result = {
+    auth: sourceAuth(request.auth),
+    ...(scripts ? { scripts } : {}),
+  };
   for (const kind of kinds) {
     const block = request[sourceKinds[kind]];
     if (
@@ -264,7 +285,7 @@ function sourceLayer(request = {}, shared = false, snapshotRows = false) {
       for (const row of result[kind]) rows([row], kind);
     } else rows(result[kind], kind);
   }
-  if (!snapshotRows) layer(result);
+  if (!snapshotRows) validateNativeInheritanceLayer(result);
   return result;
 }
 function formContract(request, layers) {
@@ -367,7 +388,7 @@ export function prepareNativeInheritanceSource(
   const graph = {
     version: 1,
     sourceProjectId: source.project_id,
-    projectLayer: sourceLayer(source.global.global_param, true),
+    projectLayer: nativeSourceLayer(source.global.global_param, true),
     folders: [],
     bindings: [],
   };
@@ -433,10 +454,11 @@ export function prepareNativeInheritanceSource(
       !["0", "1"].includes(String(node.server_id))
     )
       fail("目录服务覆盖不支持");
-    const own = sourceLayer(
+    const own = nativeSourceLayer(
       node.request,
       node.target_type === "folder",
       snapshotRows && node.target_type === "api",
+      { folderScripts: node.target_type === "folder" },
     );
     if (node.target_type === "folder") {
       graph.folders.push({
@@ -521,7 +543,8 @@ export function validateNativeInheritanceProject(project) {
   );
   if (graph.version !== 1) fail("图版本不支持");
   identifier(graph.sourceProjectId);
-  layer(graph.projectLayer);
+  validateNativeInheritanceLayer(graph.projectLayer);
+  if (graph.projectLayer.scripts !== undefined) fail("原生脚本仅支持目录层");
   if (
     !Array.isArray(graph.folders) ||
     graph.folders.length > 100 ||
@@ -554,7 +577,7 @@ export function validateNativeInheritanceProject(project) {
       [".", "..", "__proto__", "constructor", "prototype"].includes(f.name)
     )
       fail("目录身份无效");
-    layer(f.layer);
+    validateNativeInheritanceLayer(f.layer);
     folders.set(f.sourceId, f);
   }
   function ancestry(parentId) {
@@ -662,7 +685,7 @@ export function validateNativeInheritanceProject(project) {
 export function resolveNativeInheritance(
   project,
   request,
-  { allowFrozen = false } = {},
+  { allowFrozen = false, includeSharedScripts = true } = {},
 ) {
   const state = validateNativeInheritanceProject(project);
   if (!state) {
@@ -743,6 +766,29 @@ export function resolveNativeInheritance(
     result.inheritGlobalParameters =
     result.inheritSharedScripts =
       false;
+  if (includeSharedScripts) {
+    const folders = state.ancestry(b.parentId);
+    for (const [phase, field] of [
+      ["before", "sharedBeforeScripts"],
+      ["after", "sharedAfterScripts"],
+    ]) {
+      const codeField = phase + "Script";
+      const stages = folders
+        .filter(
+          (folder) =>
+            folder.layer.scripts?.enabled !== false &&
+            folder.layer.scripts?.[codeField]?.trim(),
+        )
+        .map((folder, index) => ({
+          name: "folder:" + index + ":" + folder.path.slice(-170),
+          code: folder.layer.scripts[codeField],
+        }));
+      if (!stages.length) continue;
+      result.inheritSharedScripts = true;
+      result[field] = stages;
+      scriptStages(result, phase);
+    }
+  }
   for (const flag of snapshots) result[flag] = true;
   return result;
 }
@@ -750,9 +796,66 @@ export function resolveNativeInheritance(
 // Explicit owner operations preserve identities; generic project saves remain
 // unable to detach or replace a graph. Recomputed again against locked storage.
 export function editNativeInheritance(project, operation, context = {}) {
-  validateResourceJSON(operation, 4096);
+  validateResourceJSON(operation, 4 * 1024 * 1024);
+  if (operation?.type !== "edit-folder") validateResourceJSON(operation, 4096);
   const state = validateNativeInheritanceProject(project);
   if (!state) fail("当前项目没有可编辑的继承图");
+  if (operation?.type === "edit-folder") {
+    fields(
+      operation,
+      [
+        "type",
+        "sourceId",
+        "parentId",
+        "name",
+        "displayName",
+        "description",
+        "layer",
+      ],
+      "目录编辑",
+    );
+    const original = state.folders.get(operation.sourceId);
+    if (
+      project.archived ||
+      !original ||
+      state.inactiveFolders.has(original.sourceId)
+    )
+      fail("需要当前项目中的活动目录");
+    const samePath =
+      original.parentId === operation.parentId &&
+      original.name === operation.name;
+    const next = samePath
+      ? structuredClone(project)
+      : editNativeInheritance(
+          project,
+          {
+            type: "move-folder",
+            sourceId: original.sourceId,
+            parentId: operation.parentId,
+            name: operation.name,
+          },
+          context,
+        );
+    const folder = next.settings.nativeInheritance.folders.find(
+      (item) => item.sourceId === original.sourceId,
+    );
+    if (operation.displayName !== undefined)
+      setFolderDisplayName(next.settings, folder.path, operation.displayName);
+    if (operation.layer !== undefined) {
+      validateNativeInheritanceLayer(operation.layer);
+      folder.layer = structuredClone(operation.layer);
+    }
+    if (operation.description !== undefined) {
+      if (typeof operation.description !== "string") fail("目录说明必须是文本");
+      if (operation.description)
+        (next.settings.folderDescriptions ??= {})[folder.path] =
+          operation.description;
+      else if (next.settings.folderDescriptions)
+        delete next.settings.folderDescriptions[folder.path];
+    }
+    validateNativeInheritanceProject(next);
+    return next;
+  }
   if (["recycle-folder", "restore-folder"].includes(operation?.type)) {
     fields(
       operation,
@@ -855,6 +958,8 @@ export function editNativeInheritance(project, operation, context = {}) {
       fail("不能移入自己的子目录");
     const destination = parentPath ? parentPath + "/" + name : name;
     next = moveFolderTree(project, folder.path, destination);
+    if (name !== folder.name)
+      setFolderDisplayName(next.settings, destination, name);
     const graph = next.settings.nativeInheritance;
     const moved = graph.folders.find((f) => f.sourceId === folder.sourceId);
     moved.name = name;

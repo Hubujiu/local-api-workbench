@@ -1,3 +1,4 @@
+import { putProtocolTrash } from "./protocol-trash.mjs";
 import { isDeepStrictEqual } from "node:util";
 import {
   activeAPIFolders,
@@ -121,6 +122,23 @@ export function restoreAPIResources(project, batchId, { restoredAt } = {}) {
     if (occupied.has(document.id)) fail("文档ID已占用：" + document.id);
     if (document.deletedAt) fail("批次文档快照不是活动定义：" + document.id);
   }
+  const protocols = batch.protocolDefinitions || [];
+  for (const { definition, tcpWorkspaces } of protocols) {
+    if (occupied.has(definition.id)) fail("协议ID已占用：" + definition.id);
+    if (
+      tcpWorkspaces?.parentId &&
+      !(project.protocols || []).some(
+        (item) => item.type === "tcp" && item.id === tcpWorkspaces.parentId,
+      ) &&
+      !protocols.some(
+        (item) =>
+          item.kind === "tcp" && item.definition.id === tcpWorkspaces.parentId,
+      )
+    )
+      fail("原TCP客户端已不存在");
+    if (!selected.has(definition.id) && !selected.has(tcpWorkspaces?.parentId))
+      fail("协议不属于选中资源");
+  }
   const members = [...requests, ...batch.documents];
   if (members.some((item) => !selected.has(item.id) && !affected(item.folder)))
     fail("批次成员已移出选中目录");
@@ -153,7 +171,11 @@ export function restoreAPIResources(project, batchId, { restoredAt } = {}) {
       if (!available.has(ancestor)) fail("原父目录已不存在：" + ancestor);
     }
   };
-  for (const item of members) requireFolder(item.folder);
+  for (const item of [
+    ...members,
+    ...protocols.map((entry) => entry.definition),
+  ])
+    requireFolder(item.folder);
   for (const path of batch.folderPaths) requireFolder(path);
   for (const [kind, map] of Object.entries(batch.folderSettings))
     for (const path of Object.keys(map))
@@ -162,6 +184,7 @@ export function restoreAPIResources(project, batchId, { restoredAt } = {}) {
 
   // No mutation occurs until every member and directory has been checked.
   const draft = structuredClone(project);
+  putProtocolTrash(draft, protocols);
   const ids = new Set(batch.requestIds);
   for (const item of draft.requests || [])
     if (ids.has(item.id)) delete item.deletedAt;

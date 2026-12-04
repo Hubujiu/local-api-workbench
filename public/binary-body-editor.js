@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const fileLimit = 6 * 1024 * 1024;
 const metadataNotice =
   "此正文含有导入或动态模板，不能直接替换或切换 Binary。请保留原定义，或新建不含模板的接口。";
@@ -23,9 +24,9 @@ export function prepareBinaryBodyChange(request, nextType) {
 
 export function binaryBodyHTML(request, { debug, icon }) {
   const locked = protectedBody(request);
-  return `<section class="binary-body-editor${debug ? " debug-binary-body" : ""}" aria-label="二进制请求体">${
+  return uiHTML`<section class="binary-body-editor${debug ? " debug-binary-body" : ""}" aria-label="二进制请求体">${
     debug && !locked
-      ? `<label class="binary-body-upload"><span aria-hidden="true">${icon("upload-body")}</span><span>上传文件</span><input type="file" aria-label="上传文件" aria-describedby="binary-body-local-note binary-body-note"></label><span id="binary-body-local-note" hidden>读取本地文件，只更新当前接口草稿，不会自动保存或发送。</span>`
+      ? uiHTML`<label class="binary-body-upload"><span aria-hidden="true">${icon("upload-body")}</span><span>上传文件</span><input type="file" aria-label="上传文件" aria-describedby="binary-body-local-note binary-body-note"></label><span id="binary-body-local-note" hidden>读取本地文件，只更新当前接口草稿，不会自动保存或发送。</span>`
       : ""
   }<div class="binary-body-controls"><p id="binary-body-note"${locked ? "" : ' role="status"'}>${
     locked ? metadataNotice : request.body ? "已载入二进制请求体" : ""

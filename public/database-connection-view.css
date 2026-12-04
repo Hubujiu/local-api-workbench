@@ -66,6 +66,23 @@
   margin: 0 0 10px;
   font-size: calc(14 * var(--app-type-unit));
 }
+#db-ssh-settings {
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.database-ssh-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#db-ssh-fields {
+  margin-top: 10px;
+}
+#db-ssh-settings[hidden],
+#db-ssh-fields[hidden],
+#db-ssh-fields [hidden] {
+  display: none;
+}
 .database-query-section {
   margin-top: 14px;
 }

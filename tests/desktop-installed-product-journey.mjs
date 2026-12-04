@@ -68,6 +68,13 @@ const profile = path.join(root, "synthetic-profile");
 const evidence = path.join(root, "evidence");
 await mkdir(profile);
 await mkdir(evidence);
+await writeFile(
+  path.join(profile, "workbench-ui.json"),
+  JSON.stringify({
+    "desktop-close-mode": "quit",
+    "desktop-close-remember": "true",
+  }),
+);
 const { _electron: electron } = await import(
   "../packaging/windows-msi/journey-tools/node_modules/playwright/index.mjs"
 );
@@ -222,6 +229,13 @@ async function launch(item, generation, foreign) {
   );
   assert.equal(pkg.version, item.version);
   const executable = path.join(target, "LocalAPI.exe");
+  const native = await stat(path.join(target, "resources/native")).catch(
+    (error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    },
+  );
+  if (native?.isDirectory()) return launchNative(executable, item, generation);
   const application = await electron.launch({
     executablePath: executable,
     acceptDownloads: true,
@@ -312,24 +326,106 @@ async function launch(item, generation, foreign) {
   });
   return Object.assign(host, { page, token, url: new URL(page.url()).origin });
 }
-async function exportAll(host, minimumProjects = 2) {
-  const values = await host.page.evaluate(async () => {
-    const headers = {
-      "x-local-token": sessionStorage.getItem("local-api-token"),
-    };
-    const list = await fetch("/api/projects", { headers });
-    if (!list.ok) throw Error("Project list read failed");
-    const exports = [];
-    for (const project of await list.json()) {
-      const response = await fetch(
-        `/api/projects/${encodeURIComponent(project.id)}/export?format=native`,
-        { headers },
-      );
-      if (!response.ok) throw Error("Project export read failed");
-      exports.push(await response.json());
-    }
-    return exports.sort((a, b) => a.id.localeCompare(b.id));
+async function launchNative(executable, item, generation) {
+  const child = spawn(executable, [], {
+    env: { ...process.env, LOCAL_API_DESKTOP_DATA: profile },
+    stdio: ["ignore", "ignore", "pipe"],
+    windowsHide: true,
   });
+  const closed = once(child, "close");
+  closed.catch(() => {});
+  let saved = false;
+  let tail = "";
+  child.stderr.on("data", (chunk) => {
+    tail = (tail + String(chunk)).slice(-512);
+    if (tail.includes("LOCAL_API_SHUTDOWN_SAVED")) saved = true;
+  });
+  const runProbe = (...args) =>
+    promisify(execFile)(
+      process.env.WORKBENCH_INSTALLED_TEST_PYTHON || "python",
+      [
+        fileURLToPath(
+          new URL("./helpers/installed_native_window.py", import.meta.url),
+        ),
+        String(child.pid),
+        executable,
+        profile,
+        ...args,
+      ],
+      { timeout: 35000, windowsHide: true },
+    );
+  const host = {
+    native: true,
+    child,
+    async quit() {
+      await runProbe("--close");
+      const [code, signal] = await bounded(closed, "Clean NSH exit timed out");
+      assertCleanDesktopExit({
+        code,
+        signal,
+        saved,
+        forced: false,
+        closed: true,
+      });
+    },
+    async cleanup() {
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        await hardStopDesktopProcess(child);
+        await bounded(closed, "Owned NSH cleanup timed out");
+      }
+    },
+  };
+  hosts.push(host);
+  const native = JSON.parse((await runProbe()).stdout);
+  const session = await fetch(native.origin + "/api/session", {
+    headers: { "x-local-token": native.token },
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.ok(session.ok, "Installed NSH service did not accept its own session");
+  assertRuntimeIdentity(
+    {
+      version: (await session.json()).version,
+      executable: native.executable,
+      appPath: path.join(target, "resources/app"),
+      userData: native.userData,
+    },
+    {
+      version: item.version,
+      executable,
+      appPath: path.join(target, "resources/app"),
+      userData: profile,
+    },
+  );
+  await runProbe(
+    "--capture",
+    path.join(evidence, `generation-${generation}.png`),
+  );
+  steps.push({
+    label: "launch-" + generation,
+    version: item.version,
+    executable,
+    isolatedProfile: true,
+  });
+  return Object.assign(host, { token: native.token, url: native.origin });
+}
+async function exportAll(host, minimumProjects = 2) {
+  async function read(route) {
+    const response = await fetch(host.url + route, {
+      headers: { "x-local-token": host.token },
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.ok(response.ok, "Installed project read failed: " + route);
+    return response.json();
+  }
+  const values = [];
+  for (const project of await read("/api/projects")) {
+    values.push(
+      await read(
+        `/api/projects/${encodeURIComponent(project.id)}/export?format=native`,
+      ),
+    );
+  }
+  values.sort((a, b) => a.id.localeCompare(b.id));
   assert.ok(
     values.length >= minimumProjects && values.some((p) => p.runs?.length > 0),
     "Retained project and execution history required",
@@ -367,9 +463,7 @@ try {
       const previous = host,
         count = hits.length;
       let mostRecentToken = previous.token;
-      const beforeRollback = exerciseRollback
-        ? await exportAll(previous, 1)
-        : null;
+      const beforeUpgrade = await exportAll(previous, 1);
       await previous.quit();
       await assert.rejects(
         fetch(previous.url + "/api/session", {
@@ -418,12 +512,12 @@ try {
         assert.equal(hits.length, count, "Rollback must not replay traffic");
         assert.deepEqual(
           await exportAll(restored, 1),
-          beforeRollback,
+          beforeUpgrade,
           "Rollback must restore original full project exports and history",
         );
         await writeFile(
           path.join(evidence, "rollback-restored-exports.json"),
-          JSON.stringify(beforeRollback, null, 2),
+          JSON.stringify(beforeUpgrade, null, 2),
         );
         await restored.page.screenshot({
           path: path.join(evidence, "rollback-restored-old-product.png"),
@@ -453,10 +547,18 @@ try {
         403,
       );
       assert.equal(hits.length, count, "Upgrade must not replay traffic");
+      if (host.native) {
+        assert.deepEqual(
+          await exportAll(host, 1),
+          beforeUpgrade,
+          "Installed NSH must reopen the same projects and execution history",
+        );
+        return null;
+      }
       return host.page;
     },
   });
-  const before = await exportAll(host),
+  const before = await exportAll(host, host.native ? 1 : 2),
     count = hits.length;
   await writeFile(
     path.join(evidence, "before-uninstall-exports.json"),
@@ -485,7 +587,7 @@ try {
     403,
   );
   assert.equal(hits.length, count, "Reinstall must not replay traffic");
-  const after = await exportAll(host);
+  const after = await exportAll(host, host.native ? 1 : 2);
   assert.deepEqual(
     after,
     before,

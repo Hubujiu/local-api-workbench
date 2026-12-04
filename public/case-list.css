@@ -64,7 +64,7 @@
 body:not(.dark)
   .case-populated-layout
   .interface-case-row:not(.case-row-selected) {
-  background: #f3ebd9;
+  background: var(--surface-subtle);
 }
 .case-populated-layout .case-row-selected {
   border-color: var(--accent);

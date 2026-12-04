@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { exportApipost } from "../src/apipost-export.mjs";
+import { prepareDefinitionExportScope } from "../src/definition-export-scope.mjs";
 import {
   normalizeRequest,
   importIntoProject,
@@ -13,6 +14,108 @@ import {
 } from "../src/core.mjs";
 import { Store, executeRequest } from "../src/runtime.mjs";
 import { environmentVariables } from "../src/environments.mjs";
+
+test("native definition files preserve separate same-name folders and scope their descriptions", async (t) => {
+  const root = await mkdtemp(
+    path.join(os.tmpdir(), "native-same-name-export-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new Store(root);
+  const project = await store.create("Same-name folder source");
+  project.folders = ["Parent", "Parent/Child", "Parent/Child (2)"];
+  project.settings = {
+    folderDisplayNames: { "Parent/Child (2)": "Child" },
+    folderDescriptions: {
+      "Parent/Child": "First folder",
+      "Parent/Child (2)": "Second folder",
+    },
+  };
+  project.requests = ["Parent/Child", "Parent/Child (2)"].map((folder, index) =>
+    normalizeRequest({
+      id: "request-" + index,
+      name: "Definition " + index,
+      url: "http://127.0.0.1:1/" + index,
+      folder,
+    }),
+  );
+  const full = exportApipost(project);
+  const siblings = full.apis.filter((node) => node.name === "Child");
+  assert.equal(siblings.length, 2);
+  assert.notEqual(siblings[0].target_id, siblings[1].target_id);
+  assert.deepEqual(
+    siblings.map((node) => node.description),
+    ["First folder", "Second folder"],
+  );
+  assert.deepEqual(
+    full.apis
+      .filter((node) => node.target_type === "api")
+      .map((node) => node.parent_id),
+    siblings.map((node) => node.target_id),
+  );
+  const restored = await store.create("Same-name folder import");
+  importIntoProject(restored, full);
+  await store.save(restored);
+  const persisted = await store.get(restored.id);
+  assert.deepEqual(persisted.folders, project.folders);
+  assert.deepEqual(
+    persisted.settings.folderDisplayNames,
+    project.settings.folderDisplayNames,
+  );
+  assert.deepEqual(
+    persisted.settings.folderDescriptions,
+    project.settings.folderDescriptions,
+  );
+  assert.deepEqual(
+    persisted.requests.map((item) => item.folder),
+    project.requests.map((item) => item.folder),
+  );
+
+  const selection = prepareDefinitionExportScope(project, {
+    mode: "explicit",
+    resources: [{ kind: "folder", id: "Parent/Child (2)" }],
+  });
+  const scoped = exportApipost(selection.project);
+  assert.equal(scoped.apis.filter((node) => node.name === "Child").length, 1);
+  assert.equal(
+    scoped.apis.find((node) => node.name === "Child").description,
+    "Second folder",
+  );
+  assert.doesNotMatch(JSON.stringify(scoped), /First folder|Definition 0/);
+
+  const target = await store.create("Confirmed native file subset");
+  const options = { sessionId: "same-name-file-test" };
+  const input = {
+    format: "apipost",
+    document: full,
+    selection: { mode: "all" },
+  };
+  const preview = await store.previewManualImport(target.id, input, options);
+  const second = preview.items.find(
+    (item) => item.sourceName === "Definition 1",
+  );
+  assert.equal(second.targetFolder, "Parent/Child (2)");
+  input.selection = { mode: "explicit", keys: [second.key] };
+  const chosen = await store.previewManualImport(target.id, input, options);
+  assert.deepEqual(chosen.blockers, []);
+  assert.deepEqual((await store.get(target.id)).folders, []);
+  await store.applyManualImport(
+    target.id,
+    { token: chosen.token, input },
+    options,
+  );
+  const saved = await store.get(target.id);
+  assert.deepEqual(saved.folders, ["Parent", "Parent/Child (2)"]);
+  assert.deepEqual(saved.settings.folderDescriptions, {
+    "Parent/Child (2)": "Second folder",
+  });
+  assert.deepEqual(saved.settings.folderDisplayNames, {
+    "Parent/Child (2)": "Child",
+  });
+  assert.deepEqual(
+    saved.requests.map((item) => item.name),
+    ["Definition 1"],
+  );
+});
 
 test("native JSON definition export reimports, persists and restores literal HTTP and environment values without mutation", async (t) => {
   const seen = [];

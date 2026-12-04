@@ -1,3 +1,4 @@
+import { uiHTML } from "./workbench-language.js";
 const entries = [
   ["script", "自定义脚本", true],
   ["assertions", "打开断言", false],
@@ -5,8 +6,8 @@ const entries = [
 ];
 
 export function httpPostActionsHTML({ configured, advanced, open, hasScript }) {
-  return `<section class="http-post-actions" aria-label="后执行操作工作区">
-    ${configured}${hasScript ? '<p class="http-post-script-status">已配置后置 JavaScript</p>' : ""}
+  return uiHTML`<section class="http-post-actions" aria-label="后执行操作工作区">
+    ${configured}${hasScript ? uiHTML('<p class="http-post-script-status">已配置后置 JavaScript</p>') : ""}
     <button type="button" id="http-post-add" class="ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="http-post-menu"><span aria-hidden="true">＋</span> 添加操作项</button>
     <div id="http-post-menu" popover="auto" role="menu" aria-label="添加操作项">${entries.map(([key, label, dialog]) => `<button type="button" class="ghost" role="menuitem" tabindex="-1" data-post-action="${key}"${dialog ? ' aria-haspopup="dialog"' : ""}>${label}</button>`).join("")}</div>
     <details id="http-post-advanced"${open ? " open" : ""}><summary>脚本与高级设置</summary>${advanced}</details>
